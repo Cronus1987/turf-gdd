@@ -129,3 +129,26 @@ p { margin: 6px 0; }
 table.hours { width: 100%; border-collapse: collapse; font-size: 13px; } table.hours th { text-align: left; color: var(--muted); font-weight: 500; } table.hours td, table.hours th { padding: 4px 2px; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
 a { color: var(--primary); }
+
+/* Home dashboard: full-width rows with balanced pairs, so nothing leaves a big gap. */
+.home { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+.home > * { min-width: 0; } .home > div > .card { height: 100%; }
+@media (min-width: 700px) {
+  .home { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .home .span2 { grid-column: 1 / -1; }
+  .home-stats .stats { height: 100%; } .home-stats .stat { height: 100%; }
+}
+.home .quick > .btn { flex-direction: row; min-height: 56px; font-size: 15px; }
+.nowrap { white-space: nowrap; }
+.btn { white-space: nowrap; }
+.spray { grid-template-columns: minmax(80px, 120px) minmax(0, 1fr) minmax(0, 1fr); }
+.days .d { min-width: 0; }
+.days { overflow-x: visible; } @media (max-width: 520px) { .days { overflow-x: auto; } .days .d { min-width: 64px; } }
+.hero .gauge { width: 140px; height: 140px; } .hero .gauge svg { width: 140px; height: 140px; }
+.grid.two { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 820px) { .grid.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+/* Settings: let uneven cards stack in two columns without gaps */
+@media (min-width: 820px) {
+  .grid.two.masonry { display: block; columns: 2; column-gap: 12px; }
+  .grid.two.masonry > * { break-inside: avoid; margin-bottom: 12px; display: block; width: 100%; }
+}
