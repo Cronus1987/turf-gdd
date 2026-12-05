@@ -9,6 +9,7 @@ class TurfApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Repo.init(this)
+        com.turfgdd.app.data.Cloud.init(this)
         Notifier.ensureChannel(this)
         Scheduler.schedule(this)
     }

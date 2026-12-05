@@ -1,0 +1,153 @@
+import { html, useState, Card, Icon, Badge, Bar, Modal } from './ui.js';
+import { ZONES, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01 } from './engine.js';
+
+export const COLORS = { warn: '#F9A825', danger: '#D32F2F', rain: '#1E88E5', irrigation: '#00897B', hot: '#E53935', cold: '#1E88E5', soil: '#8D6E63', forecast: '#2E7D32', normal: '#9E9E9E', actual: '#6A1B9A' };
+
+export function SourceBadge({ src }) {
+  if (src === Src.ACTUAL) return html`<${Badge} text="measured" color=${COLORS.actual} />`;
+  if (src === Src.FORECAST) return html`<${Badge} text="forecast" color=${COLORS.forecast} />`;
+  if (src === Src.NORMAL) return html`<${Badge} text="climate avg" color=${COLORS.normal} />`;
+  return null;
+}
+
+function Gauge({ fraction, color, children }) {
+  const r = 64, c = 2 * Math.PI * r, f = Math.min(1, fraction);
+  return html`<div class="gauge"><svg viewBox="0 0 150 150" width="150" height="150">
+    <circle cx="75" cy="75" r=${r} fill="none" stroke="var(--surface-high)" stroke-width="12" />
+    <circle cx="75" cy="75" r=${r} fill="none" stroke=${color} stroke-width="12" stroke-linecap="round"
+      stroke-dasharray=${`${c * f} ${c}`} transform="rotate(-90 75 75)" /></svg><div class="in">${children}</div></div>`;
+}
+
+const dayName = (d, today) => d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : `${fmt.dowShort(d)} ${+d.slice(8)}`;
+
+export function SprayCard({ wx, s }) {
+  const [open, setOpen] = useState(null);
+  const now = localNow('');
+  const today = now.slice(0, 10);
+  const ws = sprayWindows(wx, s, 7, now);
+  if (!ws.length) return html`<${Card} title="Spray conditions for liquids" icon="wind"><p class="small">Refresh the weather to load hourly wind forecasts.</p><//>`;
+  const next = nextGood(ws);
+  const byDate = [...new Set(ws.map(w => w.date))];
+  const pill = w => {
+    if (!w) return html`<div></div>`;
+    const a = w.passed ? 0.35 : 1;
+    return html`<button class="pill" style=${{ background: w.light.color + Math.round(0x24 * a).toString(16).padStart(2, '0'), opacity: w.passed ? 0.6 : 1 }} onClick=${() => setOpen(w)}>
+      <span class="dot" style=${{ background: w.light.color }}></span>
+      <span><div class="label strong" style=${{ color: w.light.color }}>${w.passed ? 'Passed' : w.light.label}</div>
+      ${w.maxWind != null && html`<div class="tiny muted">${Math.trunc(w.maxWind)}${w.maxGust != null ? '–' + Math.trunc(w.maxGust) : ''} km/h</div>`}</span></button>`;
+  };
+  return html`<${Card} title="Spray conditions for liquids" icon="wind">
+    <div class="strong" style=${{ color: next ? Light.GREEN.color : Light.AMBER.color }}>
+      ${next ? `Next good window: ${dayName(next.date, today)} ${next.label}` : 'No good window in the next 7 days'}</div>
+    <div class="spray mt">
+      <div></div><div class="tiny muted">Morning ${fmtMin(s.amStartMin)}–${fmtMin(s.amEndMin)}</div><div class="tiny muted">Evening ${fmtMin(s.pmStartMin)}–${fmtMin(s.pmEndMin)}</div>
+      ${byDate.map(d => html`<div class="small">${dayName(d, today)}</div>${pill(ws.find(w => w.date === d && w.morning))}${pill(ws.find(w => w.date === d && !w.morning))}`)}
+    </div>
+    <p class="tiny muted mt">Green: go. Amber: OK with care (coarse nozzles, low pressure). Red: hold off. Tap a window for the hourly detail.</p>
+    ${open && html`<${Modal} title=${`${dayName(open.date, today)} ${open.label}`} onClose=${() => setOpen(null)}>
+      <div class="row"><span class="dot" style=${{ background: open.light.color }}></span><span class="title" style=${{ color: open.light.color }}>${open.light.label}</span></div>
+      ${!open.reasons.length && open.light === Light.GREEN && html`<p class="small">Light, steady wind, no rain expected and good humidity.</p>`}
+      ${open.reasons.slice(0, 6).map(r => html`<div class="small">• ${r}</div>`)}
+      <table class="hours"><tr><th>Time</th><th>Wind</th><th>Gust</th><th>ΔT</th><th>Rain</th><th>Temp</th></tr>
+        ${open.hours.map(r => html`<tr><td><span class="dot" style=${{ background: r.light.color, width: '8px', height: '8px' }}></span> ${fmtMin(+r.time.slice(11, 13) * 60)}</td>
+          <td>${r.hour.wind != null ? Math.trunc(r.hour.wind) : '–'}</td><td>${r.hour.gust != null ? Math.trunc(r.hour.gust) : '–'}</td>
+          <td>${r.deltaT != null ? r.deltaT.toFixed(1) : '–'}</td><td>${r.hour.rainProb != null ? Math.trunc(r.hour.rainProb) + '%' : '–'}</td>
+          <td>${r.hour.temp != null ? Math.trunc(r.hour.temp) + '°' : '–'}</td></tr>`)}</table>
+      <p class="tiny muted">Wind and gusts in km/h at 10 m. Delta T (dry minus wet bulb temperature) is best between 2 and 8.</p>
+    <//>`}
+  <//>`;
+}
+
+function Stat({ title, value, sub, icon, color }) {
+  return html`<${Card} cls="stat"><div class="row"><${Icon} name=${icon} style=${{ color }} /><span class="label muted">${title}</span></div>
+    <div class="v">${value}</div>${sub && html`<div class="small muted">${sub}</div>`}<//>`;
+}
+
+export function HomeScreen({ data, wx, engine, go, edit }) {
+  const s = data.settings;
+  const today = engine.today;
+  const cycle = engine.cycle(data);
+  const z = ZONES[cycle.zone];
+  const hero = html`<${Card} cls="c">
+    <div class="hero">
+      <${Gauge} fraction=${cycle.fraction} color=${z.color}>
+        <div class="big">${cycle.last ? Math.trunc(cycle.gddSince) : '–'}</div>
+        <div class="tiny muted">of ${Math.trunc(cycle.threshold)} GDD</div>
+        ${cycle.last && html`<div class="label" style=${{ color: z.color }}>${Math.trunc(cycle.fraction * 100)}%</div>`}
+      <//>
+      <div class="grow">
+        <div class="label" style="color:var(--primary)">Primo Maxx</div>
+        <div class="title" style=${{ color: z.color }}>${z.label}</div>
+        ${cycle.last ? html`<div class="small mt">Applied ${fmt.pretty(cycle.last.date)} (${relDays(cycle.last.date, today)})</div>
+          <div class="small muted">${num(cycle.last.rateMlPer100m2)} mL/100 m²</div>` : html`<div class="small mt">${z.detail}</div>`}
+      </div>
+    </div>
+    ${cycle.last && html`<div class="subbox mt"><${Icon} name="calendar-clock" style=${{ color: z.color }} />
+      <div class="grow"><div class="label muted">Predicted reapply</div>
+      <div class="strong">${cycle.predicted ? `${fmt.pretty(cycle.predicted)} (${relDays(cycle.predicted, today)})` : 'Waiting for weather data'}</div></div>
+      <${SourceBadge} src=${cycle.predictedSrc} /></div>
+      <p class="small muted">${z.detail}</p>`}
+    <div class="row mt"><button class="btn grow" onClick=${() => edit(0, null)}><${Icon} name="plus" />Log Primo</button>
+      <button class="btn outline grow" onClick=${() => go('trends')}><${Icon} name="chart-line" />Trends</button></div>
+  <//>`;
+
+  let conditions = null;
+  if (engine.hasWeather) {
+    const t = engine.day(today);
+    const last7 = engine.range(addDays(today, -7), addDays(today, -1));
+    const rain7 = last7.reduce((a, d) => a + (d.rain || 0), 0);
+    const irr7 = data.water.filter(w => w.date >= addDays(today, -7) && w.date < today).reduce((a, w) => a + w.mm, 0);
+    const use7 = last7.reduce((a, d) => a + (d.et0 || 0), 0) * 0.6;
+    const bal = rain7 + irr7 - use7;
+    const soilDay = [...last7].reverse().find(d => d.soil != null);
+    const soil = t.soil ?? (soilDay ? soilDay.soil : null);
+    const gp7 = engine.avgGp(7);
+    const timing = engine.soilTiming(s.latitude);
+    const nb = engine.nBudget(data);
+    const days = engine.range(today, addDays(today, 6));
+    conditions = html`
+      <div class="stats">
+        <${Stat} title="Today's GDD" value=${num(t.gdd, 1)} sub=${`${t.tMin != null ? num(t.tMin, 0) : '–'}° / ${t.tMax != null ? num(t.tMax, 0) : '–'}°`} icon="sun" color=${COLORS.warn} />
+        <${Stat} title="Soil temp 6 cm" value=${soil != null ? `${num(soil, 1)}°C` : '–'} sub=${soil == null ? null : soil < 10 ? 'Too cool for growth' : soil < 18 ? 'Slow growth' : 'Active'} icon="thermometer" color=${COLORS.soil} />
+        <${Stat} title="Growth potential (7 d)" value=${`${num(gp7, 0)}%`} sub=${gpLabel(gp7)} icon="sprout" color="var(--primary)" />
+        <${Stat} title="Water balance 7 d" value=${`${bal >= 0 ? '+' : ''}${num(bal, 0)} mm`} sub=${`Rain ${num(rain7, 0)} + irrig ${num(irr7, 0)} − use ${num(use7, 0)}`} icon="droplets" color=${bal < -10 ? COLORS.danger : COLORS.rain} />
+      </div>
+      ${bal < -15 && html`<${Card} cls="ter"><p>Your couch has used about ${num(-bal, 0)} mm more water than it received in the last week. Consider a deep irrigation of ~${num(-bal * 0.7, 0)} mm.</p><//>`}
+      ${timing && html`<${Card} title=${timing.title} icon="thermometer" cls=${timing.active ? 'ter' : ''}><p>${timing.body}</p><//>`}
+      <${Card} title="Nitrogen this season" icon="leaf">
+        <div class="row"><span class="big">${num(nb.applied, 2)}</span><span class="muted grow">of ${num(nb.target, 2)} kg N/100 m²</span>
+          <span class="label" style=${{ color: nb.status === 'On track' ? 'var(--primary)' : COLORS.warn }}>${nb.status}</span></div>
+        <div class="mt"><${Bar} frac=${nb.fraction} /></div>
+        <p class="tiny muted">Expected by now: ${num(nb.expectedByNow, 2)} kg (paced to the season's growth). Season started ${fmt.pretty(nb.seasonStart)}.${nb.defaultTarget ? ' Target is the default TifTuf maximum; set your own in Settings.' : ''}${nb.missingNpk > 0 ? ` ${nb.missingNpk} fertiliser log(s) have no NPK.` : ''}</p>
+      <//>
+      <${Card} title="Next 7 days" icon="calendar-days"><div class="days">${days.map(d => html`<div class="d">
+        <div class="label">${d.date === today ? 'Today' : fmt.dowShort(d.date)}</div>
+        <div class="strong" style=${{ color: COLORS.hot, fontSize: '17px' }}>${d.tMax != null ? num(d.tMax, 0) : '–'}°</div>
+        <div class="small" style=${{ color: COLORS.cold }}>${d.tMin != null ? num(d.tMin, 0) : '–'}°</div>
+        <div class="tiny mt" style="color:var(--primary)">${num(d.gdd, 0)} GDD</div>
+        <div class="tiny" style=${{ color: COLORS.rain }}>${(d.rain || 0) >= 0.5 ? `${num(d.rain, 0)} mm` : ' '}</div></div>`)}</div><//>`;
+  }
+
+  const dues = engine.activeDues(data);
+  const lastMow = latest(data.mows);
+  const upcoming = html`<${Card} title="Upcoming" icon="bell-ring" action=${html`<button class="btn text" onClick=${() => go('logs', 2)}>All</button>`}>
+    ${!dues.length && !lastMow && html`<p class="small muted">Log fertiliser or amendments with a reminder and they'll show here.</p>`}
+    ${dues.slice(0, 5).map(d => { const over = d.date && d.date <= today; return html`<div class="list-item">
+      <${Icon} name=${d.entry.form === 'Liquid' ? 'droplet' : 'wheat'} style=${{ color: over ? COLORS.danger : 'var(--primary)' }} />
+      <div class="grow"><div>${d.entry.product}</div><div class="tiny muted">${d.basis}</div></div>
+      <span class="label" style=${{ color: over ? COLORS.danger : null }}>${!d.date ? '–' : over ? 'Due' : relDays(d.date, today)}</span></div>`; })}
+    ${lastMow && html`<div class="list-item"><${Icon} name="scissors" style="color:var(--primary)" />
+      <div class="grow"><div>Last mowed at ${num(lastMow.heightMm)} mm</div><div class="tiny muted">${num(engine.gddBetween(addDays(lastMow.date, 1), today), 0)} GDD of growth since</div></div>
+      <span class="label">${relDays(lastMow.date, today)}</span></div>`}
+  <//>`;
+
+  return html`<div class="grid two">
+    <div class="col">${hero}<${SprayCard} wx=${wx} s=${s} />${upcoming}
+      <div class="quick"><button class="btn" onClick=${() => edit(1, null)}><${Icon} name="scissors" />Log mow</button>
+        <button class="btn" onClick=${() => edit(2, null)}><${Icon} name="flask-conical" />Log input</button>
+        <button class="btn" onClick=${() => edit(3, null)}><${Icon} name="droplets" />Log irrigation</button></div></div>
+    <div class="col">${!engine.hasWeather && html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`}${conditions}</div>
+    <p class="tiny muted center span2">${s.locationName} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD${wx && wx.recentFetched ? ' · updated ' + new Date(wx.recentFetched).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</p>
+  </div>`;
+}
+export { clamp01, daysBetween };

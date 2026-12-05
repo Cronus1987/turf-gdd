@@ -1,0 +1,147 @@
+import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip } from './ui.js';
+import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01 } from './engine.js';
+import { update } from './store.js';
+import { COLORS } from './home.js';
+
+export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [0, 'Primo', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
+const FAB = { 0: 'Log Primo', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 4: 'Add product' };
+
+function LogCard({ icon, title, line, extra, photos, onClick, onDelete, bottom }) {
+  return html`<${Card}><div class="log" onClick=${onClick} style="cursor:pointer">
+    <div class="ic"><${Icon} name=${icon} /></div>
+    <div class="grow"><div class="strong">${title}</div><div>${line}</div>${extra && html`<div class="small muted" style="white-space:pre-line">${extra}</div>`}</div>
+    <button class="iconbtn" onClick=${e => { e.stopPropagation(); onDelete(); }} aria-label="Delete"><${Icon} name="trash-2" /></button></div>
+    <${PhotoStrip} photos=${photos} />${bottom}<//>`;
+}
+
+const CAL = { primo: '#7B1FA2', mow: '#2E7D32', input: '#EF6C00', water: '#0288D1' };
+function events(data, engine) {
+  const m = new Map();
+  const add = (d, e) => { if (!m.has(d)) m.set(d, []); m.get(d).push(e); };
+  data.primo.forEach(p => add(p.date, { color: CAL.primo, text: `Primo Maxx ${num(p.rateMlPer100m2)} mL/100 m²`, photos: p.photos }));
+  data.mows.forEach(p => add(p.date, { color: CAL.mow, text: `Mowed at ${num(p.heightMm)} mm`, photos: p.photos }));
+  data.inputs.forEach(p => add(p.date, { color: CAL.input, text: `${p.product} ${num(p.rate, 3)} ${p.rateUnit}`, photos: p.photos }));
+  data.water.forEach(p => add(p.date, { color: CAL.water, text: `Irrigation ${num(p.mm)} mm`, photos: p.photos }));
+  const c = engine.cycle(data);
+  if (c.predicted && c.predicted >= engine.today) add(c.predicted, { color: CAL.primo, text: 'Primo reapply due (predicted)', planned: true });
+  engine.activeDues(data).forEach(d => { if (d.date) add(d.date, { color: CAL.input, text: `${d.entry.product} due`, planned: true }); });
+  return m;
+}
+
+function CalendarView({ data, engine }) {
+  const [month, setMonth] = useState(engine.today.slice(0, 7));
+  const [sel, setSel] = useState(engine.today);
+  const ev = events(data, engine);
+  const first = `${month}-01`;
+  const len = daysBetween(first, addDays(`${month}-28`, 4).slice(0, 7) + '-01');
+  const lead = dowIndex(first);
+  const shift = n => { const [y, m] = month.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); setMonth(d.toISOString().slice(0, 7)); };
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push(html`<div></div>`);
+  for (let i = 1; i <= len; i++) {
+    const d = `${month}-${String(i).padStart(2, '0')}`;
+    const list = ev.get(d) || [];
+    const dots = []; const seen = new Set();
+    for (const e of list) { const k = e.color + !!e.planned; if (!seen.has(k) && dots.length < 4) { seen.add(k); dots.push(e); } }
+    cells.push(html`<button class=${'c' + (d === sel ? ' sel' : '') + (d === engine.today ? ' today' : '')} onClick=${() => setSel(d)}>
+      <span>${i}</span><span class="dots">${dots.map(e => html`<span class=${'dot' + (e.planned ? ' o' : '')} style=${{ background: e.color, borderColor: e.color }}></span>`)}</span></button>`);
+  }
+  const w = engine.day(sel);
+  const list = ev.get(sel) || [];
+  return html`<div class="grid two">
+    <${Card}>
+      <div class="row"><button class="iconbtn" onClick=${() => shift(-1)}><${Icon} name="chevron-left" /></button>
+        <div class="grow center title" style="font-size:17px">${fmt.monthYear(month)}</div>
+        <button class="iconbtn" onClick=${() => shift(1)}><${Icon} name="chevron-right" /></button></div>
+      <div class="cal mt">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => html`<div class="h">${x}</div>`)}${cells}</div>
+      <div class="legend mt">${[['Primo', CAL.primo], ['Mow', CAL.mow], ['Input', CAL.input], ['Irrigation', CAL.water]].map(([l, c]) => html`<span><span class="dot" style=${{ background: c, width: '8px', height: '8px' }}></span> ${l}</span>`)}
+        <span><span class="dot o" style="width:8px;height:8px;border-color:var(--muted)"></span> Due / planned</span></div>
+    <//>
+    <${Card} title=${fmt.long(sel)}>
+      ${!list.length && html`<p class="small muted">Nothing logged.</p>`}
+      ${list.map(e => html`<div class="row" style="padding:4px 0"><span class=${'dot' + (e.planned ? ' o' : '')} style=${{ background: e.color, borderColor: e.color }}></span><span>${e.text}</span></div>
+        <${PhotoStrip} photos=${e.photos} size=${56} />`)}
+      ${w.tMax != null && html`<p class="tiny muted mt">Weather: ${num(w.tMin || 0, 0)}–${num(w.tMax, 0)}°C · ${num(w.gdd, 1)} GDD${(w.rain || 0) >= 0.5 ? ` · ${num(w.rain, 0)} mm rain` : ''}</p>`}
+    <//>
+  </div>`;
+}
+
+export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
+  const [del, setDel] = useState(null);
+  const zl = id => (multiZone(all) ? zoneName(all, id ?? 0) : null);
+  const remove = (key, id, what) => setDel({ what, run: () => update(d => ({ ...d, [key]: d[key].filter(x => x.id !== id) })) });
+  const desc = arr => [...arr].sort((a, b) => b.date.localeCompare(a.date));
+  let body;
+  if (tab === 5) body = html`<${CalendarView} data=${data} engine=${engine} />`;
+  else if (tab === 0) {
+    const list = desc(data.primo);
+    const yr = list.filter(p => p.date > addDays(engine.today, -365));
+    const asc = [...list].reverse();
+    const ints = asc.slice(1).map((p, i) => engine.gddBetween(asc[i].date, addDays(p.date, -1)));
+    body = !list.length ? html`<${Empty} icon="flower-2" title="No applications yet" text="Tap + to log your Primo Maxx application and rate." />` : html`
+      <${Card} cls="sec"><div class="label">Last 12 months</div><div class="title" style="font-size:17px">${yr.length} applications · ${num(yr.reduce((a, p) => a + p.rateMlPer100m2 * p.areaM2 / 100, 0), 0)} mL product used</div>
+        ${ints.length > 0 && html`<div class="small">Average interval ${num(ints.reduce((a, b) => a + b, 0) / ints.length, 0)} GDD (target ${num(data.settings.reapplyGdd)})</div>`}<//>
+      ${list.map((p, i) => { const prev = list[i + 1]; const iv = prev ? engine.gddBetween(prev.date, addDays(p.date, -1)) : null;
+        return html`<${LogCard} key=${p.id} icon="flower-2" title=${fmt.pretty(p.date)} photos=${p.photos}
+          line=${`${num(p.rateMlPer100m2)} mL/100 m² over ${num(p.areaM2)} m² · ${num(p.rateMlPer100m2 * p.areaM2 / 100, 1)} mL product`}
+          extra=${[zl(p.zoneId), iv != null ? `${num(iv, 0)} GDD after previous application` : null, p.notes || null].filter(Boolean).join('\n') || null}
+          onClick=${() => edit(0, p.id)} onDelete=${() => remove('primo', p.id, 'this application')} />`; })}`;
+  } else if (tab === 1) {
+    const list = desc(data.mows);
+    const l30 = list.filter(m => m.date > addDays(engine.today, -30));
+    const gaps = list.slice(0, 11).slice(1).map((m, i) => daysBetween(m.date, list[i].date));
+    body = !list.length ? html`<${Empty} icon="scissors" title="No mows logged" text="Tap + to record when you mowed and the height of cut." />` : html`
+      <${Card} cls="sec"><div class="label">Last 30 days</div><div class="title" style="font-size:17px">${l30.length} mows${l30.length ? ` · avg height ${num(l30.reduce((a, m) => a + m.heightMm, 0) / l30.length, 1)} mm` : ''}</div>
+        ${gaps.length > 0 && html`<div class="small">Typical gap ${num(gaps.reduce((a, b) => a + b, 0) / gaps.length, 1)} days between mows</div>`}<//>
+      ${list.map(m => html`<${LogCard} key=${m.id} icon="scissors" title=${fmt.pretty(m.date)} photos=${m.photos}
+        line=${`${num(m.heightMm)} mm · clippings ${m.clippingsCollected ? 'collected' : 'returned'}`}
+        extra=${[zl(m.zoneId), m.notes || null].filter(Boolean).join(' · ') || null}
+        onClick=${() => edit(1, m.id)} onDelete=${() => remove('mows', m.id, 'this mow')} />`)}`;
+  } else if (tab === 2) {
+    const list = desc(data.inputs);
+    const active = new Map(engine.activeDues(data).map(d => [d.entry.id, d]));
+    const nb = engine.nBudget(data);
+    const yAgo = addDays(engine.today, -365);
+    const spend = data.inputs.filter(e => e.date > yAgo).reduce((a, e) => a + (inputCost(e, all.products.find(p => p.id === e.productId), areaFor(all, e.zoneId ?? 0)) || 0), 0)
+      + (data.settings.primoPricePerL > 0 ? data.primo.filter(p => p.date > yAgo).reduce((a, p) => a + p.rateMlPer100m2 * p.areaM2 / 100 / 1000 * data.settings.primoPricePerL, 0) : 0);
+    const toggle = id => update(d => ({ ...d, inputs: d.inputs.map(e => (e.id === id ? { ...e, reminderDone: !e.reminderDone } : e)) }));
+    body = !list.length ? html`<${Empty} icon="flask-conical" title="No inputs logged" text="Tap + to log fertiliser, wetting agents, herbicides and amendments, with optional reminders." />` : html`
+      <${Card} cls="sec"><div class="label">This season</div><div class="title" style="font-size:17px">${num(nb.applied, 2)} of ${num(nb.target, 2)} kg N/100 m² · ${nb.status}</div>
+        ${spend > 0 && html`<div class="small">Spend in the last 12 months: $${num(spend, 2)}</div>`}
+        ${nb.missingNpk > 0 && html`<div class="small">${nb.missingNpk} fertiliser entr${nb.missingNpk === 1 ? 'y has' : 'ies have'} no NPK, so ${nb.missingNpk === 1 ? "it isn't" : "they aren't"} counted</div>`}<//>
+      ${list.map(e => {
+        const due = active.get(e.id); const area = areaFor(all, e.zoneId ?? 0);
+        const n = nPer100(e, area); const cost = inputCost(e, all.products.find(p => p.id === e.productId), area);
+        const over = due && due.date && due.date <= engine.today;
+        const bottom = due ? html`<div class="row mt"><div class="grow"><${Bar} thin frac=${clamp01(due.progress)} color=${over ? COLORS.danger : null} />
+            <div class="tiny mt" style=${{ color: over ? COLORS.danger : 'var(--muted)' }}>${!due.date ? '' : over ? 'Due now · ' : `Next: ${fmt.pretty(due.date)} (${relDays(due.date, engine.today)}) · `}${due.basis}</div></div>
+            <button class="btn text" onClick=${() => toggle(e.id)}>Dismiss</button></div>`
+          : e.reminderDone ? html`<div class="row"><span class="tiny muted grow">Reminder dismissed</span><button class="btn text" onClick=${() => toggle(e.id)}>Restore</button></div>` : null;
+        return html`<${LogCard} key=${e.id} icon=${e.form === InputForm.LIQUID ? 'droplet' : 'wheat'} title=${e.product} photos=${e.photos} bottom=${bottom}
+          line=${`${fmt.pretty(e.date)} · ${num(e.rate, 3)} ${e.rateUnit} · ${(e.form || '').toLowerCase()}`}
+          extra=${[zl(e.zoneId), categoryOf(e.category).label, e.npk ? `NPK ${e.npk}` : null, n != null ? `${num(n, 3)} kg N/100 m²` : null, cost != null ? `$${num(cost, 2)}` : null, e.notes || null].filter(Boolean).join(' · ')}
+          onClick=${() => edit(2, e.id)} onDelete=${() => remove('inputs', e.id, 'this entry')} />`; })}`;
+  } else if (tab === 4) {
+    const list = [...all.products].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    body = !list.length ? html`<${Empty} icon="package" title="No products saved" text="Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you." />`
+      : list.map(p => { const used = all.inputs.filter(e => e.productId === p.id).length;
+        return html`<${LogCard} key=${p.id} icon=${p.form === InputForm.LIQUID ? 'droplet' : 'wheat'} title=${p.name}
+          line=${[categoryOf(p.category).label, p.npk ? `NPK ${p.npk}` : null].filter(Boolean).join(' · ')}
+          extra=${[p.rate > 0 ? `Usual rate ${num(p.rate, 3)} ${p.rateUnit}` : null, p.price > 0 && p.packSize > 0 ? `$${num(p.price, 2)} per ${num(p.packSize)} ${p.packUnit}` : null, used ? `Used ${used} time${used === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ') || null}
+          onClick=${() => edit(4, p.id)} onDelete=${() => setDel({ what: 'this product', run: () => update(d => ({ ...d, products: d.products.filter(x => x.id !== p.id) })) })} />`; });
+  } else {
+    const list = desc(data.water);
+    body = !list.length ? html`<${Empty} icon="droplets" title="No irrigation logged" text="Log irrigation in mm so the water balance on the home screen is accurate. Rainfall is added automatically." />`
+      : list.map(w => { const rain = engine.day(w.date).rain;
+        return html`<${LogCard} key=${w.id} icon="droplets" title=${fmt.pretty(w.date)} photos=${w.photos}
+          line=${`${num(w.mm)} mm irrigation${rain != null && rain >= 0.5 ? ` · ${num(rain, 0)} mm rain that day` : ''}`}
+          extra=${[zl(w.zoneId), w.notes || null].filter(Boolean).join(' · ') || null}
+          onClick=${() => edit(3, w.id)} onDelete=${() => remove('water', w.id, 'this entry')} />`; });
+  }
+  return html`<div>
+    <div class="tabs">${LOG_TABS.map(([id, l, ic]) => html`<button class=${'chip' + (tab === id ? ' on' : '')} onClick=${() => setTab(id)}><${Icon} name=${ic} />${l}</button>`)}</div>
+    <div class=${tab === 5 ? '' : 'col'} style=${{ maxWidth: tab === 5 ? 'none' : '760px', margin: '0 auto' }}>${body}</div>
+    ${tab !== 5 && html`<button class="btn fab" onClick=${() => edit(tab, null)}><${Icon} name="plus" />${FAB[tab]}</button>`}
+    ${del && html`<${Confirm} title="Delete?" text=${`Delete ${del.what}? This can't be undone.`} onOk=${del.run} onClose=${() => setDel(null)} />`}
+  </div>`;
+}

@@ -53,6 +53,7 @@ object Repo {
         val next = transform(_data.value)
         _data.value = next
         writeAtomic(dataFile, json.encodeToString(next))
+        Cloud.onLocalChange()
     }
 
     val settings get() = _data.value.settings

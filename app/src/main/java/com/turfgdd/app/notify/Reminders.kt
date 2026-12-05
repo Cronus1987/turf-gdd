@@ -97,6 +97,8 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         Repo.init(ctx)
+        com.turfgdd.app.data.Cloud.init(ctx)
+        com.turfgdd.app.data.Cloud.sync() // pick up logs made on the iPad before working out reminders
         Repo.refreshWeather(maxAgeMin = 120)
         check(ctx)
         val st = Repo.settings

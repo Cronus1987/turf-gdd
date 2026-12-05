@@ -1,0 +1,173 @@
+import { html, useState, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Segments, PhotoEditor, parseNum, Modal } from './ui.js';
+import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, parseN, productKgPer100, inputCost } from './engine.js';
+import { today } from './store.js';
+
+const defaultZone = all => (multiZone(all) ? currentZone(all).id : ALL_ZONES);
+function ZoneField({ all, zoneId, onChange }) {
+  if (!multiZone(all)) return null;
+  return html`<${Select} label="Zone" options=${[ALL_ZONES, ...zoneList(all).map(z => z.id)]} value=${zoneId} display=${id => zoneName(all, id)} onChange=${onChange} />`;
+}
+const modeLabel = m => (m === ReminderMode.NONE ? 'None' : m === ReminderMode.MANUAL ? 'Manual' : 'Auto');
+
+export function PrimoDialog({ initial, all, settings, lastRate, onSave, onClose }) {
+  const [date, setDate] = useState(initial ? initial.date : today());
+  const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all));
+  const def = initial ? initial.rateMlPer100m2 : lastRate ?? (settings.defaultRateMl > 0 ? settings.defaultRateMl : null);
+  const [rate, setRate] = useState(def != null ? num(def, 3) : '');
+  const [area, setArea] = useState(num(initial ? initial.areaM2 : areaFor(all, zoneId)));
+  const [notes, setNotes] = useState(initial ? initial.notes || '' : '');
+  const [photos, setPhotos] = useState(initial ? initial.photos || [] : []);
+  const r = parseNum(rate), a = parseNum(area);
+  const ok = r != null && r > 0 && a != null && a > 0;
+  return html`<${EntryDialog} title=${initial ? 'Edit application' : 'Log Primo Maxx'} canSave=${ok} onClose=${onClose}
+    onSave=${() => onSave({ id: initial ? initial.id : newId(), date, rateMlPer100m2: r, areaM2: a, notes: notes.trim(), zoneId, photos })}>
+    <${DateField} label="Date applied" value=${date} onInput=${setDate} />
+    <${ZoneField} all=${all} zoneId=${zoneId} onChange=${z => { setZone(z); setArea(num(areaFor(all, z))); }} />
+    <${NumberField} label="Rate" value=${rate} onInput=${setRate} suffix="mL / 100 m²" />
+    <${NumberField} label="Area treated" value=${area} onInput=${setArea} suffix="m²" />
+    ${ok && html`<div class="card sec"><div class="strong">Product needed: ${num(r * a / 100, 2)} mL</div>
+      <div class="small">= ${num(r / 10, 3)} L/ha · ${num(r / 10 * settings.primoConcGPerL, 1)} g a.i./ha (at ${num(settings.primoConcGPerL)} g/L)</div>
+      ${settings.primoPricePerL > 0 && html`<div class="small">Cost ≈ $${num(r * a / 100 / 1000 * settings.primoPricePerL, 2)}</div>`}</div>`}
+    <${TextArea} label="Notes (water volume, tank mix…)" value=${notes} onInput=${setNotes} />
+    <${PhotoEditor} photos=${photos} onChange=${setPhotos} />
+    <p class="tiny muted">Always check the product label for the registered rate for your turf and situation.</p>
+  <//>`;
+}
+
+export function MowDialog({ initial, all, defaultHeight, onSave, onClose }) {
+  const [date, setDate] = useState(initial ? initial.date : today());
+  const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all));
+  const [height, setHeight] = useState(num(initial ? initial.heightMm : defaultHeight));
+  const [clip, setClip] = useState(initial ? !!initial.clippingsCollected : true);
+  const [notes, setNotes] = useState(initial ? initial.notes || '' : '');
+  const [photos, setPhotos] = useState(initial ? initial.photos || [] : []);
+  const h = parseNum(height);
+  return html`<${EntryDialog} title=${initial ? 'Edit mow' : 'Log mow'} canSave=${h != null && h > 0} onClose=${onClose}
+    onSave=${() => onSave({ id: initial ? initial.id : newId(), date, heightMm: h, clippingsCollected: clip, notes: notes.trim(), zoneId, photos })}>
+    <${DateField} label="Date mowed" value=${date} onInput=${setDate} />
+    <${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />
+    <${NumberField} label="Height of cut" value=${height} onInput=${setHeight} suffix="mm" />
+    <label class="switch"><div class="grow">Clippings collected</div><input type="checkbox" checked=${clip} onChange=${e => setClip(e.target.checked)} /></label>
+    <${TextArea} label="Notes" value=${notes} onInput=${setNotes} />
+    <${PhotoEditor} photos=${photos} onChange=${setPhotos} />
+  <//>`;
+}
+
+export function InputDialog({ initial, all, recent, onSave, onClose }) {
+  const [date, setDate] = useState(initial ? initial.date : today());
+  const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all));
+  const [productId, setProductId] = useState(initial ? initial.productId || 0 : 0);
+  const [form, setForm] = useState(initial ? initial.form || InputForm.GRANULAR : InputForm.GRANULAR);
+  const [category, setCategory] = useState(categoryOf(initial ? initial.category : 'FERT_GRANULAR'));
+  const [product, setProduct] = useState(initial ? initial.product : '');
+  const [rate, setRate] = useState(initial ? num(initial.rate, 3) : '');
+  const [unit, setUnit] = useState(initial ? initial.rateUnit || 'g/m²' : 'g/m²');
+  const [npk, setNpk] = useState(initial ? initial.npk || '' : '');
+  const [notes, setNotes] = useState(initial ? initial.notes || '' : '');
+  const [mode, setMode] = useState(initial ? initial.reminderMode || ReminderMode.AUTO : ReminderMode.AUTO);
+  const [interval, setInterval_] = useState(initial && initial.intervalDays > 0 ? String(initial.intervalDays) : '');
+  const [photos, setPhotos] = useState(initial ? initial.photos || [] : []);
+  const [saveLib, setSaveLib] = useState(false);
+  const r = parseNum(rate); const iv = parseInt(interval, 10);
+  const ok = product.trim() && r != null && r >= 0 && (mode !== ReminderMode.MANUAL || iv > 0);
+  const lib = all.products.find(p => p.id === productId);
+  const fill = p => {
+    setProductId(p.id || 0); setProduct(p.name || p.product); setForm(p.form); setCategory(categoryOf(p.category));
+    if (p.rate > 0) setRate(num(p.rate, 3)); setUnit(p.rateUnit); setNpk(p.npk || ''); setMode(p.reminderMode);
+    setInterval_(p.intervalDays > 0 ? String(p.intervalDays) : '');
+  };
+  const n = parseN(npk); const per = r != null ? productKgPer100(r, unit, areaFor(all, zoneId)) : null;
+  const isFert = category.name === 'FERT_GRANULAR' || category.name === 'FERT_LIQUID';
+  const cost = lib && r != null ? inputCost({ rate: r, rateUnit: unit }, lib, areaFor(all, zoneId)) : null;
+  const save = () => {
+    const np = saveLib && !lib ? { id: newId(), name: product.trim(), form, category: category.name, npk: npk.trim(), rate: r, rateUnit: unit, price: 0, packSize: 0,
+      packUnit: form === InputForm.LIQUID ? 'L' : 'kg', reminderMode: mode, intervalDays: iv > 0 ? iv : 0, notes: '' } : null;
+    onSave({ id: initial ? initial.id : newId(), date, form, category: category.name, product: product.trim(), rate: r, rateUnit: unit, npk: npk.trim(), notes: notes.trim(),
+      reminderMode: mode, intervalDays: iv > 0 ? iv : 0, reminderDone: initial ? !!initial.reminderDone : false, zoneId, photos, productId: np ? np.id : productId }, np);
+  };
+  const sorted = [...all.products].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  return html`<${EntryDialog} title=${initial ? 'Edit entry' : 'Log fertiliser / amendment'} canSave=${!!ok} onSave=${save} onClose=${onClose}>
+    ${all.products.length ? html`<${Select} label="From product library" options=${[0, ...sorted.map(p => p.id)]} value=${productId}
+        display=${id => (all.products.find(p => p.id === id) || { name: 'None (type below)' }).name}
+        onChange=${id => { const p = all.products.find(x => x.id === id); if (p) fill(p); else setProductId(0); }} />`
+      : !initial && recent.length > 0 && html`<div><div class="label muted mb">Repeat a previous product</div><div class="row wrap">
+        ${recent.slice(0, 6).map(p => html`<button class="chip" onClick=${() => fill({ ...p, id: 0 })}>${p.product}</button>`)}</div></div>`}
+    <${DateField} label="Date applied" value=${date} onInput=${setDate} />
+    <${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />
+    <${Segments} options=${InputForm.all} value=${form} onChange=${f => { setForm(f); if (f === InputForm.LIQUID && unit.startsWith('g')) setUnit('mL/100 m²'); }} />
+    <${Select} label="Type" options=${CATEGORIES} value=${category} display=${c => c.label} onChange=${setCategory} />
+    <${TextField} label="Product name" value=${product} onInput=${v => { setProduct(v); if (lib && v !== lib.name) setProductId(0); }} />
+    <div class="row top"><${NumberField} label="Rate" value=${rate} onInput=${setRate} /><${Select} label="Unit" options=${RATE_UNITS} value=${unit} onChange=${setUnit} /></div>
+    <${TextField} label="Analysis / NPK, e.g. 32-0-5" value=${npk} onInput=${setNpk}
+      supporting=${n != null && per != null ? `≈ ${num(per * n / 100, 3)} kg N per 100 m²${form === InputForm.LIQUID ? ' (assumes ~1 kg/L)' : ''}` : isFert ? 'Add the N figure to count it in your nitrogen budget' : null} />
+    ${cost != null && html`<div class="small" style="color:var(--primary)">Cost ≈ $${num(cost, 2)}</div>`}
+    <${TextArea} label="Notes" value=${notes} onInput=${setNotes} />
+    <${PhotoEditor} photos=${photos} onChange=${setPhotos} />
+    <hr /><div class="strong">Reminder to reapply</div>
+    <${Segments} options=${[ReminderMode.NONE, ReminderMode.MANUAL, ReminderMode.AUTO]} value=${mode} onChange=${setMode} labels=${modeLabel} />
+    ${mode === ReminderMode.MANUAL && html`<${NumberField} label="Remind me after" value=${interval} onInput=${v => setInterval_(v.replace(/\D/g, ''))} suffix="days" decimal=${false} />`}
+    ${mode === ReminderMode.AUTO && html`<p class="small muted">${category.why}</p>
+      <p class="tiny muted">Auto mode uses your local temperatures: in hot weather the reminder comes sooner, in cool weather later.</p>
+      <${NumberField} label="Max days (optional override)" value=${interval} onInput=${v => setInterval_(v.replace(/\D/g, ''))} suffix="days" decimal=${false} supporting=${`Leave blank for ${category.autoMaxDays} days`} />`}
+    ${!lib && !initial && html`<label class="switch"><div class="grow">Save to product library</div><input type="checkbox" checked=${saveLib} onChange=${e => setSaveLib(e.target.checked)} /></label>`}
+  <//>`;
+}
+
+export function WaterDialog({ initial, all, onSave, onClose }) {
+  const [date, setDate] = useState(initial ? initial.date : today());
+  const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all));
+  const [mm, setMm] = useState(initial ? num(initial.mm) : '');
+  const [notes, setNotes] = useState(initial ? initial.notes || '' : '');
+  const [photos, setPhotos] = useState(initial ? initial.photos || [] : []);
+  const v = parseNum(mm);
+  return html`<${EntryDialog} title=${initial ? 'Edit irrigation' : 'Log irrigation'} canSave=${v != null && v > 0} onClose=${onClose}
+    onSave=${() => onSave({ id: initial ? initial.id : newId(), date, mm: v, notes: notes.trim(), zoneId, photos })}>
+    <${DateField} label="Date" value=${date} onInput=${setDate} />
+    <${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />
+    <${NumberField} label="Amount applied" value=${mm} onInput=${setMm} suffix="mm" supporting="Tip: put a few tuna cans out while watering to measure mm" />
+    <${TextArea} label="Notes" value=${notes} onInput=${setNotes} />
+    <${PhotoEditor} photos=${photos} onChange=${setPhotos} />
+  <//>`;
+}
+
+export function ProductDialog({ initial, onSave, onClose }) {
+  const i = initial || {};
+  const [name, setName] = useState(i.name || '');
+  const [form, setForm] = useState(i.form || InputForm.GRANULAR);
+  const [category, setCategory] = useState(categoryOf(i.category || 'FERT_GRANULAR'));
+  const [npk, setNpk] = useState(i.npk || '');
+  const [rate, setRate] = useState(i.rate > 0 ? num(i.rate, 3) : '');
+  const [unit, setUnit] = useState(i.rateUnit || 'g/m²');
+  const [price, setPrice] = useState(i.price > 0 ? num(i.price, 2) : '');
+  const [pack, setPack] = useState(i.packSize > 0 ? num(i.packSize, 3) : '');
+  const [packUnit, setPackUnit] = useState(i.packUnit || 'kg');
+  const [mode, setMode] = useState(i.reminderMode || ReminderMode.AUTO);
+  const [interval, setInterval_] = useState(i.intervalDays > 0 ? String(i.intervalDays) : '');
+  const [notes, setNotes] = useState(i.notes || '');
+  return html`<${EntryDialog} title=${initial ? 'Edit product' : 'Add product'} canSave=${!!name.trim()} onClose=${onClose}
+    onSave=${() => onSave({ id: initial ? initial.id : newId(), name: name.trim(), form, category: category.name, npk: npk.trim(), rate: parseNum(rate) || 0, rateUnit: unit,
+      price: parseNum(price) || 0, packSize: parseNum(pack) || 0, packUnit, reminderMode: mode, intervalDays: parseInt(interval, 10) || 0, notes: notes.trim() })}>
+    <${TextField} label="Product name" value=${name} onInput=${setName} />
+    <${Segments} options=${InputForm.all} value=${form} onChange=${f => { setForm(f); setPackUnit(f === InputForm.LIQUID ? 'L' : 'kg'); if (f === InputForm.LIQUID && unit.startsWith('g')) setUnit('mL/100 m²'); }} />
+    <${Select} label="Type" options=${CATEGORIES} value=${category} display=${c => c.label} onChange=${setCategory} />
+    <${TextField} label="Analysis / NPK, e.g. 32-0-5" value=${npk} onInput=${setNpk} />
+    <div class="row top"><${NumberField} label="Usual rate" value=${rate} onInput=${setRate} /><${Select} label="Unit" options=${RATE_UNITS} value=${unit} onChange=${setUnit} /></div>
+    <div class="row top"><${NumberField} label="Price" value=${price} onInput=${setPrice} suffix="$" /><${NumberField} label="Pack size" value=${pack} onInput=${setPack} suffix=${packUnit} /></div>
+    <div class="strong">Default reminder</div>
+    <${Segments} options=${[ReminderMode.NONE, ReminderMode.MANUAL, ReminderMode.AUTO]} value=${mode} onChange=${setMode} labels=${modeLabel} />
+    ${mode !== ReminderMode.NONE && html`<${NumberField} label=${mode === ReminderMode.MANUAL ? 'Every' : 'Max days (optional)'} value=${interval} onInput=${v => setInterval_(v.replace(/\D/g, ''))} suffix="days" decimal=${false} />`}
+    <${TextArea} label="Notes" value=${notes} onInput=${setNotes} />
+  <//>`;
+}
+
+export function ZoneDialog({ zone, onSave, onClose }) {
+  const [name, setName] = useState(zone.name);
+  const [area, setArea] = useState(num(zone.areaM2));
+  const a = parseNum(area);
+  return html`<${Modal} title=${zone.id ? 'Edit zone' : 'Add zone'} onClose=${onClose} actions=${html`
+    <button class="btn text" onClick=${onClose}>Cancel</button>
+    <button class="btn text" disabled=${!name.trim() || !(a > 0)} onClick=${() => onSave({ ...zone, name: name.trim(), areaM2: a })}>Save</button>`}>
+    <${TextField} label="Name" value=${name} onInput=${setName} />
+    <${NumberField} label="Area" value=${area} onInput=${setArea} suffix="m²" />
+  <//>`;
+}

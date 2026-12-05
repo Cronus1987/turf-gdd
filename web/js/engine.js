@@ -1,0 +1,542 @@
+// Turf Pilot engine: a port of the Android app's gdd/Engine.kt, Extras.kt and Spray.kt.
+// Pure functions only (no DOM), so the Supabase reminder function can reuse this file as-is.
+// Dates are "YYYY-MM-DD" strings in the lawn's local time.
+
+// ---------------- dates ----------------
+const DAY = 86400000;
+export function toUtc(s) { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); }
+export function fromUtc(t) { return new Date(t).toISOString().slice(0, 10); }
+export function addDays(s, n) { return fromUtc(toUtc(s) + n * DAY); }
+export function daysBetween(a, b) { return Math.round((toUtc(b) - toUtc(a)) / DAY); }
+export function dowIndex(s) { return (new Date(toUtc(s)).getUTCDay() + 6) % 7; } // Mon = 0
+export function localToday(tz) {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  return p;
+}
+export function localNow(tz) {
+  // "YYYY-MM-DDTHH:mm" local time in a time zone (or the device's when tz is empty)
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const o = Object.fromEntries(f.formatToParts(new Date()).map(x => [x.type, x.value]));
+  return `${o.year}-${o.month}-${o.day}T${o.hour}:${o.minute}`;
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DOW_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+export const fmt = {
+  dowShort: s => DOW[dowIndex(s)],
+  dmy: s => `${+s.slice(8, 10)} ${MONTHS[+s.slice(5, 7) - 1]}`, // 5 Dec
+  pretty: s => `${DOW[dowIndex(s)]} ${+s.slice(8, 10)} ${MONTHS[+s.slice(5, 7) - 1]}`, // Sat 5 Dec
+  long: s => `${DOW_FULL[dowIndex(s)]} ${+s.slice(8, 10)} ${MONTHS_FULL[+s.slice(5, 7) - 1]}`,
+  monthYear: ym => `${MONTHS_FULL[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`,
+  month: m => MONTHS_FULL[m - 1],
+};
+export function relDays(d, today) {
+  const n = daysBetween(today, d);
+  if (n === 0) return 'today';
+  if (n === 1) return 'tomorrow';
+  if (n === -1) return 'yesterday';
+  return n > 0 ? `in ${n} days` : `${-n} days ago`;
+}
+export function num(v, dp = 2) {
+  if (v == null || isNaN(v)) return '–';
+  if (dp === 0) return String(Math.round(v));
+  const s = Number(v).toFixed(dp);
+  return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+}
+export function fmtMin(m) {
+  const h = Math.floor(m / 60) % 24, mm = m % 60;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const ap = h < 12 ? 'am' : 'pm';
+  return mm === 0 ? `${h12}${ap}` : `${h12}:${String(mm).padStart(2, '0')}${ap}`;
+}
+export function newId() { return Date.now() * 1000 + Math.floor(Math.random() * 1000); }
+
+// ---------------- model constants ----------------
+export const DEFAULT_ZONE_ID = 1;
+export const ALL_ZONES = 0;
+export const DEFAULT_N_TARGET = 1.4;
+
+export const DEFAULT_SETTINGS = {
+  locationName: 'Dubbo, NSW', latitude: -32.25, longitude: 148.60,
+  modelPreset: 'couch_220', baseTempC: 10.0, reapplyGdd: 220.0, warnPercent: 90,
+  lawnAreaM2: 100.0, primoConcGPerL: 120.0, defaultRateMl: 0.0,
+  themeMode: 0, dynamicColor: false, notifyHour: 7,
+  primoNotify: true, inputNotify: true, weatherAlerts: true, mowReminderDays: 0, defaultMowHeightMm: 15.0,
+  amStartMin: 420, amEndMin: 600, pmStartMin: 1140, pmEndMin: 1230, maxWindKmh: 20.0, sprayAlerts: true,
+  defaultTrendDays: 30, nTargetKgPer100m2: 0.0, nSeasonStartMonth: 1, soilAlerts: true,
+  autoBackup: false, backupTreeUri: '', lastAutoBackup: 0, selectedZoneId: DEFAULT_ZONE_ID, primoPricePerL: 0.0,
+};
+/** Settings that belong to one device and are never synced. */
+export const DEVICE_SETTINGS = ['themeMode', 'dynamicColor', 'autoBackup', 'backupTreeUri', 'lastAutoBackup', 'selectedZoneId'];
+
+export const MODEL_PRESETS = [
+  { id: 'couch_220', label: 'Couch / bermuda (recommended)', base: 10, threshold: 220,
+    note: 'Base 10°C, reapply at 220 GDD. Peak suppression on hybrid bermudagrass occurs at about 166–177 GDD (base 10°C) (Reasor et al. 2018). Reapplying at 1.3× the peak (Kreuser & Soldat 2011) gives ~216–230 GDD, used by Parkes & Reasor.' },
+  { id: 'couch_180', label: 'Couch – tighter control', base: 10, threshold: 180,
+    note: 'Base 10°C, reapply at 180 GDD, i.e. right after peak suppression. More applications, more even regulation.' },
+  { id: 'couch_260', label: 'Couch – relaxed (home lawn)', base: 10, threshold: 260,
+    note: 'Base 10°C, reapply at 260 GDD. Bermudagrass showed little rebound growth, so longer intervals can work on lawns.' },
+  { id: 'bent_200', label: 'Bentgrass (cool-season, Kreuser)', base: 0, threshold: 200,
+    note: 'Base 0°C, reapply every 200 GDD (Kreuser & Soldat 2011). For cool-season grasses only.' },
+  { id: 'custom', label: 'Custom', base: 10, threshold: 220, note: 'Your own base temperature and interval.' },
+];
+export const presetOf = id => MODEL_PRESETS.find(p => p.id === id) || MODEL_PRESETS[4];
+
+export const InputForm = { GRANULAR: 'Granular', LIQUID: 'Liquid', all: ['Granular', 'Liquid'] };
+export const ReminderMode = { NONE: 'NONE', MANUAL: 'MANUAL', AUTO: 'AUTO' };
+export const CATEGORIES = [
+  { name: 'FERT_GRANULAR', label: 'Fertiliser (granular)', autoGdd: 600, autoMaxDays: 70, why: 'Slow-release granular N usually lasts ~6–8 weeks in summer. Due after 600 GDD or 70 days.' },
+  { name: 'FERT_LIQUID', label: 'Fertiliser (liquid / foliar)', autoGdd: 200, autoMaxDays: 35, why: 'Foliar feeds are used up quickly by actively growing couch. Due after 200 GDD or 35 days.' },
+  { name: 'IRON', label: 'Iron', autoGdd: 150, autoMaxDays: 28, why: 'Iron colour response fades as new leaves grow out. Due after 150 GDD or 28 days.' },
+  { name: 'BIOSTIM', label: 'Seaweed / biostimulant', autoGdd: 200, autoMaxDays: 28, why: 'Seaweed and biostimulants are usually applied every 2–4 weeks in the growing season. Due after 200 GDD or 28 days.' },
+  { name: 'WETTING', label: 'Wetting agent', autoGdd: 0, autoMaxDays: 30, why: 'Most soil surfactants are labelled for ~monthly use. Due after 30 days.' },
+  { name: 'PRE_EM', label: 'Pre-emergent herbicide', autoGdd: 0, autoMaxDays: 90, why: 'Pre-emergent barriers typically last ~3 months. Due after 90 days.' },
+  { name: 'POST_EM', label: 'Post-emergent herbicide', autoGdd: 0, autoMaxDays: 42, why: 'Follow-up spot spray check. Due after 42 days.' },
+  { name: 'FUNG_INSECT', label: 'Fungicide / insecticide', autoGdd: 0, autoMaxDays: 28, why: 'Typical residual is 2–4 weeks. Due after 28 days.' },
+  { name: 'AMENDMENT', label: 'Soil amendment (lime, gypsum, etc.)', autoGdd: 0, autoMaxDays: 180, why: 'Amendments are slow acting. Due after 180 days.' },
+  { name: 'TOPDRESS', label: 'Topdressing / sand', autoGdd: 0, autoMaxDays: 120, why: 'Due after 120 days.' },
+  { name: 'OTHER', label: 'Other', autoGdd: 0, autoMaxDays: 30, why: 'Due after 30 days.' },
+];
+export const categoryOf = name => name === 'IRON_BIO' ? CATEGORIES[2] : (CATEGORIES.find(c => c.name === name) || CATEGORIES[CATEGORIES.length - 1]);
+export const RATE_UNITS = ['g/m²', 'kg/100 m²', 'kg total', 'mL/100 m²', 'L/100 m²', 'L total', 'kg/ha', 'L/ha'];
+
+// ---------------- AppData helpers ----------------
+export function emptyData() {
+  return { version: 1, settings: { ...DEFAULT_SETTINGS }, primo: [], mows: [], inputs: [], water: [], notified: [], zones: [], products: [] };
+}
+export function normalise(d) {
+  const e = emptyData();
+  const out = { ...e, ...(d || {}) };
+  out.settings = { ...DEFAULT_SETTINGS, ...(d && d.settings || {}) };
+  for (const k of ['primo', 'mows', 'inputs', 'water', 'zones', 'products', 'notified']) if (!Array.isArray(out[k])) out[k] = [];
+  return out;
+}
+export function zoneList(d) { return d.zones.length ? d.zones : [{ id: DEFAULT_ZONE_ID, name: 'Lawn', areaM2: d.settings.lawnAreaM2 }]; }
+export function currentZone(d) { const z = zoneList(d); return z.find(x => x.id === d.settings.selectedZoneId) || z[0]; }
+export function multiZone(d) { return d.zones.length > 1; }
+export function zoneName(d, id) { return id === ALL_ZONES ? 'All zones' : (zoneList(d).find(z => z.id === id) || { name: '?' }).name; }
+export function totalArea(d) { return zoneList(d).reduce((a, z) => a + z.areaM2, 0); }
+export function areaFor(d, zoneId) { return zoneId === ALL_ZONES ? totalArea(d) : ((zoneList(d).find(z => z.id === zoneId) || {}).areaM2 ?? totalArea(d)); }
+export function forZone(d, z) {
+  const multi = multiZone(d);
+  const ok = id => id === ALL_ZONES || id === z.id || !multi;
+  return { ...d, settings: { ...d.settings, lawnAreaM2: z.areaM2 },
+    primo: d.primo.filter(x => ok(x.zoneId ?? 0)), mows: d.mows.filter(x => ok(x.zoneId ?? 0)),
+    inputs: d.inputs.filter(x => ok(x.zoneId ?? 0)), water: d.water.filter(x => ok(x.zoneId ?? 0)) };
+}
+const maxBy = (arr, f) => arr.reduce((b, x) => (b == null || f(x) > f(b) ? x : b), null);
+export const latest = arr => maxBy(arr, x => x.date);
+
+// ---------------- GDD engine ----------------
+export const Src = { ACTUAL: 'ACTUAL', FORECAST: 'FORECAST', NORMAL: 'NORMAL' };
+export const ZONES = {
+  NONE: { label: 'No application logged', detail: 'Log your first Primo Maxx application to start tracking.', color: '#9E9E9E' },
+  BUILDING: { label: 'Taking effect', detail: 'Regulation is building after the application.', color: '#66BB6A' },
+  PEAK: { label: 'Peak suppression', detail: 'Growth regulation is at or near its strongest.', color: '#2E7D32' },
+  SOON: { label: 'Reapply soon', detail: 'Suppression is starting to wane. Plan your next application.', color: '#F9A825' },
+  DUE: { label: 'Reapply now', detail: "You've reached the reapplication interval.", color: '#EF6C00' },
+  OVERDUE: { label: 'Overdue: rebound risk', detail: 'Past the interval. Growth can rebound above untreated levels.', color: '#D32F2F' },
+};
+export const dailyGdd = (tMax, tMin, base) => Math.max(0, (tMax + tMin) / 2 - base);
+const leapIdx = s => { const t = Date.UTC(2000, +s.slice(5, 7) - 1, +s.slice(8, 10)); return Math.round((t - Date.UTC(2000, 0, 1)) / DAY) + 1; };
+
+export class Engine {
+  constructor(wx, base, today) {
+    this.base = base; this.today = today;
+    this.byDate = new Map();
+    for (const d of (wx && wx.archive) || []) this.byDate.set(d.date, d);
+    for (const d of (wx && wx.recent) || []) if (d.tMax != null && d.tMin != null) this.byDate.set(d.date, d);
+    const rec = ((wx && wx.recent) || []).filter(d => d.tMax != null);
+    this.forecastEnd = rec.length ? rec[rec.length - 1].date : null;
+    this.hasWeather = this.byDate.size > 0;
+    const sG = new Float64Array(367), sX = new Float64Array(367), sN = new Float64Array(367), sR = new Float64Array(367), cnt = new Int32Array(367);
+    for (const d of (wx && wx.archive) || []) {
+      if (d.tMax == null || d.tMin == null) continue;
+      const i = leapIdx(d.date);
+      sG[i] += dailyGdd(d.tMax, d.tMin, base); sX[i] += d.tMax; sN[i] += d.tMin; sR[i] += d.rain || 0; cnt[i]++;
+    }
+    let filled = 0; for (let i = 1; i <= 366; i++) if (cnt[i] > 0) filled++;
+    this.hasNormals = filled > 300;
+    this.nGdd = new Float64Array(367); this.nMax = new Float64Array(367); this.nMin = new Float64Array(367); this.nRain = new Float64Array(367);
+    if (this.hasNormals) {
+      for (let i = 1; i <= 366; i++) {
+        let g = 0, x = 0, n = 0, r = 0, c = 0;
+        for (let k = -7; k <= 7; k++) {
+          let j = i + k; if (j < 1) j += 366; if (j > 366) j -= 366;
+          if (cnt[j] > 0) { g += sG[j] / cnt[j]; x += sX[j] / cnt[j]; n += sN[j] / cnt[j]; r += sR[j] / cnt[j]; c++; }
+        }
+        if (c > 0) { this.nGdd[i] = g / c; this.nMax[i] = x / c; this.nMin[i] = n / c; this.nRain[i] = r / c; }
+      }
+    }
+    this._cache = new Map();
+  }
+  day(d) {
+    let v = this._cache.get(d);
+    if (v) return v;
+    const w = this.byDate.get(d);
+    if (w && w.tMax != null && w.tMin != null) {
+      v = { date: d, tMax: w.tMax, tMin: w.tMin, gdd: dailyGdd(w.tMax, w.tMin, this.base), src: d < this.today ? Src.ACTUAL : Src.FORECAST, rain: w.rain ?? null, et0: w.et0 ?? null, soil: w.soil ?? null };
+    } else {
+      const i = leapIdx(d);
+      v = this.hasNormals ? { date: d, tMax: this.nMax[i], tMin: this.nMin[i], gdd: this.nGdd[i], src: Src.NORMAL, rain: this.nRain[i], et0: null, soil: null }
+        : { date: d, tMax: null, tMin: null, gdd: 0, src: Src.NORMAL, rain: null, et0: null, soil: null };
+    }
+    this._cache.set(d, v);
+    return v;
+  }
+  range(from, toIncl) { const out = []; for (let d = from; d <= toIncl; d = addDays(d, 1)) out.push(this.day(d)); return out; }
+  gddBetween(from, toIncl) { if (toIncl < from) return 0; let s = 0; for (const v of this.range(from, toIncl)) s += v.gdd; return s; }
+  dateReaching(start, target, limit = 730) {
+    if (!this.hasWeather) return null;
+    let cum = 0, d = start;
+    for (let i = 0; i < limit; i++) { const v = this.day(d); cum += v.gdd; if (cum >= target) return { date: d, src: v.src }; d = addDays(d, 1); }
+    return null;
+  }
+  cycle(data) {
+    const s = data.settings;
+    const last = latest(data.primo);
+    if (!last) return { last: null, gddSince: 0, threshold: s.reapplyGdd, predicted: null, predictedSrc: null, zone: 'NONE', fraction: 0 };
+    const since = this.gddBetween(last.date, this.today);
+    const pred = this.dateReaching(last.date, s.reapplyGdd);
+    const f = s.reapplyGdd > 0 ? since / s.reapplyGdd : 0;
+    const warn = s.warnPercent / 100;
+    const zone = f >= 1.15 ? 'OVERDUE' : f >= 1 ? 'DUE' : f >= warn ? 'SOON' : f >= 0.45 ? 'PEAK' : 'BUILDING';
+    return { last, gddSince: since, threshold: s.reapplyGdd, predicted: pred && pred.date, predictedSrc: pred && pred.src, zone, fraction: f };
+  }
+  projection(data, days) {
+    const s = data.settings;
+    const last = latest(data.primo);
+    let cum = last ? this.gddBetween(last.date, addDays(this.today, -1)) : 0;
+    const out = [];
+    for (const v of this.range(this.today, addDays(this.today, days))) {
+      if (cum >= s.reapplyGdd && out.length === 0) cum = 0;
+      cum += v.gdd;
+      const re = s.reapplyGdd > 0 && cum >= s.reapplyGdd;
+      out.push({ date: v.date, cum, src: v.src, reapply: re });
+      if (re) cum = 0;
+    }
+    return out;
+  }
+  history(data, from, toIncl) {
+    const apps = data.primo.map(p => p.date).sort();
+    let firstNeeded = null; for (const a of apps) if (a <= from) firstNeeded = a;
+    let cum = firstNeeded ? this.gddBetween(firstNeeded, addDays(from, -1)) : null;
+    const set = new Set(apps);
+    return this.range(from, toIncl).map(v => { if (set.has(v.date)) cum = 0; if (cum != null) cum += v.gdd; return [v, cum]; });
+  }
+  due(e) {
+    const start = e.date;
+    const elapsed = daysBetween(start, this.today);
+    if (e.reminderMode === ReminderMode.MANUAL) {
+      if (!(e.intervalDays > 0)) return null;
+      return { entry: e, date: addDays(start, e.intervalDays), progress: elapsed / e.intervalDays, basis: `Every ${e.intervalDays} days` };
+    }
+    if (e.reminderMode === ReminderMode.AUTO) {
+      const cat = categoryOf(e.category);
+      const cap = e.intervalDays > 0 ? e.intervalDays : cat.autoMaxDays;
+      const capDate = addDays(start, cap);
+      if (cat.autoGdd > 0 && this.hasWeather) {
+        const since = this.gddBetween(start, this.today);
+        const g = this.dateReaching(start, cat.autoGdd);
+        const date = !g || g.date > capDate ? capDate : g.date;
+        return { entry: e, date, progress: Math.max(since / cat.autoGdd, elapsed / cap), basis: `Auto: ${Math.trunc(since)} of ${cat.autoGdd} GDD (max ${cap} days)` };
+      }
+      return { entry: e, date: capDate, progress: elapsed / cap, basis: `Auto: every ${cap} days` };
+    }
+    return null;
+  }
+  activeDues(data) {
+    const groups = new Map();
+    for (const e of data.inputs) { const k = (e.product || '').trim().toLowerCase(); const g = groups.get(k); if (!g || e.date > g.date) groups.set(k, e); }
+    return [...groups.values()].filter(e => e.reminderMode !== ReminderMode.NONE && !e.reminderDone)
+      .map(e => this.due(e)).filter(Boolean).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
+  }
+  regulationOutlook(data, days) {
+    const s = data.settings;
+    const proj = this.projection(data, days);
+    const last = latest(data.primo);
+    const dayVals = this.range(this.today, addDays(this.today, days));
+    const starts = [];
+    if (last) {
+      const before = this.gddBetween(last.date, addDays(this.today, -1));
+      starts.push(-before);
+      if (before >= s.reapplyGdd) starts.push(0);
+    }
+    let cum = 0;
+    return dayVals.map((v, i) => {
+      cum += v.gdd;
+      const reg = starts.length ? Math.max(...starts.map(st => regulationAt(cum - st, s.reapplyGdd))) : 0;
+      if (proj[i] && proj[i].reapply) starts.push(cum);
+      return [v, reg * 100];
+    });
+  }
+  avgDailyGdd(lastDays) {
+    const r = this.range(addDays(this.today, -lastDays), addDays(this.today, -1));
+    return r.length ? r.reduce((a, v) => a + v.gdd, 0) / r.length : 0;
+  }
+  avgGp(lastDays) {
+    const g = this.range(addDays(this.today, -lastDays), addDays(this.today, -1)).map(gp).filter(x => x != null);
+    return g.length ? g.reduce((a, b) => a + b, 0) / g.length : 0;
+  }
+  nBudget(data) {
+    const s = data.settings;
+    const y = +this.today.slice(0, 4);
+    const m = Math.min(12, Math.max(1, s.nSeasonStartMonth));
+    let start = `${y}-${String(m).padStart(2, '0')}-01`;
+    if (start > this.today) start = `${y - 1}-${String(m).padStart(2, '0')}-01`;
+    const end = addDays(`${+start.slice(0, 4) + 1}${start.slice(4)}`, -1);
+    const season = data.inputs.filter(e => e.date >= start && e.date <= this.today);
+    const applied = season.reduce((a, e) => a + (nPer100(e, areaFor(data, e.zoneId ?? 0)) || 0), 0);
+    const missing = season.filter(e => isFertiliser(e) && parseN(e.npk) == null).length;
+    const target = s.nTargetKgPer100m2 > 0 ? s.nTargetKgPer100m2 : DEFAULT_N_TARGET;
+    const gpSum = arr => arr.reduce((a, v) => a + (gp(v) || 0), 0);
+    const soFar = gpSum(this.range(start, this.today)), rest = gpSum(this.range(addDays(this.today, 1), end));
+    const frac = soFar + rest > 0 ? soFar / (soFar + rest) : 0;
+    const expected = target * frac;
+    const status = applied > target ? 'Over the yearly target' : applied < expected - 0.15 * target ? 'Behind pace'
+      : applied > expected + 0.15 * target ? 'Ahead of pace' : 'On track';
+    return { seasonStart: start, applied, target, defaultTarget: !(s.nTargetKgPer100m2 > 0), expectedByNow: expected, missingNpk: missing, fraction: target > 0 ? applied / target : 0, status };
+  }
+  soilTiming(latitude) {
+    const south = latitude < 0;
+    const m = +this.today.slice(5, 7);
+    const inR = (a, b) => m >= a && m <= b;
+    const spring = south ? inR(7, 11) : inR(1, 5);
+    const autumn = south ? inR(2, 5) : inR(8, 11);
+    const days = this.range(addDays(this.today, -60), addDays(this.today, 14)).filter(d => d.soil != null);
+    if (days.length < 5) return null;
+    const mean5 = i => { const sl = days.slice(Math.max(0, i - 4), i + 1); return sl.reduce((a, d) => a + d.soil, 0) / sl.length; };
+    let now = -1; days.forEach((d, i) => { if (d.date <= this.today) now = i; });
+    if (now < 0) return null;
+    const cur = mean5(now);
+    const yr = this.today.slice(0, 4);
+    if (spring) {
+      let cross = null; for (let i = 4; i < days.length; i++) if (mean5(i) >= 13) { cross = i; break; }
+      if (cross == null) return { title: 'Spring pre-emergent', body: `Soil is ${num(cur, 0)}°C (5-day avg). Summer grass starts germinating once soil holds above 13°C, so get pre-emergent down before then.`, alertKey: null, active: false };
+      if (days[cross].date > this.today) return { title: 'Spring pre-emergent: apply soon', body: `Soil is forecast to reach a 13°C average around ${fmt.pretty(days[cross].date)}. Apply summer grass pre-emergent in the next few days.`, alertKey: `preem-spring-${yr}`, active: true };
+      if (cur < 18) return { title: 'Spring pre-emergent window open', body: `Soil has averaged above 13°C since ${fmt.dmy(days[cross].date)}. Summer grass is germinating: apply pre-emergent now if you haven't.`, alertKey: `preem-spring-${yr}`, active: true };
+      return { title: 'Spring pre-emergent window closing', body: `Soil is ${num(cur, 0)}°C. Pre-emergent applied now will miss early germination; consider post-emergent control instead.`, alertKey: null, active: false };
+    }
+    if (autumn) {
+      if (cur > 21) return { title: 'Autumn window approaching', body: `Soil is ${num(cur, 0)}°C. When it drops below 21°C it's time for spring dead spot preventative fungicide and winter grass (Poa) pre-emergent.`, alertKey: null, active: false };
+      if (cur >= 15) return { title: 'Autumn window open', body: `Soil is ${num(cur, 0)}°C (21→15°C window). Apply spring dead spot preventative and winter grass pre-emergent now.`, alertKey: `autumn-${yr}`, active: true };
+      return { title: 'Autumn window closing', body: `Soil is ${num(cur, 0)}°C. Couch is heading into dormancy.`, alertKey: null, active: false };
+    }
+    return null;
+  }
+}
+
+/** Trinexapac-ethyl regulation shape vs GDD since application (1 = peak, negative = rebound). */
+export function regulationAt(gdd, interval) {
+  if (gdd < 0 || interval <= 0) return 0;
+  const p = interval / 1.3, e = 1.8 * p, r = 2.5 * p;
+  if (gdd <= p) return Math.sin(Math.PI / 2 * Math.sqrt(gdd / p));
+  if (gdd <= e) return Math.cos(Math.PI / 2 * (gdd - p) / (e - p));
+  if (gdd <= r) return -0.2 * Math.sin(Math.PI * (gdd - e) / (r - e));
+  return 0;
+}
+export function growthLabel(avg) { return avg < 1 ? 'Dormant / no growth' : avg < 4 ? 'Slow growth' : avg < 10 ? 'Active growth' : 'Rapid growth'; }
+export const clamp01 = v => Math.min(1, Math.max(0, v));
+
+// ---------------- growth potential, N, cost ----------------
+export const growthPotential = tMean => Math.exp(-0.5 * ((tMean - 31) / 7) ** 2) * 100;
+export const gp = v => (v.tMax != null && v.tMin != null ? growthPotential((v.tMax + v.tMin) / 2) : null);
+export function gpLabel(g) { return g < 10 ? 'Dormant' : g < 30 ? 'Slow growth' : g < 60 ? 'Moderate growth' : g < 85 ? 'Strong growth' : 'Optimal growth'; }
+export function parseN(npk) { const m = /\d+(\.\d+)?/.exec(npk || ''); return m ? parseFloat(m[0]) : null; }
+export function productKgPer100(rate, unit, area) {
+  switch (unit) {
+    case 'g/m²': return rate * 0.1;
+    case 'kg/100 m²': return rate;
+    case 'kg total': return area > 0 ? rate / area * 100 : null;
+    case 'mL/100 m²': return rate / 1000;
+    case 'L/100 m²': return rate;
+    case 'L total': return area > 0 ? rate / area * 100 : null;
+    case 'kg/ha': case 'L/ha': return rate / 100;
+    default: return null;
+  }
+}
+export function nPer100(e, area) { const n = parseN(e.npk); if (n == null) return null; const p = productKgPer100(e.rate, e.rateUnit, area); return p == null ? null : p * n / 100; }
+export function isFertiliser(e) { const c = categoryOf(e.category).name; return c === 'FERT_GRANULAR' || c === 'FERT_LIQUID'; }
+export function inputCost(e, p, area) {
+  if (!p || !(p.price > 0) || !(p.packSize > 0)) return null;
+  const per = productKgPer100(e.rate, e.rateUnit, area);
+  if (per == null) return null;
+  return per * area / 100 * p.price / p.packSize;
+}
+
+// ---------------- spray conditions ----------------
+export const Light = {
+  GREEN: { id: 'GREEN', label: 'Good', rank: 0, color: '#2E7D32' },
+  AMBER: { id: 'AMBER', label: 'Marginal', rank: 1, color: '#F9A825' },
+  RED: { id: 'RED', label: 'Poor', rank: 2, color: '#D32F2F' },
+  NONE: { id: 'NONE', label: 'No data', rank: -1, color: '#9E9E9E' },
+};
+export function deltaT(t, rh) {
+  const tw = t * Math.atan(0.151977 * Math.sqrt(rh + 8.313659)) + Math.atan(t + rh) - Math.atan(rh - 1.676331) +
+    0.00391838 * rh ** 1.5 * Math.atan(0.023101 * rh) - 4.686035;
+  return t - tw;
+}
+export function rateHour(h, next, s) {
+  const reasons = []; let level = Light.GREEN;
+  const bump = (l, why) => { reasons.push(why); if (l.rank > level.rank) level = l; };
+  const dt = h.temp != null && h.rh != null ? deltaT(h.temp, h.rh) : null;
+  const maxW = s.maxWindKmh;
+  if (h.wind != null) {
+    const w = h.wind;
+    if (w > maxW) bump(Light.RED, `Wind ${Math.trunc(w)} km/h: drift risk`);
+    else if (w > maxW * 0.75) bump(Light.AMBER, `Breezy (${Math.trunc(w)} km/h)`);
+    else if (w < 3) bump(Light.AMBER, 'Near calm: possible inversion, spray can hang and drift');
+  }
+  if (h.gust != null) {
+    if (h.gust > maxW * 1.6) bump(Light.RED, `Gusts to ${Math.trunc(h.gust)} km/h`);
+    else if (h.gust > maxW * 1.3) bump(Light.AMBER, `Gusty (to ${Math.trunc(h.gust)} km/h)`);
+  }
+  if (dt != null) {
+    if (dt > 10) bump(Light.RED, `Delta T ${dt.toFixed(1)}: droplets evaporate fast`);
+    else if (dt > 8) bump(Light.AMBER, `Delta T ${dt.toFixed(1)}: getting dry, use coarser droplets`);
+    else if (dt < 2 && (h.wind ?? 99) < 6) bump(Light.AMBER, `Delta T ${dt.toFixed(1)} and still air: inversion likely`);
+  }
+  const rain = h.rain || 0, prob = h.rainProb || 0;
+  if (rain >= 0.5 || prob >= 60) bump(Light.RED, `Rain likely (${Math.trunc(prob)}%)`);
+  else if (prob >= 30) bump(Light.AMBER, `Chance of rain ${Math.trunc(prob)}%`);
+  if (next.some(n => (n.rain || 0) >= 1 || (n.rainProb || 0) >= 50)) bump(Light.AMBER, 'Rain possible within 3 h after: may wash off');
+  if (h.temp != null) {
+    if (h.temp >= 35) bump(Light.RED, `${Math.trunc(h.temp)}°C: too hot for liquids`);
+    else if (h.temp >= 30) bump(Light.AMBER, `${Math.trunc(h.temp)}°C: burn risk with liquid fertiliser`);
+  }
+  if (h.wind == null && dt == null && h.rainProb == null) level = Light.NONE;
+  return { hour: h, time: h.time, deltaT: dt, light: level, reasons };
+}
+/** nowLocal = "YYYY-MM-DDTHH:mm" at the lawn. */
+export function sprayWindows(wx, s, days = 7, nowLocal) {
+  const hours = (wx && wx.hourly) || [];
+  if (!hours.length) return [];
+  const sorted = [...hours].sort((a, b) => a.time.localeCompare(b.time));
+  const idx = new Map(sorted.map((h, i) => [h.time, i]));
+  const out = [];
+  const today = nowLocal.slice(0, 10);
+  for (let d = 0; d < days; d++) {
+    const date = addDays(today, d);
+    for (const am of [true, false]) {
+      const st = am ? s.amStartMin : s.pmStartMin, en = am ? s.amEndMin : s.pmEndMin;
+      if (en <= st) continue;
+      const rated = [];
+      for (let hr = Math.floor(st / 60); hr <= Math.floor((en - 1) / 60); hr++) {
+        const key = `${date}T${String(hr).padStart(2, '0')}:00`;
+        const i = idx.get(key); if (i == null) continue;
+        rated.push(rateHour(sorted[i], sorted.slice(Math.min(i + 1, sorted.length), Math.min(i + 4, sorted.length)), s));
+      }
+      const valid = rated.filter(r => r.light !== Light.NONE);
+      const light = valid.length ? valid.reduce((a, r) => (r.light.rank > a.rank ? r.light : a), Light.GREEN) : Light.NONE;
+      const endT = `${addDays(date, Math.floor(en / 1440))}T${String(Math.floor(en / 60) % 24).padStart(2, '0')}:${String(en % 60).padStart(2, '0')}`;
+      const reasons = [...new Set(valid.flatMap(r => r.reasons))];
+      const ws = rated.map(r => r.hour.wind).filter(x => x != null), gs = rated.map(r => r.hour.gust).filter(x => x != null);
+      out.push({ date, morning: am, startMin: st, endMin: en, light, hours: rated, reasons, passed: endT < nowLocal,
+        maxWind: ws.length ? Math.max(...ws) : null, maxGust: gs.length ? Math.max(...gs) : null, label: `${fmtMin(st)}–${fmtMin(en)}` });
+    }
+  }
+  return out;
+}
+export const nextGood = ws => ws.find(w => !w.passed && w.light === Light.GREEN) || null;
+
+// ---------------- reminders (port of DailyCheckWorker.check) ----------------
+/**
+ * Returns the reminders that apply today, each with a stable key so it is only sent once.
+ * nowLocal = "YYYY-MM-DDTHH:mm" at the lawn.
+ */
+export function checkReminders(all, wx, nowLocal) {
+  const s = all.settings;
+  const today = nowLocal.slice(0, 10);
+  const engine = new Engine(wx, s.baseTempC, today);
+  const out = []; const seen = new Set();
+  const once = (key, title, body) => { if (!seen.has(key)) { seen.add(key); out.push({ key, title, body }); } };
+  let primoSoonAny = false, liquidSoonAny = false;
+  const multi = multiZone(all);
+  for (const z of zoneList(all)) {
+    const data = forZone(all, z);
+    const pre = multi ? `${z.name}: ` : '';
+    const sfx = entryZone => (multi && entryZone === ALL_ZONES ? '' : multi ? `-z${z.id}` : '');
+    if (s.primoNotify) {
+      const c = engine.cycle(data);
+      if (c.last) {
+        const pct = Math.trunc(c.fraction * 100);
+        const predicted = c.predicted ? fmt.pretty(c.predicted) : 'soon';
+        if (c.fraction >= 1) once(`primo-due-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}Time to reapply Primo Maxx`,
+          `${Math.trunc(c.gddSince)} of ${Math.trunc(c.threshold)} GDD since ${fmt.pretty(c.last.date)}. Reapply now to avoid rebound growth.`);
+        else if (pct >= s.warnPercent) once(`primo-warn-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}Primo Maxx reapply coming up`,
+          `${pct}% of the interval used (${Math.trunc(c.gddSince)}/${Math.trunc(c.threshold)} GDD). Predicted reapply: ${predicted}.`);
+        if (c.predicted && c.predicted <= addDays(today, 3)) primoSoonAny = true;
+      }
+    }
+    const dues = engine.activeDues(data);
+    if (dues.some(d => d.entry.form === InputForm.LIQUID && d.date && d.date <= addDays(today, 3))) liquidSoonAny = true;
+    if (s.inputNotify) for (const d of dues) {
+      if (d.date && d.date <= today) once(`input-${d.entry.id}${sfx(d.entry.zoneId ?? 0)}`, `${pre}${d.entry.product} is due again`,
+        `Last applied ${fmt.pretty(d.entry.date)} at ${num(d.entry.rate)} ${d.entry.rateUnit}. ${d.basis}.`);
+    }
+    if (s.mowReminderDays > 0) {
+      const m = latest(data.mows);
+      if (m) { const days = daysBetween(m.date, today); if (days >= s.mowReminderDays) once(`mow-${m.id}${sfx(m.zoneId ?? 0)}`, `${pre}Time to mow`, `It's been ${days} days since you mowed at ${num(m.heightMm)} mm.`); }
+    }
+  }
+  if (s.weatherAlerts && engine.hasWeather) {
+    const t = engine.day(addDays(today, 1));
+    if (t.src !== Src.NORMAL) {
+      if (t.tMin != null && t.tMin <= 1) once(`frost-${t.date}`, 'Frost likely tomorrow', `Forecast low of ${Math.trunc(t.tMin)}°C. Keep foot and mower traffic off frosted couch until it thaws.`);
+      if (t.tMax != null && t.tMax >= 38) once(`heat-${t.date}`, 'Heat stress day tomorrow', `Forecast high of ${Math.trunc(t.tMax)}°C. Check irrigation and avoid spraying in the heat of the day.`);
+      if (t.rain != null && t.rain >= 10 && primoSoonAny) once(`rain-${t.date}`, 'Heavy rain forecast tomorrow', `${Math.trunc(t.rain)} mm forecast. Your Primo Maxx reapplication is due within 3 days, so consider timing it around the rain.`);
+    }
+  }
+  if (s.soilAlerts && engine.hasWeather) {
+    const t = engine.soilTiming(s.latitude);
+    if (t && t.active && t.alertKey) once(t.alertKey, t.title, t.body);
+  }
+  if (s.sprayAlerts && (primoSoonAny || liquidSoonAny)) {
+    const good = nextGood(sprayWindows(wx, s, 2, nowLocal));
+    if (good) {
+      const what = primoSoonAny ? 'Primo Maxx' : 'your liquid application';
+      const day = good.date === today ? 'Today' : 'Tomorrow';
+      once(`spray-${good.date}-${good.morning}`, `Good spray window: ${day} ${good.label}`,
+        `Light wind (${good.maxWind != null ? Math.trunc(good.maxWind) : '?'} km/h) and no rain expected. A good time for ${what}.`);
+    }
+  }
+  return out;
+}
+
+// ---------------- weather (Open-Meteo, no key) ----------------
+const DAILY = 'temperature_2m_max,temperature_2m_min,precipitation_sum,et0_fao_evapotranspiration';
+const f4 = v => Number(v).toFixed(4);
+function parseDaily(j) {
+  const d = j.daily; if (!d) return [];
+  return d.time.map((t, i) => ({ date: t, tMax: d.temperature_2m_max[i], tMin: d.temperature_2m_min[i], rain: d.precipitation_sum[i], et0: d.et0_fao_evapotranspiration[i] }));
+}
+async function getJson(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Weather service error ${r.status}`);
+  return r.json();
+}
+/** Past 92 days + 16-day forecast, hourly spray data, daily mean soil temp at 6 cm. */
+export async function fetchRecent(lat, lon) {
+  const j = await getJson(`https://api.open-meteo.com/v1/forecast?latitude=${f4(lat)}&longitude=${f4(lon)}` +
+    `&daily=${DAILY}&hourly=soil_temperature_6cm,temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,precipitation_probability,precipitation&wind_speed_unit=kmh&current=temperature_2m` +
+    '&past_days=92&forecast_days=16&timezone=auto');
+  const days = parseDaily(j);
+  const soil = new Map(); const hours = [];
+  const h = j.hourly || { time: [] };
+  const nowLocal = j.current && j.current.time ? j.current.time : localNow(j.timezone);
+  const today = nowLocal.slice(0, 10);
+  const lo = addDays(today, -1), hi = addDays(today, 8);
+  h.time.forEach((t, i) => {
+    const v = h.soil_temperature_6cm[i];
+    if (v != null) { const k = t.slice(0, 10); if (!soil.has(k)) soil.set(k, []); soil.get(k).push(v); }
+    const dd = t.slice(0, 10);
+    if (dd >= lo && dd <= hi) hours.push({ time: t, temp: h.temperature_2m[i], rh: h.relative_humidity_2m[i], wind: h.wind_speed_10m[i], gust: h.wind_gusts_10m[i], rainProb: h.precipitation_probability[i], rain: h.precipitation[i] });
+  });
+  for (const d of days) { const s = soil.get(d.date); if (s && s.length >= 12) d.soil = s.reduce((a, b) => a + b, 0) / s.length; }
+  return { days, currentTemp: j.current ? j.current.temperature_2m : null, hours, timezone: j.timezone, today };
+}
+export async function fetchArchive(lat, lon, start, end) {
+  const j = await getJson(`https://archive-api.open-meteo.com/v1/archive?latitude=${f4(lat)}&longitude=${f4(lon)}&start_date=${start}&end_date=${end}&daily=${DAILY}&timezone=auto`);
+  return parseDaily(j).filter(d => d.tMax != null && d.tMin != null);
+}

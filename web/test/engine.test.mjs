@@ -1,0 +1,73 @@
+// Port of the Android EngineTest, plus reminder checks. Run: node web/test/engine.test.mjs
+import assert from 'node:assert/strict';
+import * as E from '../js/engine.js';
+import { toRecords, fromRecords, applyRecord, isDefaultSettings, sharedSettings } from '../js/records.js';
+const today = '2026-12-05';
+const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} != ${b}`);
+function wx(mean) {
+  const archive = []; for (let d = '2024-12-05'; d < E.addDays(today, -6); d = E.addDays(d, 1)) archive.push({ date: d, tMax: mean + 7, tMin: mean - 7, rain: 1, et0: 5 });
+  const recent = []; for (let d = E.addDays(today, -92); d <= E.addDays(today, 15); d = E.addDays(d, 1)) recent.push({ date: d, tMax: mean + 7, tMin: mean - 7, soil: 16 });
+  return { archive, recent, hourly: [] };
+}
+const data = (o) => ({ ...E.emptyData(), ...o });
+let n = 0; const t = (name, f) => { f(); n++; console.log('ok', name); };
+t('gdd', () => { near(E.dailyGdd(30, 10, 10), 10); near(E.dailyGdd(12, 2, 10), 0); });
+t('cycle', () => {
+  const e = new E.Engine(wx(20), 10, today);
+  const d = data({ primo: [{ id: 1, date: E.addDays(today, -9), rateMlPer100m2: 1, areaM2: 100 }] });
+  const c = e.cycle(d); near(c.gddSince, 100); assert.equal(c.predicted, E.addDays(E.addDays(today, -9), 21));
+  assert.ok(e.projection(d, 60).filter(p => p.reapply).length >= 2);
+});
+t('auto due', () => {
+  const e = new E.Engine(wx(25), 10, today);
+  const due = e.due({ id: 1, date: today, product: 'Fert', rate: 1, category: 'FERT_LIQUID', reminderMode: 'AUTO', intervalDays: 0 });
+  assert.equal(due.date, E.addDays(today, 13));
+});
+t('deltaT', () => { near(E.deltaT(25, 50), 7, 0.4); assert.ok(E.deltaT(20, 95) < 1); });
+t('spray', () => {
+  const day = E.addDays(today, 1);
+  const hourly = [...Array(24).keys()].map(h => ({ time: `${day}T${String(h).padStart(2, '0')}:00`, temp: 20, rh: 60, wind: h === 19 ? 30 : 8, gust: h === 19 ? 45 : 12, rainProb: 0, rain: 0 }));
+  const ws = E.sprayWindows({ hourly }, E.DEFAULT_SETTINGS, 2, `${today}T12:00`);
+  const am = ws.find(w => w.date === day && w.morning), pm = ws.find(w => w.date === day && !w.morning);
+  assert.equal(am.light, E.Light.GREEN); assert.equal(pm.light, E.Light.RED); assert.equal(am.hours.length, 3); assert.equal(pm.hours.length, 2);
+  assert.ok(ws.find(w => w.date === today && w.morning).passed);
+});
+t('regulation', () => {
+  near(E.regulationAt(220 / 1.3, 220), 1, 1e-9); assert.ok(E.regulationAt(220, 220) > 0.6); assert.ok(E.regulationAt(360, 220) < 0);
+  const e = new E.Engine(wx(20), 10, today);
+  const reg = e.regulationOutlook(data({ primo: [{ id: 1, date: E.addDays(today, -5), rateMlPer100m2: 1, areaM2: 100 }] }), 60).map(x => x[1]);
+  assert.ok(reg.slice(30).every(v => v > 50));
+});
+t('nitrogen', () => {
+  near(E.parseN('32-0-5'), 32);
+  const en = { id: 1, date: today, product: 'F', rate: 25, rateUnit: 'g/m²', npk: '32-0-5', category: 'FERT_GRANULAR' };
+  near(E.nPer100(en, 100), 0.8, 1e-9);
+  const nb = new E.Engine(wx(20), 10, today).nBudget(data({ inputs: [en] }));
+  near(nb.applied, 0.8, 1e-9); near(nb.target, 1.4); assert.ok(nb.defaultTarget);
+});
+t('zones', () => {
+  const d = data({ zones: [{ id: 1, name: 'Front', areaM2: 50 }, { id: 2, name: 'Back', areaM2: 80 }], primo: [
+    { id: 1, date: '2026-11-01', zoneId: 1 }, { id: 2, date: '2026-11-10', zoneId: 2 }, { id: 3, date: '2026-10-01', zoneId: 0 }] });
+  assert.deepEqual(E.forZone(d, d.zones[0]).primo.map(p => p.id), [1, 3]);
+  near(E.forZone(d, d.zones[1]).settings.lawnAreaM2, 80);
+});
+t('reminders', () => {
+  const d = data({ primo: [{ id: 7, date: E.addDays(today, -25), rateMlPer100m2: 1, areaM2: 100 }],
+    inputs: [{ id: 9, date: E.addDays(today, -40), product: 'Iron', rate: 1, rateUnit: 'mL/100 m²', category: 'IRON', reminderMode: 'AUTO', intervalDays: 0, form: 'Liquid' }] });
+  const r = E.checkReminders(d, wx(20), `${today}T07:00`);
+  const keys = r.map(x => x.key);
+  assert.ok(keys.includes('primo-due-7'), keys); assert.ok(keys.includes('input-9'), keys);
+});
+t('records roundtrip', () => {
+  const d = data({ primo: [{ id: 1733380000000123, date: today }], zones: [{ id: 1, name: 'Lawn', areaM2: 100 }] });
+  d.settings.themeMode = 2;
+  const recs = [...toRecords(d)].map(([k, v]) => ({ kind: k.split('/')[0], id: k.split('/')[1], data: v }));
+  const back = fromRecords(recs);
+  assert.equal(back.primo[0].id, 1733380000000123); assert.equal(back.settings.themeMode, 0);
+  assert.ok(isDefaultSettings(sharedSettings(E.DEFAULT_SETTINGS)));
+  assert.ok(!isDefaultSettings({ ...sharedSettings(E.DEFAULT_SETTINGS), reapplyGdd: 200 }));
+  const x = applyRecord(d, 'settings', 'main', { reapplyGdd: 180 }, false);
+  assert.equal(x.settings.reapplyGdd, 180); assert.equal(x.settings.themeMode, 2);
+  assert.equal(applyRecord(d, 'primo', '1733380000000123', null, true).primo.length, 0);
+});
+console.log(`${n} tests passed`);
