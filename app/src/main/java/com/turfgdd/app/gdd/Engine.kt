@@ -248,16 +248,17 @@ class Engine(wx: WeatherCache?, val base: Double, val today: LocalDate = LocalDa
 
 /**
  * Shape of trinexapac-ethyl growth regulation vs GDD since application, normalised to its peak (1.0; negative =
- * rebound). Peak at interval ÷ 1.3 (Kreuser & Soldat 1.3× rule), fading to zero at 1.6× the peak, then a mild
- * rebound that ends by 2.2× the peak. An estimate of the pattern, not a measured % clipping reduction.
+ * rebound). Peak at interval ÷ 1.3 (Kreuser & Soldat 1.3× rule), fading to zero at 1.8× the peak, then a mild
+ * rebound that ends by 2.5× the peak. An estimate of the pattern, not a measured % clipping reduction.
  */
 fun regulationAt(gdd: Double, interval: Double): Double {
     if (gdd < 0 || interval <= 0) return 0.0
     val p = interval / 1.3
-    val e = 1.6 * p
-    val r = 2.2 * p
+    val e = 1.8 * p
+    val r = 2.5 * p
     return when {
-        gdd <= p -> kotlin.math.sin(Math.PI / 2 * gdd / p)
+        // fast onset (regulation is visible within days), peaking at p
+        gdd <= p -> kotlin.math.sin(Math.PI / 2 * kotlin.math.sqrt(gdd / p))
         gdd <= e -> kotlin.math.cos(Math.PI / 2 * (gdd - p) / (e - p))
         gdd <= r -> -0.2 * kotlin.math.sin(Math.PI * (gdd - e) / (r - e))
         else -> 0.0

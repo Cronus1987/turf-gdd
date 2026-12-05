@@ -62,7 +62,8 @@ class EngineTest {
     @Test fun regulationShape() {
         assertEquals(1.0, regulationAt(220.0 / 1.3, 220.0), 1e-9)
         assertTrue(regulationAt(220.0, 220.0) > 0.6)
-        assertTrue(regulationAt(300.0, 220.0) < 0.0)
+        assertTrue(regulationAt(360.0, 220.0) < 0.0)
+        assertTrue(regulationAt(15.0, 220.0) > 0.3)
         val e = Engine(wx(20.0), 10.0, today)
         val data = AppData(primo = listOf(PrimoApp(1, today.minusDays(5).toString(), 1.0, 100.0)))
         val reg = e.regulationOutlook(data, 60).map { it.second }
