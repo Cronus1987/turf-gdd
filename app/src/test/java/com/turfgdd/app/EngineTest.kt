@@ -72,12 +72,12 @@ class EngineTest {
 
     @Test fun nitrogenMaths() {
         assertEquals(32.0, parseN("32-0-5")!!, 1e-9)
-        // 25 g/m² of 32% N = 0.08 kg N per 100 m²
+        // 25 g/m² = 2.5 kg/100 m² of 32% N = 0.8 kg N per 100 m²
         val e = InputEntry(1, today.toString(), product = "F", rate = 25.0, rateUnit = "g/m²", npk = "32-0-5")
-        assertEquals(0.08, nPer100(e, 100.0)!!, 1e-9)
+        assertEquals(0.8, nPer100(e, 100.0)!!, 1e-9)
         val eng = Engine(wx(20.0), 10.0, today)
         val nb = eng.nBudget(AppData(inputs = listOf(e)))
-        assertEquals(0.08, nb.applied, 1e-9)
+        assertEquals(0.8, nb.applied, 1e-9)
         assertEquals(1.4, nb.target, 1e-9)
         assertTrue(nb.defaultTarget)
     }
