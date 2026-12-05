@@ -42,8 +42,8 @@ import java.security.MessageDigest
  * data is protected by login and row-level security (supabase/setup.sql).
  */
 object CloudConfig {
-    const val URL = "__PROJECT_URL__"
-    const val KEY = "__PUBLISHABLE_KEY__"
+    const val URL = "https://hrzlvzqbbakltzvexzlu.supabase.co"
+    const val KEY = "sb_publishable_jcWJQTljJZSruf4wX7_-ew_CKyfLj1_"
     val configured: Boolean get() = !URL.startsWith("__") && !KEY.startsWith("__")
 }
 

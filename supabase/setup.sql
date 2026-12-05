@@ -94,9 +94,9 @@ alter table public.app_config enable row level security;
 insert into public.app_config (key, value)
   values ('cron_key', replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''))
   on conflict (key) do nothing;
-insert into public.app_config (key, value) values ('project_url', '__PROJECT_URL__')
+insert into public.app_config (key, value) values ('project_url', 'https://hrzlvzqbbakltzvexzlu.supabase.co')
   on conflict (key) do update set value = excluded.value;
-insert into public.app_config (key, value) values ('publishable_key', '__PUBLISHABLE_KEY__')
+insert into public.app_config (key, value) values ('publishable_key', 'sb_publishable_jcWJQTljJZSruf4wX7_-ew_CKyfLj1_')
   on conflict (key) do update set value = excluded.value;
 
 -- ---------- functions used by the app and the reminder job ----------
