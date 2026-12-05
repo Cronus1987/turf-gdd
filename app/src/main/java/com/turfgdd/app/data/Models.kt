@@ -22,6 +22,13 @@ data class Settings(
     val weatherAlerts: Boolean = true,
     val mowReminderDays: Int = 0,
     val defaultMowHeightMm: Double = 15.0,
+    // Spray windows, minutes after midnight (local time at the location)
+    val amStartMin: Int = 7 * 60,
+    val amEndMin: Int = 10 * 60,
+    val pmStartMin: Int = 19 * 60,
+    val pmEndMin: Int = 20 * 60 + 30,
+    val maxWindKmh: Double = 20.0,
+    val sprayAlerts: Boolean = true,
 )
 
 enum class ModelPreset(val id: String, val label: String, val base: Double, val threshold: Double, val note: String) {
@@ -138,6 +145,19 @@ data class WeatherCache(
     /** First forecast date (the local "today" at fetch time). */
     val forecastFrom: String = "",
     val currentTemp: Double? = null,
+    val hourly: List<HourWx> = emptyList(),
+)
+
+/** Hourly forecast used for spray conditions. time = local "yyyy-MM-ddTHH:mm". */
+@Serializable
+data class HourWx(
+    val time: String,
+    val temp: Double? = null,
+    val rh: Double? = null,
+    val wind: Double? = null,
+    val gust: Double? = null,
+    val rainProb: Double? = null,
+    val rain: Double? = null,
 )
 
 fun newId(): Long = System.currentTimeMillis() * 1000 + (0..999).random()

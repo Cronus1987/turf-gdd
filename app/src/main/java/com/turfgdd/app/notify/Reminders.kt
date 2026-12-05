@@ -168,6 +168,24 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 }
             }
 
+            if (s.sprayAlerts) {
+                val c = engine.cycle(data)
+                val primoSoon = c.last != null && c.predicted?.let { !it.isAfter(today.plusDays(3)) } == true
+                val liquidSoon = engine.activeDues(data).any { it.entry.form == com.turfgdd.app.data.InputForm.LIQUID &&
+                    it.date?.let { d -> !d.isAfter(today.plusDays(3)) } == true }
+                if (primoSoon || liquidSoon) {
+                    val now = LocalDateTime.now()
+                    val good = com.turfgdd.app.gdd.Spray.windows(Repo.weather.value, s, days = 2, now = now)
+                        .firstOrNull { !it.passed && it.light == com.turfgdd.app.gdd.Light.GREEN }
+                    if (good != null) {
+                        val what = if (primoSoon) "Primo Maxx" else "your liquid application"
+                        val day = if (good.date == today) "Today" else "Tomorrow"
+                        once("spray-${good.date}-${good.morning}", "Good spray window: $day ${good.label}",
+                            "Light wind (${good.maxWind?.toInt() ?: "?"} km/h) and no rain expected. A good time for $what.")
+                    }
+                }
+            }
+
             if (fired.isNotEmpty()) {
                 // keep the set bounded
                 Repo.update { it.copy(notified = (it.notified + fired).toList().takeLast(400).toSet()) }

@@ -38,4 +38,24 @@ class EngineTest {
         val d = e.due(entry)!!
         assertEquals(today.plusDays(13), d.date) // 200 GDD / 15 per day
     }
+
+    @Test fun deltaTMatchesTables() {
+        assertEquals(7.0, deltaT(25.0, 50.0), 0.4) // wet bulb ~17.9°C
+        assertTrue(deltaT(20.0, 95.0) < 1.0)
+    }
+
+    @Test fun sprayWindowRating() {
+        val s = Settings()
+        val day = today.plusDays(1)
+        val calm = (0..23).map { com.turfgdd.app.data.HourWx("%sT%02d:00".format(day, it), 20.0, 60.0, 8.0, 12.0, 0.0, 0.0) }
+        val windy = calm.map { if (it.time.endsWith("19:00")) it.copy(wind = 30.0, gust = 45.0) else it }
+        val wx = WeatherCache(0.0, 0.0, hourly = windy)
+        val ws = Spray.windows(wx, s, days = 2, now = today.atTime(12, 0))
+        val am = ws.first { it.date == day && it.morning }
+        val pm = ws.first { it.date == day && !it.morning }
+        assertEquals(Light.GREEN, am.light)
+        assertEquals(Light.RED, pm.light)
+        assertEquals(3, am.hours.size)
+        assertEquals(2, pm.hours.size)
+    }
 }

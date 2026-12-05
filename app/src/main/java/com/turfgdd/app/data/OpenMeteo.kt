@@ -52,24 +52,32 @@ object OpenMeteo {
 
     private fun f(d: Double) = String.format(Locale.US, "%.4f", d)
 
-    data class Recent(val days: List<WeatherDay>, val currentTemp: Double?)
+    data class Recent(val days: List<WeatherDay>, val currentTemp: Double?, val hours: List<HourWx>)
 
     /** Past 92 days + 16-day forecast, with daily mean soil temperature at 6 cm. */
     fun fetchRecent(lat: Double, lon: Double): Recent {
         val root = get(
             "https://api.open-meteo.com/v1/forecast?latitude=${f(lat)}&longitude=${f(lon)}" +
-                "&daily=$DAILY&hourly=soil_temperature_6cm&current=temperature_2m" +
+                "&daily=$DAILY&hourly=soil_temperature_6cm,temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,precipitation_probability,precipitation&wind_speed_unit=kmh&current=temperature_2m" +
                 "&past_days=92&forecast_days=16&timezone=auto"
         )
         val days = parseDaily(root)
         val soilByDay = HashMap<String, MutableList<Double>>()
+        val hours = ArrayList<HourWx>()
+        val cutoff = java.time.LocalDate.now().minusDays(1).toString()
         root["hourly"]?.jsonObject?.let { h ->
             val t = h.strArr("time"); val s = h.arr("soil_temperature_6cm")
             t.indices.forEach { i -> s.getOrNull(i)?.let { v -> soilByDay.getOrPut(t[i].take(10)) { mutableListOf() }.add(v) } }
+            val tp = h.arr("temperature_2m"); val rh = h.arr("relative_humidity_2m"); val ws = h.arr("wind_speed_10m")
+            val wg = h.arr("wind_gusts_10m"); val pp = h.arr("precipitation_probability"); val pr = h.arr("precipitation")
+            t.indices.forEach { i ->
+                if (t[i].take(10) >= cutoff && t[i].take(10) <= java.time.LocalDate.now().plusDays(8).toString())
+                    hours += HourWx(t[i], tp.getOrNull(i), rh.getOrNull(i), ws.getOrNull(i), wg.getOrNull(i), pp.getOrNull(i), pr.getOrNull(i))
+            }
         }
         val withSoil = days.map { d -> soilByDay[d.date]?.takeIf { it.size >= 12 }?.let { d.copy(soil = it.average()) } ?: d }
         val current = root["current"]?.jsonObject?.get("temperature_2m")?.jsonPrimitive?.doubleOrNull
-        return Recent(withSoil, current)
+        return Recent(withSoil, current, hours)
     }
 
     /** Reanalysis history (ERA5 etc.) for climate normals and long history charts. */

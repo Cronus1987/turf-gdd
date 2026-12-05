@@ -88,7 +88,7 @@ object Repo {
                 var next: WeatherCache = cache
                 if (needRecent) {
                     val r = OpenMeteo.fetchRecent(s.latitude, s.longitude)
-                    next = next.copy(recent = r.days, recentFetched = now, forecastFrom = today.toString(), currentTemp = r.currentTemp)
+                    next = next.copy(recent = r.days, recentFetched = now, forecastFrom = today.toString(), currentTemp = r.currentTemp, hourly = r.hours)
                 }
                 if (needArchive) {
                     runCatching {

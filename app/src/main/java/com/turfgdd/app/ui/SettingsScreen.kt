@@ -148,6 +148,30 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             }
         }
 
+        SectionCard(title = "Spray windows", icon = Icons.Filled.Air) {
+            Text("When you usually spray liquids. The traffic light on the home screen rates these times.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            val times = (8 until 48).map { it * 30 } // 4:00am to 11:30pm
+            val fmt: (Int) -> String = { com.turfgdd.app.gdd.fmtMin(it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Dropdown("Morning from", times, s.amStartMin, fmt, { v -> set { it.copy(amStartMin = v) } }, Modifier.weight(1f))
+                Dropdown("to", times, s.amEndMin, fmt, { v -> set { it.copy(amEndMin = v) } }, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Dropdown("Evening from", times, s.pmStartMin, fmt, { v -> set { it.copy(pmStartMin = v) } }, Modifier.weight(1f))
+                Dropdown("to", times, s.pmEndMin, fmt, { v -> set { it.copy(pmEndMin = v) } }, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            SettingNumber("Max wind speed", s.maxWindKmh, "km/h", supporting = "Red above this; amber above 75% of it, or when gusty", min = 5.0, max = 60.0) { v ->
+                set { it.copy(maxWindKmh = v) }
+            }
+            SwitchRow("Good spray window alerts", "When Primo or a liquid input is due within 3 days and a green window is coming up", s.sprayAlerts) { v ->
+                set { it.copy(sprayAlerts = v) }
+            }
+        }
+
         SectionCard(title = "Appearance", icon = Icons.Filled.Palette) {
             Segments(listOf("0", "1", "2"), s.themeMode.toString(), { v -> set { it.copy(themeMode = v.toInt()) } }) {
                 when (it) { "1" -> "Light"; "2" -> "Dark"; else -> "System" }

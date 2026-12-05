@@ -124,6 +124,8 @@ fun HomeScreen(
             }
         }
 
+        SprayCard(wx, s)
+
         if (!engine.hasWeather) {
             SectionCard {
                 Text("No weather data yet. Pull down or tap refresh when you have internet.",
