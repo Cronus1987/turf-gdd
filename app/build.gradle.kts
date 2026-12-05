@@ -25,6 +25,14 @@ android {
     }
 
     signingConfigs {
+        // Fixed key committed to the repo so every CI build can update the app in place on the phone.
+        // (It only proves builds come from this repo; it guards nothing secret.)
+        getByName("debug") {
+            storeFile = file("signing/sideload.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             if (keystoreProps.isNotEmpty()) {
                 storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))

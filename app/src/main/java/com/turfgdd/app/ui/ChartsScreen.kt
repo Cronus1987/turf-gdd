@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -149,7 +150,7 @@ private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
             TimeChart(dates, listOf(ChartSeries("GDD since application", hist.map { it.second }, Palette.actual, fill = true, unit = " GDD")),
                 hLines = listOf(HLine(s.reapplyGdd, Palette.danger, "Reapply ${num(s.reapplyGdd)}")),
                 markers = appIdx, height = 220.dp)
-            val inRange = data.primo.filter { it.date.toDate() in from..to }
+            val inRange = data.primo.filter { it.date.toDate().let { d -> !d.isBefore(from) && !d.isAfter(to) } }
             if (inRange.isNotEmpty()) {
                 val avgInt = inRange.sortedBy { it.date }.zipWithNext { a, b -> engine.gddBetween(a.date.toDate(), b.date.toDate().minusDays(1)) }
                 if (avgInt.isNotEmpty()) Text("Average interval between your applications: ${num(avgInt.average(), 0)} GDD",
