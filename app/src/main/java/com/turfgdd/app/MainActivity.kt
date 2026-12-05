@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -59,7 +60,9 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun App(onLocationChanged: () -> Unit) {
-        val data by Repo.data.collectAsStateWithLifecycle()
+        val allData by Repo.data.collectAsStateWithLifecycle()
+        val zone = allData.currentZone()
+        val data = remember(allData) { allData.forZone(zone) }
         val wx by Repo.weather.collectAsStateWithLifecycle()
         val loading by Repo.loading.collectAsStateWithLifecycle()
         val error by Repo.error.collectAsStateWithLifecycle()
@@ -78,6 +81,7 @@ class MainActivity : ComponentActivity() {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
             scope.launch { Repo.refreshWeather(maxAgeMin = 30); DailyCheckWorker.check(applicationContext) }
         }
+        LaunchedEffect(allData, wx) { runCatching { com.turfgdd.app.widget.TurfWidget.updateAll(applicationContext) } }
         LaunchedEffect(error) {
             error?.let { snackbar.showSnackbar(it); Repo.clearError() }
         }
@@ -88,7 +92,8 @@ class MainActivity : ComponentActivity() {
                     title = {
                         Column {
                             Text(screen.title)
-                            if (screen == Screen.HOME) Text(
+                            if (allData.multiZone && screen != Screen.SETTINGS) ZoneSwitcher(allData)
+                            else if (screen == Screen.HOME) Text(
                                 data.settings.locationName + (wx?.currentTemp?.let { " · ${num(it, 0)}°C now" } ?: ""),
                                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -124,8 +129,8 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     Screen.TRENDS -> ChartsScreen(data, wx, engine)
-                    Screen.LOGS -> LogsScreen(data, engine, logTab, { logTab = it }, { edit = it })
-                    Screen.SETTINGS -> SettingsScreen(data, onLocationChanged)
+                    Screen.LOGS -> LogsScreen(data, allData, engine, logTab, { logTab = it }, { edit = it })
+                    Screen.SETTINGS -> SettingsScreen(allData, onLocationChanged)
                 }
             }
         }
@@ -134,28 +139,51 @@ class MainActivity : ComponentActivity() {
             val close = { edit = null }
             when (t.tab) {
                 0 -> PrimoDialog(
-                    data.primo.firstOrNull { it.id == t.id }, data.settings,
+                    data.primo.firstOrNull { it.id == t.id }, allData, data.settings,
                     data.primo.maxByOrNull { it.date }?.rateMlPer100m2,
                     onSave = { p -> Repo.update { d -> d.copy(primo = d.primo.filter { it.id != p.id } + p) }; close() },
                     onDismiss = close,
                 )
                 1 -> MowDialog(
-                    data.mows.firstOrNull { it.id == t.id },
+                    data.mows.firstOrNull { it.id == t.id }, allData,
                     data.mows.maxByOrNull { it.date }?.heightMm ?: data.settings.defaultMowHeightMm,
                     onSave = { m -> Repo.update { d -> d.copy(mows = d.mows.filter { it.id != m.id } + m) }; close() },
                     onDismiss = close,
                 )
                 2 -> InputDialog(
-                    data.inputs.firstOrNull { it.id == t.id },
+                    data.inputs.firstOrNull { it.id == t.id }, allData,
                     data.inputs.sortedByDescending { it.date }.distinctBy { it.product.trim().lowercase() },
-                    onSave = { e -> Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != e.id } + e) }; close() },
+                    onSave = { e, np -> Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != e.id } + e, products = d.products + listOfNotNull(np)) }; close() },
+                    onDismiss = close,
+                )
+                4 -> ProductDialog(
+                    allData.products.firstOrNull { it.id == t.id },
+                    onSave = { p -> Repo.update { d -> d.copy(products = d.products.filter { it.id != p.id } + p) }; close() },
                     onDismiss = close,
                 )
                 else -> WaterDialog(
-                    data.water.firstOrNull { it.id == t.id },
+                    data.water.firstOrNull { it.id == t.id }, allData,
                     onSave = { w -> Repo.update { d -> d.copy(water = d.water.filter { it.id != w.id } + w) }; close() },
                     onDismiss = close,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoneSwitcher(all: com.turfgdd.app.data.AppData) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.clickable { open = true }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(all.currentZone().name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Filled.ArrowDropDown, null, tint = MaterialTheme.colorScheme.primary)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            all.zoneList().forEach { z ->
+                DropdownMenuItem(text = { Text("${z.name} (${num(z.areaM2, 0)} m²)") }, onClick = {
+                    Repo.update { it.copy(settings = it.settings.copy(selectedZoneId = z.id)) }; open = false
+                })
             }
         }
     }

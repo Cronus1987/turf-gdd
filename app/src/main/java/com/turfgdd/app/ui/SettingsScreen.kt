@@ -20,6 +20,11 @@ import com.turfgdd.app.data.AppData
 import com.turfgdd.app.data.ModelPreset
 import com.turfgdd.app.data.Repo
 import com.turfgdd.app.data.Settings
+import com.turfgdd.app.data.Storage
+import com.turfgdd.app.data.Zone
+import com.turfgdd.app.data.ALL_ZONES
+import com.turfgdd.app.data.DEFAULT_N_TARGET
+import com.turfgdd.app.data.newId
 import com.turfgdd.app.notify.Notifier
 import com.turfgdd.app.notify.Scheduler
 import java.time.LocalDate
@@ -56,16 +61,27 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
     val uri = LocalUriHandler.current
     val preset = ModelPreset.of(s.modelPreset)
 
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u ->
         if (u != null) runCatching {
-            ctx.contentResolver.openOutputStream(u)?.use { it.write(Repo.exportJson().toByteArray()) }
+            ctx.contentResolver.openOutputStream(u)?.use { Storage.writeBackup(ctx, it) } ?: error("Couldn't open file")
         }.onSuccess { toast(ctx, "Backup saved") }.onFailure { toast(ctx, "Backup failed: ${it.message}") }
     }
-    var pendingImport by remember { mutableStateOf<String?>(null) }
+    var pendingImport by remember { mutableStateOf<ByteArray?>(null) }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
-        if (u != null) runCatching { ctx.contentResolver.openInputStream(u)?.use { it.readBytes().decodeToString() } }
+        if (u != null) runCatching { ctx.contentResolver.openInputStream(u)?.use { it.readBytes() } }
             .onSuccess { pendingImport = it }.onFailure { toast(ctx, "Couldn't read file") }
     }
+    val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
+        if (u != null) {
+            runCatching {
+                ctx.contentResolver.takePersistableUriPermission(u,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+            set { it.copy(backupTreeUri = u.toString(), autoBackup = true) }
+            toast(ctx, "Backup folder set")
+        }
+    }
+    var editZone by remember { mutableStateOf<Zone?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -114,14 +130,54 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        SectionCard(title = "Lawn & product", icon = Icons.Filled.Grass) {
-            SettingNumber("Lawn area", s.lawnAreaM2, "m²", min = 1.0) { v -> set { it.copy(lawnAreaM2 = v) } }
+        SectionCard(title = "Lawn zones", icon = Icons.Filled.Layers,
+            action = { TextButton(onClick = { editZone = Zone(0, "", 50.0) }) { Text("Add") } }) {
+            Text("Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, " +
+                "Primo cycle and logs. Entries logged to \"All zones\" count for every zone.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            data.zoneList().forEach { z ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(z.name, style = MaterialTheme.typography.bodyLarge)
+                        Text("${num(z.areaM2)} m²", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { editZone = z }) { Icon(Icons.Filled.Edit, "Edit zone") }
+                    if (data.zoneList().size > 1) IconButton(onClick = {
+                        Repo.update { d ->
+                            fun fix(id: Long) = if (id == z.id) ALL_ZONES else id
+                            val left = d.zoneList().filter { it.id != z.id }
+                            d.copy(zones = left,
+                                settings = d.settings.copy(selectedZoneId = if (d.settings.selectedZoneId == z.id) left.first().id else d.settings.selectedZoneId),
+                                primo = d.primo.map { it.copy(zoneId = fix(it.zoneId)) }, mows = d.mows.map { it.copy(zoneId = fix(it.zoneId)) },
+                                inputs = d.inputs.map { it.copy(zoneId = fix(it.zoneId)) }, water = d.water.map { it.copy(zoneId = fix(it.zoneId)) })
+                        }
+                    }) { Icon(Icons.Filled.DeleteOutline, "Delete zone") }
+                }
+            }
+        }
+
+        SectionCard(title = "Nitrogen budget", icon = Icons.Filled.Eco) {
+            SettingNumber("Yearly target", s.nTargetKgPer100m2, "kg N / 100 m²",
+                supporting = "0 = default ${num(DEFAULT_N_TARGET)} kg (Lawn Solutions Australia's maximum for TifTuf)", min = 0.0, max = 10.0) { v ->
+                set { it.copy(nTargetKgPer100m2 = v) }
+            }
             Spacer(Modifier.height(8.dp))
+            Dropdown("Season starts", (1..12).toList(), s.nSeasonStartMonth,
+                { java.time.Month.of(it).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()) },
+                { v -> set { it.copy(nSeasonStartMonth = v) } })
+        }
+
+        SectionCard(title = "Lawn & product", icon = Icons.Filled.Grass) {
             SettingNumber("Usual Primo Maxx rate", s.defaultRateMl, "mL/100 m²", supporting = "Pre-fills new applications. 0 = use last rate", min = 0.0) { v ->
                 set { it.copy(defaultRateMl = v) }
             }
             Spacer(Modifier.height(8.dp))
             SettingNumber("Product concentration", s.primoConcGPerL, "g/L trinexapac-ethyl", min = 1.0) { v -> set { it.copy(primoConcGPerL = v) } }
+            Spacer(Modifier.height(8.dp))
+            SettingNumber("Primo Maxx price", s.primoPricePerL, "$ per litre", supporting = "Optional, for season cost. 0 = off", min = 0.0) { v ->
+                set { it.copy(primoPricePerL = v) }
+            }
             Spacer(Modifier.height(8.dp))
             SettingNumber("Usual mowing height", s.defaultMowHeightMm, "mm", min = 1.0) { v -> set { it.copy(defaultMowHeightMm = v) } }
         }
@@ -130,6 +186,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             SwitchRow("Primo Maxx reapply", "Early warning and when the interval is reached", s.primoNotify) { v -> set { it.copy(primoNotify = v) } }
             SwitchRow("Fertiliser & amendments", "When an input with a reminder is due", s.inputNotify) { v -> set { it.copy(inputNotify = v) } }
             SwitchRow("Weather alerts", "Frost, heat (38°C+), heavy rain near a Primo due date", s.weatherAlerts) { v -> set { it.copy(weatherAlerts = v) } }
+            SwitchRow("Seasonal timing alerts", "Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window", s.soilAlerts) { v -> set { it.copy(soilAlerts = v) } }
             Spacer(Modifier.height(8.dp))
             SettingNumber("Mow reminder after", s.mowReminderDays.toDouble(), "days", supporting = "0 = off", min = 0.0, max = 60.0) { v ->
                 set { it.copy(mowReminderDays = v.toInt()) }
@@ -187,17 +244,34 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         }
 
         SectionCard(title = "Backup", icon = Icons.Filled.Backup) {
-            Text("Save all your logs and settings to a file (e.g. Google Drive), or restore from one.",
+            Text("Save all logs, settings and photos to a .zip file (e.g. to Google Drive), or restore from one. Old .json backups also restore.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { exportLauncher.launch("turf-gdd-backup-${LocalDate.now()}.json") }) {
+                Button(onClick = { exportLauncher.launch("turf-gdd-backup-${LocalDate.now()}.zip") }) {
                     Icon(Icons.Filled.Upload, null); Spacer(Modifier.width(6.dp)); Text("Export")
                 }
                 OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
                     Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("Restore")
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider()
+            SwitchRow("Weekly automatic backup", if (s.backupTreeUri.isBlank()) "Choose a folder first" else
+                "Keeps the latest 4" + (s.lastAutoBackup.takeIf { it > 0 }?.let {
+                    " · last " + java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it))
+                } ?: ""), s.autoBackup && s.backupTreeUri.isNotBlank()) { v ->
+                if (v && s.backupTreeUri.isBlank()) folderLauncher.launch(null) else set { it.copy(autoBackup = v) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { folderLauncher.launch(null) }) { Text(if (s.backupTreeUri.isBlank()) "Choose folder" else "Change folder") }
+                if (s.backupTreeUri.isNotBlank()) OutlinedButton(onClick = {
+                    Storage.autoBackup(ctx).onSuccess { toast(ctx, "Backed up") }.onFailure { toast(ctx, "Backup failed: ${it.message}") }
+                }) { Text("Back up now") }
+            }
+            Text("Tip: choose a folder that syncs (e.g. Documents, or a Google Drive folder if your phone offers one). Android's own " +
+                "Google backup also saves the app's data if you have it turned on.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         SectionCard(title = "About the model", icon = Icons.Filled.Info) {
@@ -215,14 +289,42 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         Spacer(Modifier.height(96.dp))
     }
 
-    pendingImport?.let { text ->
+    editZone?.let { z ->
+        var name by remember(z) { mutableStateOf(z.name) }
+        var area by remember(z) { mutableStateOf(num(z.areaM2)) }
+        val a = area.toDoubleOrNull()
+        AlertDialog(
+            onDismissRequest = { editZone = null },
+            title = { Text(if (z.id == 0L) "Add zone" else "Edit zone") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    NumberField("Area", area, { area = it }, suffix = "m²")
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank() && a != null && a > 0, onClick = {
+                    Repo.update { d ->
+                        val list = d.zoneList()
+                        val zones = if (z.id == 0L) list + Zone(newId(), name.trim(), a!!)
+                        else list.map { if (it.id == z.id) it.copy(name = name.trim(), areaM2 = a!!) else it }
+                        d.copy(zones = zones, settings = d.settings.copy(lawnAreaM2 = zones.first().areaM2))
+                    }
+                    editZone = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editZone = null }) { Text("Cancel") } },
+        )
+    }
+
+    pendingImport?.let { bytes ->
         AlertDialog(
             onDismissRequest = { pendingImport = null },
             title = { Text("Restore backup?") },
             text = { Text("This replaces all current logs and settings with the backup.") },
             confirmButton = {
                 TextButton(onClick = {
-                    Repo.importJson(text).onSuccess { toast(ctx, "Restored"); onLocationChanged() }
+                    Storage.restore(ctx, bytes).onSuccess { toast(ctx, "Restored"); onLocationChanged() }
                         .onFailure { toast(ctx, "Not a valid Turf GDD backup") }
                     pendingImport = null
                 }) { Text("Restore") }

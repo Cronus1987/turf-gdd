@@ -22,6 +22,10 @@ import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.Src
 import com.turfgdd.app.gdd.Zone
 import com.turfgdd.app.gdd.growthLabel
+import com.turfgdd.app.gdd.avgGp
+import com.turfgdd.app.gdd.gpLabel
+import com.turfgdd.app.gdd.nBudget
+import com.turfgdd.app.gdd.soilTiming
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -144,7 +148,7 @@ fun HomeScreen(
             val use7 = et7 * 0.6
             val balance = rain7 + irr7 - use7
             val soil = t.soil ?: last7.lastOrNull { it.soil != null }?.soil
-            val avg = engine.avgDailyGdd(7)
+            val gp7 = engine.avgGp(7)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile("Today's GDD", num(t.gdd, 1),
                     "${t.tMin?.let { num(it, 0) } ?: "–"}° / ${t.tMax?.let { num(it, 0) } ?: "–"}°",
@@ -154,7 +158,7 @@ fun HomeScreen(
                     Icons.Filled.Thermostat, Palette.soil, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile("Growth rate (7 d)", "${num(avg, 1)}/day", growthLabel(avg), Icons.Filled.Grass,
+                StatTile("Growth potential (7 d)", "${num(gp7, 0)}%", gpLabel(gp7), Icons.Filled.Grass,
                     MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                 StatTile("Water balance 7 d", "${if (balance >= 0) "+" else ""}${num(balance, 0)} mm",
                     "Rain ${num(rain7, 0)} + irrig ${num(irr7, 0)} − use ${num(use7, 0)}",
@@ -166,6 +170,37 @@ fun HomeScreen(
                         "Consider a deep irrigation of ~${num(-balance * 0.7, 0)} mm.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 }
+            }
+
+            // ---------- seasonal timing ----------
+            engine.soilTiming(s.latitude)?.let { t ->
+                SectionCard(title = t.title, icon = Icons.Filled.Thermostat,
+                    container = if (t.active) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Text(t.body, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
+            // ---------- nitrogen ----------
+            val nb = engine.nBudget(data)
+            SectionCard(title = "Nitrogen this season", icon = Icons.Filled.Eco) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(num(nb.applied, 2), style = MaterialTheme.typography.headlineMedium)
+                    Text(" of ${num(nb.target, 2)} kg N/100 m²", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text(nb.status, style = MaterialTheme.typography.labelLarge,
+                        color = if (nb.status == "On track") MaterialTheme.colorScheme.primary else Palette.warn)
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth()) {
+                    LinearProgressIndicator(progress = { com.turfgdd.app.gdd.clamp01(nb.fraction).toFloat() },
+                        modifier = Modifier.fillMaxWidth().height(10.dp), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Expected by now: ${num(nb.expectedByNow, 2)} kg (paced to the season's growth). Season started ${nb.seasonStart.pretty()}." +
+                    (if (nb.defaultTarget) " Target is the default TifTuf maximum; set your own in Settings." else "") +
+                    (if (nb.missingNpk > 0) " ${nb.missingNpk} fertiliser log(s) have no NPK." else ""),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             // ---------- 7-day strip ----------

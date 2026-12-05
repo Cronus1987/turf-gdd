@@ -30,6 +30,45 @@ data class Settings(
     val maxWindKmh: Double = 20.0,
     val sprayAlerts: Boolean = true,
     val defaultTrendDays: Int = 30,
+    // Nitrogen budget
+    val nTargetKgPer100m2: Double = 0.0, // 0 = use default
+    val nSeasonStartMonth: Int = 1,
+    // Seasonal soil-temperature timing alerts
+    val soilAlerts: Boolean = true,
+    // Backup
+    val autoBackup: Boolean = false,
+    val backupTreeUri: String = "",
+    val lastAutoBackup: Long = 0,
+    // Zones
+    val selectedZoneId: Long = DEFAULT_ZONE_ID,
+    // Cost
+    val primoPricePerL: Double = 0.0,
+)
+
+const val DEFAULT_ZONE_ID = 1L
+const val ALL_ZONES = 0L
+
+/** Default yearly N target: Lawn Solutions Australia's maximum for TifTuf (1.4 kg actual N per 100 m² per year). */
+const val DEFAULT_N_TARGET = 1.4
+
+@Serializable
+data class Zone(val id: Long, val name: String, val areaM2: Double)
+
+@Serializable
+data class Product(
+    val id: Long,
+    val name: String,
+    val form: String = InputForm.GRANULAR,
+    val category: String = InputCategory.FERT_GRANULAR.name,
+    val npk: String = "",
+    val rate: Double = 0.0,
+    val rateUnit: String = "g/m²",
+    val price: Double = 0.0,
+    val packSize: Double = 0.0,
+    val packUnit: String = "kg", // kg or L
+    val reminderMode: String = ReminderMode.AUTO,
+    val intervalDays: Int = 0,
+    val notes: String = "",
 )
 
 enum class ModelPreset(val id: String, val label: String, val base: Double, val threshold: Double, val note: String) {
@@ -56,6 +95,8 @@ data class PrimoApp(
     val rateMlPer100m2: Double,
     val areaM2: Double,
     val notes: String = "",
+    val zoneId: Long = ALL_ZONES,
+    val photos: List<String> = emptyList(),
 )
 
 @Serializable
@@ -65,6 +106,8 @@ data class MowEntry(
     val heightMm: Double,
     val clippingsCollected: Boolean = false,
     val notes: String = "",
+    val zoneId: Long = ALL_ZONES,
+    val photos: List<String> = emptyList(),
 )
 
 object InputForm { const val GRANULAR = "Granular"; const val LIQUID = "Liquid"; val all = listOf(GRANULAR, LIQUID) }
@@ -106,6 +149,9 @@ data class InputEntry(
     val reminderMode: String = ReminderMode.AUTO,
     val intervalDays: Int = 0,
     val reminderDone: Boolean = false,
+    val zoneId: Long = ALL_ZONES,
+    val photos: List<String> = emptyList(),
+    val productId: Long = 0,
 )
 
 @Serializable
@@ -114,6 +160,8 @@ data class WaterEntry(
     val date: String,
     val mm: Double,
     val notes: String = "",
+    val zoneId: Long = ALL_ZONES,
+    val photos: List<String> = emptyList(),
 )
 
 @Serializable
@@ -125,7 +173,26 @@ data class AppData(
     val inputs: List<InputEntry> = emptyList(),
     val water: List<WaterEntry> = emptyList(),
     val notified: Set<String> = emptySet(),
-)
+    val zones: List<Zone> = emptyList(),
+    val products: List<Product> = emptyList(),
+) {
+    fun zoneList(): List<Zone> = zones.ifEmpty { listOf(Zone(DEFAULT_ZONE_ID, "Lawn", settings.lawnAreaM2)) }
+    fun currentZone(): Zone = zoneList().let { z -> z.firstOrNull { it.id == settings.selectedZoneId } ?: z.first() }
+    val multiZone: Boolean get() = zones.size > 1
+    fun zoneName(id: Long): String = if (id == ALL_ZONES) "All zones" else zoneList().firstOrNull { it.id == id }?.name ?: "?"
+    val totalAreaM2: Double get() = zoneList().sumOf { it.areaM2 }
+    fun areaFor(zoneId: Long): Double = if (zoneId == ALL_ZONES) totalAreaM2 else zoneList().firstOrNull { it.id == zoneId }?.areaM2 ?: totalAreaM2
+
+    /** Data as seen from one zone: entries for that zone plus whole-lawn entries; lawn area = zone area. */
+    fun forZone(z: Zone): AppData {
+        fun ok(id: Long) = id == ALL_ZONES || id == z.id || !multiZone
+        return copy(
+            settings = settings.copy(lawnAreaM2 = z.areaM2),
+            primo = primo.filter { ok(it.zoneId) }, mows = mows.filter { ok(it.zoneId) },
+            inputs = inputs.filter { ok(it.zoneId) }, water = water.filter { ok(it.zoneId) },
+        )
+    }
+}
 
 @Serializable
 data class WeatherDay(

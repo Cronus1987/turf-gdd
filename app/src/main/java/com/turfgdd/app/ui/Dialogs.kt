@@ -39,7 +39,7 @@ fun Segments(options: List<String>, selected: String, onSelect: (String) -> Unit
 }
 
 @Composable
-private fun EntryDialog(title: String, canSave: Boolean, onSave: () -> Unit, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun EntryDialog(title: String, canSave: Boolean, onSave: () -> Unit, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -54,57 +54,77 @@ private fun EntryDialog(title: String, canSave: Boolean, onSave: () -> Unit, onD
 private fun String.d() = replace(',', '.').toDoubleOrNull()
 
 @Composable
-fun PrimoDialog(initial: PrimoApp?, settings: Settings, lastRate: Double?, onSave: (PrimoApp) -> Unit, onDismiss: () -> Unit) {
+fun ZoneField(all: AppData, zoneId: Long, onChange: (Long) -> Unit) {
+    if (!all.multiZone) return
+    Dropdown("Zone", listOf(ALL_ZONES) + all.zoneList().map { it.id }, zoneId, { all.zoneName(it) }, onChange)
+}
+
+fun defaultZone(all: AppData) = if (all.multiZone) all.currentZone().id else ALL_ZONES
+
+@Composable
+fun PrimoDialog(initial: PrimoApp?, all: AppData, settings: Settings, lastRate: Double?, onSave: (PrimoApp) -> Unit, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
+    var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all)) }
     val defRate = initial?.rateMlPer100m2 ?: lastRate ?: settings.defaultRateMl.takeIf { it > 0 }
     var rate by remember { mutableStateOf(defRate?.let { num(it, 3) } ?: "") }
-    var area by remember { mutableStateOf(num(initial?.areaM2 ?: settings.lawnAreaM2)) }
+    var area by remember { mutableStateOf(num(initial?.areaM2 ?: all.areaFor(zoneId))) }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
+    var photos by remember { mutableStateOf(initial?.photos ?: emptyList()) }
     val r = rate.d(); val a = area.d()
     EntryDialog(if (initial == null) "Log Primo Maxx" else "Edit application", r != null && r > 0 && a != null && a > 0,
-        onSave = { onSave(PrimoApp(initial?.id ?: newId(), date.toString(), r!!, a!!, notes.trim())) }, onDismiss = onDismiss) {
+        onSave = { onSave(PrimoApp(initial?.id ?: newId(), date.toString(), r!!, a!!, notes.trim(), zoneId, photos)) }, onDismiss = onDismiss) {
         DateField("Date applied", date, { date = it })
+        ZoneField(all, zoneId) { zoneId = it; area = num(all.areaFor(it)) }
         NumberField("Rate", rate, { rate = it }, suffix = "mL / 100 m²")
         NumberField("Area treated", area, { area = it }, suffix = "m²")
         if (r != null && a != null && r > 0 && a > 0) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
                 Column(Modifier.padding(12.dp).fillMaxWidth()) {
-                    Text("Product needed: ${num(r * a / 100.0, 2)} mL", style = MaterialTheme.typography.titleSmall)
+                    val ml = r * a / 100.0
+                    Text("Product needed: ${num(ml, 2)} mL", style = MaterialTheme.typography.titleSmall)
                     Text("= ${num(r / 10.0, 3)} L/ha · ${num(r / 10.0 * settings.primoConcGPerL, 1)} g a.i./ha (at ${num(settings.primoConcGPerL)} g/L)",
                         style = MaterialTheme.typography.bodySmall)
+                    if (settings.primoPricePerL > 0) Text("Cost ≈ $${num(ml / 1000 * settings.primoPricePerL, 2)}", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
         OutlinedTextField(notes, { notes = it }, label = { Text("Notes (water volume, tank mix…)") }, modifier = Modifier.fillMaxWidth())
+        PhotoEditor(photos) { photos = it }
         Text("Always check the product label for the registered rate for your turf and situation.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-fun MowDialog(initial: MowEntry?, defaultHeight: Double, onSave: (MowEntry) -> Unit, onDismiss: () -> Unit) {
+fun MowDialog(initial: MowEntry?, all: AppData, defaultHeight: Double, onSave: (MowEntry) -> Unit, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
+    var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all)) }
     var height by remember { mutableStateOf(num(initial?.heightMm ?: defaultHeight)) }
     var clippings by remember { mutableStateOf(initial?.clippingsCollected ?: true) }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
+    var photos by remember { mutableStateOf(initial?.photos ?: emptyList()) }
     val h = height.d()
     EntryDialog(if (initial == null) "Log mow" else "Edit mow", h != null && h > 0,
-        onSave = { onSave(MowEntry(initial?.id ?: newId(), date.toString(), h!!, clippings, notes.trim())) }, onDismiss = onDismiss) {
+        onSave = { onSave(MowEntry(initial?.id ?: newId(), date.toString(), h!!, clippings, notes.trim(), zoneId, photos)) }, onDismiss = onDismiss) {
         DateField("Date mowed", date, { date = it })
+        ZoneField(all, zoneId) { zoneId = it }
         NumberField("Height of cut", height, { height = it }, suffix = "mm")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Clippings collected", Modifier.weight(1f))
             Switch(clippings, { clippings = it })
         }
         OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+        PhotoEditor(photos) { photos = it }
     }
 }
 
 val rateUnits = listOf("g/m²", "kg/100 m²", "kg total", "mL/100 m²", "L/100 m²", "L total", "kg/ha", "L/ha")
 
 @Composable
-fun InputDialog(initial: InputEntry?, recentProducts: List<InputEntry>, onSave: (InputEntry) -> Unit, onDismiss: () -> Unit) {
+fun InputDialog(initial: InputEntry?, all: AppData, recentProducts: List<InputEntry>, onSave: (InputEntry, Product?) -> Unit, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
+    var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all)) }
+    var productId by remember { mutableStateOf(initial?.productId ?: 0L) }
     var form by remember { mutableStateOf(initial?.form ?: InputForm.GRANULAR) }
     var category by remember { mutableStateOf(InputCategory.of(initial?.category ?: InputCategory.FERT_GRANULAR.name)) }
     var product by remember { mutableStateOf(initial?.product ?: "") }
@@ -114,15 +134,31 @@ fun InputDialog(initial: InputEntry?, recentProducts: List<InputEntry>, onSave: 
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var mode by remember { mutableStateOf(initial?.reminderMode ?: ReminderMode.AUTO) }
     var interval by remember { mutableStateOf(initial?.intervalDays?.takeIf { it > 0 }?.toString() ?: "") }
+    var photos by remember { mutableStateOf(initial?.photos ?: emptyList()) }
+    var saveToLibrary by remember { mutableStateOf(false) }
     val r = rate.d()
     val iv = interval.toIntOrNull()
     val ok = product.isNotBlank() && r != null && r >= 0 && (mode != ReminderMode.MANUAL || (iv != null && iv > 0))
+    val libProduct = all.products.firstOrNull { it.id == productId }
     EntryDialog(if (initial == null) "Log fertiliser / amendment" else "Edit entry", ok,
         onSave = {
+            val newProd = if (saveToLibrary && libProduct == null)
+                Product(newId(), product.trim(), form, category.name, npk.trim(), r!!, unit, reminderMode = mode, intervalDays = iv ?: 0)
+            else null
             onSave(InputEntry(initial?.id ?: newId(), date.toString(), form, category.name, product.trim(), r!!, unit,
-                npk.trim(), notes.trim(), mode, iv ?: 0, initial?.reminderDone ?: false))
+                npk.trim(), notes.trim(), mode, iv ?: 0, initial?.reminderDone ?: false, zoneId, photos,
+                newProd?.id ?: productId), newProd)
         }, onDismiss = onDismiss) {
-        if (initial == null && recentProducts.isNotEmpty()) {
+        fun fillFrom(p: Product) {
+            productId = p.id; product = p.name; form = p.form; category = InputCategory.of(p.category)
+            if (p.rate > 0) rate = num(p.rate, 3)
+            unit = p.rateUnit; npk = p.npk; mode = p.reminderMode; interval = p.intervalDays.takeIf { it > 0 }?.toString() ?: ""
+        }
+        if (all.products.isNotEmpty()) {
+            Dropdown("From product library", listOf(0L) + all.products.sortedBy { it.name.lowercase() }.map { it.id }, productId,
+                { id -> all.products.firstOrNull { it.id == id }?.name ?: "None (type below)" },
+                { id -> val p = all.products.firstOrNull { it.id == id }; if (p != null) fillFrom(p) else productId = 0L })
+        } else if (initial == null && recentProducts.isNotEmpty()) {
             Text("Repeat a previous product", style = MaterialTheme.typography.labelMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 recentProducts.take(6).forEach { p ->
@@ -134,15 +170,30 @@ fun InputDialog(initial: InputEntry?, recentProducts: List<InputEntry>, onSave: 
             }
         }
         DateField("Date applied", date, { date = it })
+        ZoneField(all, zoneId) { zoneId = it }
         Segments(InputForm.all, form, { form = it; if (it == InputForm.LIQUID && unit.startsWith("g")) unit = "mL/100 m²" })
         Dropdown("Type", InputCategory.entries.toList(), category, { it.label }, { category = it })
-        OutlinedTextField(product, { product = it }, label = { Text("Product name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(product, { product = it; if (libProduct != null && it != libProduct.name) productId = 0L },
+            label = { Text("Product name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField("Rate", rate, { rate = it }, Modifier.weight(1f))
             Dropdown("Unit", rateUnits, unit, { it }, { unit = it }, Modifier.weight(1f))
         }
-        OutlinedTextField(npk, { npk = it }, label = { Text("Analysis / NPK (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(npk, { npk = it }, label = { Text("Analysis / NPK, e.g. 32-0-5") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            supportingText = {
+                val n = com.turfgdd.app.gdd.parseN(npk)
+                val per = if (r != null) com.turfgdd.app.gdd.productKgPer100(r, unit, all.areaFor(zoneId)) else null
+                if (n != null && per != null) Text("≈ ${num(per * n / 100, 3)} kg N per 100 m²" + if (form == InputForm.LIQUID) " (assumes ~1 kg/L)" else "")
+                else if (category == InputCategory.FERT_GRANULAR || category == InputCategory.FERT_LIQUID) Text("Add the N figure to count it in your nitrogen budget")
+            })
+        if (libProduct != null && r != null) {
+            val e = InputEntry(0, "", form, category.name, product, r, unit)
+            com.turfgdd.app.gdd.inputCost(e, libProduct, all.areaFor(zoneId))?.let {
+                Text("Cost ≈ $${num(it, 2)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+        }
         OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+        PhotoEditor(photos) { photos = it }
         HorizontalDivider()
         Text("Reminder to reapply", style = MaterialTheme.typography.titleSmall)
         Segments(listOf(ReminderMode.NONE, ReminderMode.MANUAL, ReminderMode.AUTO), mode, { mode = it }) {
@@ -158,20 +209,72 @@ fun InputDialog(initial: InputEntry?, recentProducts: List<InputEntry>, onSave: 
                     suffix = "days", decimal = false, supporting = "Leave blank for ${category.autoMaxDays} days")
             }
         }
+        if (libProduct == null && initial == null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(saveToLibrary, { saveToLibrary = it })
+                Text("Save to product library", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
     }
 }
 
 @Composable
-fun WaterDialog(initial: WaterEntry?, onSave: (WaterEntry) -> Unit, onDismiss: () -> Unit) {
+fun WaterDialog(initial: WaterEntry?, all: AppData, onSave: (WaterEntry) -> Unit, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
+    var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all)) }
     var mm by remember { mutableStateOf(initial?.mm?.let { num(it) } ?: "") }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
+    var photos by remember { mutableStateOf(initial?.photos ?: emptyList()) }
     val v = mm.d()
     EntryDialog(if (initial == null) "Log irrigation" else "Edit irrigation", v != null && v > 0,
-        onSave = { onSave(WaterEntry(initial?.id ?: newId(), date.toString(), v!!, notes.trim())) }, onDismiss = onDismiss) {
+        onSave = { onSave(WaterEntry(initial?.id ?: newId(), date.toString(), v!!, notes.trim(), zoneId, photos)) }, onDismiss = onDismiss) {
         DateField("Date", date, { date = it })
+        ZoneField(all, zoneId) { zoneId = it }
         NumberField("Amount applied", mm, { mm = it }, suffix = "mm",
             supporting = "Tip: put a few tuna cans out while watering to measure mm")
+        OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+        PhotoEditor(photos) { photos = it }
+    }
+}
+
+@Composable
+fun ProductDialog(initial: Product?, onSave: (Product) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var form by remember { mutableStateOf(initial?.form ?: InputForm.GRANULAR) }
+    var category by remember { mutableStateOf(InputCategory.of(initial?.category ?: InputCategory.FERT_GRANULAR.name)) }
+    var npk by remember { mutableStateOf(initial?.npk ?: "") }
+    var rate by remember { mutableStateOf(initial?.rate?.takeIf { it > 0 }?.let { num(it, 3) } ?: "") }
+    var unit by remember { mutableStateOf(initial?.rateUnit ?: "g/m²") }
+    var price by remember { mutableStateOf(initial?.price?.takeIf { it > 0 }?.let { num(it, 2) } ?: "") }
+    var pack by remember { mutableStateOf(initial?.packSize?.takeIf { it > 0 }?.let { num(it, 3) } ?: "") }
+    var packUnit by remember { mutableStateOf(initial?.packUnit ?: "kg") }
+    var mode by remember { mutableStateOf(initial?.reminderMode ?: ReminderMode.AUTO) }
+    var interval by remember { mutableStateOf(initial?.intervalDays?.takeIf { it > 0 }?.toString() ?: "") }
+    var notes by remember { mutableStateOf(initial?.notes ?: "") }
+    EntryDialog(if (initial == null) "Add product" else "Edit product", name.isNotBlank(),
+        onSave = {
+            onSave(Product(initial?.id ?: newId(), name.trim(), form, category.name, npk.trim(), rate.d() ?: 0.0, unit,
+                price.d() ?: 0.0, pack.d() ?: 0.0, packUnit, mode, interval.toIntOrNull() ?: 0, notes.trim()))
+        }, onDismiss = onDismiss) {
+        OutlinedTextField(name, { name = it }, label = { Text("Product name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Segments(InputForm.all, form, { form = it; packUnit = if (it == InputForm.LIQUID) "L" else "kg"
+            if (it == InputForm.LIQUID && unit.startsWith("g")) unit = "mL/100 m²" })
+        Dropdown("Type", InputCategory.entries.toList(), category, { it.label }, { category = it })
+        OutlinedTextField(npk, { npk = it }, label = { Text("Analysis / NPK, e.g. 32-0-5") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField("Usual rate", rate, { rate = it }, Modifier.weight(1f))
+            Dropdown("Unit", rateUnits, unit, { it }, { unit = it }, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField("Price", price, { price = it }, Modifier.weight(1f), suffix = "$")
+            NumberField("Pack size", pack, { pack = it }, Modifier.weight(1f), suffix = packUnit)
+        }
+        Text("Default reminder", style = MaterialTheme.typography.titleSmall)
+        Segments(listOf(ReminderMode.NONE, ReminderMode.MANUAL, ReminderMode.AUTO), mode, { mode = it }) {
+            when (it) { ReminderMode.NONE -> "None"; ReminderMode.MANUAL -> "Manual"; else -> "Auto" }
+        }
+        if (mode != ReminderMode.NONE) NumberField(if (mode == ReminderMode.MANUAL) "Every" else "Max days (optional)", interval,
+            { interval = it.filter { c -> c.isDigit() } }, suffix = "days", decimal = false)
         OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
     }
 }

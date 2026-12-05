@@ -16,20 +16,28 @@ import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.*
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.clamp01
+import com.turfgdd.app.gdd.nBudget
 
 /** Which dialog is open: tab index + entry id (null id = new entry). */
 data class EditTarget(val tab: Int, val id: Long?)
 
 @Composable
-fun LogsScreen(data: AppData, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit) {
-    val tabs = listOf("Primo" to Icons.Filled.Spa, "Mowing" to Icons.Filled.ContentCut, "Inputs" to Icons.Filled.Science, "Water" to Icons.Filled.WaterDrop)
+fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit) {
+    // logical ids: 0 Primo, 1 Mowing, 2 Inputs, 3 Water, 4 Products, 5 Calendar
+    val tabs = listOf(
+        Triple(5, "Calendar", Icons.Filled.CalendarMonth), Triple(0, "Primo", Icons.Filled.Spa),
+        Triple(1, "Mowing", Icons.Filled.ContentCut), Triple(2, "Inputs", Icons.Filled.Science),
+        Triple(3, "Water", Icons.Filled.WaterDrop), Triple(4, "Products", Icons.Filled.Inventory2),
+    )
+    fun zl(id: Long) = if (all.multiZone) all.zoneName(id) else null
     var toDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     Column(Modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = tab) {
-            tabs.forEachIndexed { i, (t, ic) ->
-                Tab(selected = tab == i, onClick = { onTab(i) }, text = { Text(t) }, icon = { Icon(ic, null) })
+        PrimaryScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0), edgePadding = 8.dp) {
+            tabs.forEach { (id, t, ic) ->
+                Tab(selected = tab == id, onClick = { onTab(id) }, text = { Text(t) }, icon = { Icon(ic, null) })
             }
         }
+        if (tab == 5) { CalendarView(data, engine); return@Column }
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(),
@@ -49,7 +57,8 @@ fun LogsScreen(data: AppData, engine: Engine, tab: Int, onTab: (Int) -> Unit, on
                                 LogCard(
                                     Icons.Filled.Spa, p.date.toDate().pretty(),
                                     "${num(p.rateMlPer100m2)} mL/100 m² over ${num(p.areaM2)} m² · ${num(p.rateMlPer100m2 * p.areaM2 / 100, 1)} mL product",
-                                    listOfNotNull(interval?.let { "${num(it, 0)} GDD after previous application" }, p.notes.ifBlank { null }).joinToString("\n").ifBlank { null },
+                                    listOfNotNull(zl(p.zoneId), interval?.let { "${num(it, 0)} GDD after previous application" }, p.notes.ifBlank { null }).joinToString("\n").ifBlank { null },
+                                    photos = p.photos,
                                     onClick = { onEdit(EditTarget(0, p.id)) },
                                     onDelete = { toDelete = "this application" to { Repo.update { d -> d.copy(primo = d.primo.filter { it.id != p.id }) } } },
                                 )
@@ -65,7 +74,8 @@ fun LogsScreen(data: AppData, engine: Engine, tab: Int, onTab: (Int) -> Unit, on
                                 LogCard(
                                     Icons.Filled.ContentCut, m.date.toDate().pretty(),
                                     "${num(m.heightMm)} mm" + if (m.clippingsCollected) " · clippings collected" else " · clippings returned",
-                                    m.notes.ifBlank { null },
+                                    listOfNotNull(zl(m.zoneId), m.notes.ifBlank { null }).joinToString(" · ").ifBlank { null },
+                                    photos = m.photos,
                                     onClick = { onEdit(EditTarget(1, m.id)) },
                                     onDelete = { toDelete = "this mow" to { Repo.update { d -> d.copy(mows = d.mows.filter { it.id != m.id }) } } },
                                 )
@@ -76,12 +86,30 @@ fun LogsScreen(data: AppData, engine: Engine, tab: Int, onTab: (Int) -> Unit, on
                         val list = data.inputs.sortedByDescending { it.date }
                         if (list.isEmpty()) item { EmptyState(Icons.Filled.Science, "No inputs logged", "Tap + to log fertiliser, wetting agents, herbicides and amendments, with optional reminders.") }
                         val active = engine.activeDues(data).associateBy { it.entry.id }
+                        if (list.isNotEmpty()) item { InputSummary(data, all, engine) }
                         items(list, key = { it.id }) { e ->
                             val due = active[e.id]
-                            InputCard(e, due, engine,
+                            InputCard(e, due, engine, zl(e.zoneId), all,
                                 onClick = { onEdit(EditTarget(2, e.id)) },
                                 onDelete = { toDelete = "this entry" to { Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != e.id }) } } },
                                 onToggleDone = { Repo.update { d -> d.copy(inputs = d.inputs.map { if (it.id == e.id) it.copy(reminderDone = !it.reminderDone) else it }) } },
+                            )
+                        }
+                    }
+                    4 -> {
+                        val list = all.products.sortedBy { it.name.lowercase() }
+                        if (list.isEmpty()) item { EmptyState(Icons.Filled.Inventory2, "No products saved", "Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you.") }
+                        items(list, key = { it.id }) { p ->
+                            LogCard(
+                                if (p.form == InputForm.LIQUID) Icons.Filled.Opacity else Icons.Filled.Grain, p.name,
+                                listOfNotNull(InputCategory.of(p.category).label, p.npk.ifBlank { null }?.let { "NPK $it" }).joinToString(" · "),
+                                listOfNotNull(
+                                    p.rate.takeIf { it > 0 }?.let { "Usual rate ${num(it, 3)} ${p.rateUnit}" },
+                                    p.price.takeIf { it > 0 && p.packSize > 0 }?.let { "$${num(it, 2)} per ${num(p.packSize)} ${p.packUnit}" },
+                                    data.inputs.count { it.productId == p.id }.takeIf { it > 0 }?.let { "Used $it time${if (it == 1) "" else "s"}" },
+                                ).joinToString(" · ").ifBlank { null },
+                                onClick = { onEdit(EditTarget(4, p.id)) },
+                                onDelete = { toDelete = "this product" to { Repo.update { d -> d.copy(products = d.products.filter { it.id != p.id }) } } },
                             )
                         }
                     }
@@ -91,7 +119,8 @@ fun LogsScreen(data: AppData, engine: Engine, tab: Int, onTab: (Int) -> Unit, on
                         items(list, key = { it.id }) { w ->
                             val rain = engine.day(w.date.toDate()).rain
                             LogCard(Icons.Filled.WaterDrop, w.date.toDate().pretty(), "${num(w.mm)} mm irrigation" + (rain?.takeIf { it >= 0.5 }?.let { " · ${num(it, 0)} mm rain that day" } ?: ""),
-                                w.notes.ifBlank { null },
+                                listOfNotNull(zl(w.zoneId), w.notes.ifBlank { null }).joinToString(" · ").ifBlank { null },
+                                photos = w.photos,
                                 onClick = { onEdit(EditTarget(3, w.id)) },
                                 onDelete = { toDelete = "this entry" to { Repo.update { d -> d.copy(water = d.water.filter { it.id != w.id }) } } })
                         }
@@ -101,7 +130,7 @@ fun LogsScreen(data: AppData, engine: Engine, tab: Int, onTab: (Int) -> Unit, on
             ExtendedFloatingActionButton(
                 onClick = { onEdit(EditTarget(tab, null)) },
                 icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text(when (tab) { 0 -> "Log Primo"; 1 -> "Log mow"; 2 -> "Log input"; else -> "Log irrigation" }) },
+                text = { Text(when (tab) { 0 -> "Log Primo"; 1 -> "Log mow"; 2 -> "Log input"; 4 -> "Add product"; else -> "Log irrigation" }) },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
             )
         }
@@ -126,6 +155,23 @@ private fun PrimoSummary(data: AppData, engine: Engine) {
 }
 
 @Composable
+private fun InputSummary(data: AppData, all: AppData, engine: Engine) {
+    val nb = engine.nBudget(data)
+    val yearAgo = engine.today.minusDays(365)
+    val spend = data.inputs.filter { it.date.toDate().isAfter(yearAgo) }.sumOf { e ->
+        com.turfgdd.app.gdd.inputCost(e, all.products.firstOrNull { it.id == e.productId }, all.areaFor(e.zoneId)) ?: 0.0
+    } + if (data.settings.primoPricePerL > 0) data.primo.filter { it.date.toDate().isAfter(yearAgo) }
+        .sumOf { it.rateMlPer100m2 * it.areaM2 / 100 / 1000 * data.settings.primoPricePerL } else 0.0
+    SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
+        Text("This season", style = MaterialTheme.typography.labelLarge)
+        Text("${num(nb.applied, 2)} of ${num(nb.target, 2)} kg N/100 m² · ${nb.status}", style = MaterialTheme.typography.titleMedium)
+        if (spend > 0) Text("Spend in the last 12 months: $${num(spend, 2)}", style = MaterialTheme.typography.bodySmall)
+        if (nb.missingNpk > 0) Text("${nb.missingNpk} fertiliser entr${if (nb.missingNpk == 1) "y has" else "ies have"} no NPK, so ${if (nb.missingNpk == 1) "it isn't" else "they aren't"} counted",
+            style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
 private fun MowSummary(list: List<MowEntry>) {
     val last30 = list.filter { it.date.toDate().isAfter(java.time.LocalDate.now().minusDays(30)) }
     SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
@@ -141,7 +187,8 @@ private fun MowSummary(list: List<MowEntry>) {
 
 @Composable
 private fun LogCard(icon: ImageVector, title: String, line: String, extra: String?, onClick: () -> Unit, onDelete: () -> Unit,
-                    trailing: (@Composable () -> Unit)? = null, bottom: (@Composable ColumnScope.() -> Unit)? = null) {
+                    trailing: (@Composable () -> Unit)? = null, photos: List<String> = emptyList(),
+                    bottom: (@Composable ColumnScope.() -> Unit)? = null) {
     Card(
         Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
@@ -161,20 +208,25 @@ private fun LogCard(icon: ImageVector, title: String, line: String, extra: Strin
                 trailing?.invoke()
                 IconButton(onClick = onDelete) { Icon(Icons.Filled.DeleteOutline, "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
+            if (photos.isNotEmpty()) { Spacer(Modifier.height(8.dp)); PhotoStrip(photos) }
             bottom?.invoke(this)
         }
     }
 }
 
 @Composable
-private fun InputCard(e: InputEntry, due: com.turfgdd.app.gdd.Due?, engine: Engine, onClick: () -> Unit, onDelete: () -> Unit, onToggleDone: () -> Unit) {
+private fun InputCard(e: InputEntry, due: com.turfgdd.app.gdd.Due?, engine: Engine, zoneLabel: String?, all: AppData,
+                      onClick: () -> Unit, onDelete: () -> Unit, onToggleDone: () -> Unit) {
     val cat = InputCategory.of(e.category)
+    val n = com.turfgdd.app.gdd.nPer100(e, all.areaFor(e.zoneId))
+    val cost = com.turfgdd.app.gdd.inputCost(e, all.products.firstOrNull { it.id == e.productId }, all.areaFor(e.zoneId))
     LogCard(
         if (e.form == InputForm.LIQUID) Icons.Filled.Opacity else Icons.Filled.Grain,
         e.product,
         "${e.date.toDate().pretty()} · ${num(e.rate, 3)} ${e.rateUnit} · ${e.form.lowercase()}",
-        listOfNotNull(cat.label, e.npk.ifBlank { null }?.let { "Analysis $it" }, e.notes.ifBlank { null }).joinToString(" · "),
-        onClick, onDelete,
+        listOfNotNull(zoneLabel, cat.label, e.npk.ifBlank { null }?.let { "NPK $it" }, n?.let { "${num(it, 3)} kg N/100 m²" },
+            cost?.let { "$${num(it, 2)}" }, e.notes.ifBlank { null }).joinToString(" · "),
+        onClick, onDelete, photos = e.photos,
         bottom = {
             if (due != null) {
                 Spacer(Modifier.height(8.dp))

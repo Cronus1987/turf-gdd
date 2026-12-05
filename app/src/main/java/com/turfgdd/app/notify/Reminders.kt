@@ -24,6 +24,7 @@ import com.turfgdd.app.MainActivity
 import com.turfgdd.app.R
 import com.turfgdd.app.data.Repo
 import com.turfgdd.app.gdd.Engine
+import com.turfgdd.app.gdd.soilTiming
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -98,6 +99,11 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
         Repo.init(ctx)
         Repo.refreshWeather(maxAgeMin = 120)
         check(ctx)
+        val st = Repo.settings
+        if (st.autoBackup && st.backupTreeUri.isNotBlank() && System.currentTimeMillis() - st.lastAutoBackup > 7L * 86_400_000) {
+            com.turfgdd.app.data.Storage.autoBackup(ctx)
+        }
+        com.turfgdd.app.data.Storage.cleanOrphans(ctx, Repo.data.value)
         return Result.success()
     }
 
@@ -106,48 +112,60 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
 
         /** Evaluates every reminder and posts a notification once per event. */
         fun check(ctx: Context) {
-            val data = Repo.data.value
-            val s = data.settings
+            val all = Repo.data.value
+            val s = all.settings
             val engine = Engine(Repo.weather.value, s.baseTempC)
             val today = engine.today
             val fired = mutableSetOf<String>()
             fun once(key: String, title: String, text: String) {
-                if (key in data.notified || key in fired) return
+                if (key in all.notified || key in fired) return
                 Notifier.show(ctx, key, title, text)
                 fired += key
             }
+            var primoSoonAny = false
+            var liquidSoonAny = false
 
-            if (s.primoNotify) {
-                val c = engine.cycle(data)
-                c.last?.let { last ->
-                    val pct = (c.fraction * 100).toInt()
-                    val predicted = c.predicted?.format(fmt) ?: "soon"
-                    if (c.fraction >= 1.0) {
-                        once("primo-due-${last.id}", "Time to reapply Primo Maxx",
-                            "${c.gddSince.toInt()} of ${c.threshold.toInt()} GDD since ${LocalDate.parse(last.date).format(fmt)}. Reapply now to avoid rebound growth.")
-                    } else if (pct >= s.warnPercent) {
-                        once("primo-warn-${last.id}", "Primo Maxx reapply coming up",
-                            "$pct% of the interval used (${c.gddSince.toInt()}/${c.threshold.toInt()} GDD). Predicted reapply: $predicted.")
+            for (z in all.zoneList()) {
+                val data = all.forZone(z)
+                val pre = if (all.multiZone) "${z.name}: " else ""
+                fun sfx(entryZone: Long) = if (all.multiZone && entryZone == com.turfgdd.app.data.ALL_ZONES) "" else if (all.multiZone) "-z${z.id}" else ""
+
+                if (s.primoNotify) {
+                    val c = engine.cycle(data)
+                    c.last?.let { last ->
+                        val pct = (c.fraction * 100).toInt()
+                        val predicted = c.predicted?.format(fmt) ?: "soon"
+                        if (c.fraction >= 1.0) {
+                            once("primo-due-${last.id}${sfx(last.zoneId)}", "${pre}Time to reapply Primo Maxx",
+                                "${c.gddSince.toInt()} of ${c.threshold.toInt()} GDD since ${LocalDate.parse(last.date).format(fmt)}. Reapply now to avoid rebound growth.")
+                        } else if (pct >= s.warnPercent) {
+                            once("primo-warn-${last.id}${sfx(last.zoneId)}", "${pre}Primo Maxx reapply coming up",
+                                "$pct% of the interval used (${c.gddSince.toInt()}/${c.threshold.toInt()} GDD). Predicted reapply: $predicted.")
+                        }
+                    }
+                    if (c.last != null && c.predicted?.let { !it.isAfter(today.plusDays(3)) } == true) primoSoonAny = true
+                }
+
+                val dues = engine.activeDues(data)
+                if (dues.any { it.entry.form == com.turfgdd.app.data.InputForm.LIQUID && it.date?.let { d -> !d.isAfter(today.plusDays(3)) } == true })
+                    liquidSoonAny = true
+                if (s.inputNotify) {
+                    dues.forEach { d ->
+                        val date = d.date ?: return@forEach
+                        if (!date.isAfter(today)) {
+                            once("input-${d.entry.id}${sfx(d.entry.zoneId)}", "$pre${d.entry.product} is due again",
+                                "Last applied ${LocalDate.parse(d.entry.date).format(fmt)} at ${fmtNum(d.entry.rate)} ${d.entry.rateUnit}. ${d.basis}.")
+                        }
                     }
                 }
-            }
 
-            if (s.inputNotify) {
-                engine.activeDues(data).forEach { d ->
-                    val date = d.date ?: return@forEach
-                    if (!date.isAfter(today)) {
-                        once("input-${d.entry.id}", "${d.entry.product} is due again",
-                            "Last applied ${LocalDate.parse(d.entry.date).format(fmt)} at ${fmtNum(d.entry.rate)} ${d.entry.rateUnit}. ${d.basis}.")
-                    }
-                }
-            }
-
-            if (s.mowReminderDays > 0) {
-                data.mows.maxByOrNull { it.date }?.let { m ->
-                    val days = ChronoUnit.DAYS.between(LocalDate.parse(m.date), today)
-                    if (days >= s.mowReminderDays) {
-                        once("mow-${m.id}", "Time to mow",
-                            "It's been $days days since you mowed at ${fmtNum(m.heightMm)} mm.")
+                if (s.mowReminderDays > 0) {
+                    data.mows.maxByOrNull { it.date }?.let { m ->
+                        val days = ChronoUnit.DAYS.between(LocalDate.parse(m.date), today)
+                        if (days >= s.mowReminderDays) {
+                            once("mow-${m.id}${sfx(m.zoneId)}", "${pre}Time to mow",
+                                "It's been $days days since you mowed at ${fmtNum(m.heightMm)} mm.")
+                        }
                     }
                 }
             }
@@ -160,29 +178,27 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                     tmr.tMax?.let { if (it >= 38.0) once("heat-${tmr.date}", "Heat stress day tomorrow",
                         "Forecast high of ${it.toInt()}°C. Check irrigation and avoid spraying in the heat of the day.") }
                     tmr.rain?.let { r ->
-                        val c = engine.cycle(data)
-                        val dueSoon = c.predicted?.let { !it.isAfter(today.plusDays(3)) } == true
-                        if (r >= 10.0 && dueSoon) once("rain-${tmr.date}", "Heavy rain forecast tomorrow",
+                        if (r >= 10.0 && primoSoonAny) once("rain-${tmr.date}", "Heavy rain forecast tomorrow",
                             "${r.toInt()} mm forecast. Your Primo Maxx reapplication is due within 3 days, so consider timing it around the rain.")
                     }
                 }
             }
 
-            if (s.sprayAlerts) {
-                val c = engine.cycle(data)
-                val primoSoon = c.last != null && c.predicted?.let { !it.isAfter(today.plusDays(3)) } == true
-                val liquidSoon = engine.activeDues(data).any { it.entry.form == com.turfgdd.app.data.InputForm.LIQUID &&
-                    it.date?.let { d -> !d.isAfter(today.plusDays(3)) } == true }
-                if (primoSoon || liquidSoon) {
-                    val now = LocalDateTime.now()
-                    val good = com.turfgdd.app.gdd.Spray.windows(Repo.weather.value, s, days = 2, now = now)
-                        .firstOrNull { !it.passed && it.light == com.turfgdd.app.gdd.Light.GREEN }
-                    if (good != null) {
-                        val what = if (primoSoon) "Primo Maxx" else "your liquid application"
-                        val day = if (good.date == today) "Today" else "Tomorrow"
-                        once("spray-${good.date}-${good.morning}", "Good spray window: $day ${good.label}",
-                            "Light wind (${good.maxWind?.toInt() ?: "?"} km/h) and no rain expected. A good time for $what.")
-                    }
+            if (s.soilAlerts && engine.hasWeather) {
+                engine.soilTiming(s.latitude)?.let { t ->
+                    if (t.active && t.alertKey != null) once(t.alertKey, t.title, t.body)
+                }
+            }
+
+            if (s.sprayAlerts && (primoSoonAny || liquidSoonAny)) {
+                val now = LocalDateTime.now()
+                val good = com.turfgdd.app.gdd.Spray.windows(Repo.weather.value, s, days = 2, now = now)
+                    .firstOrNull { !it.passed && it.light == com.turfgdd.app.gdd.Light.GREEN }
+                if (good != null) {
+                    val what = if (primoSoonAny) "Primo Maxx" else "your liquid application"
+                    val day = if (good.date == today) "Today" else "Tomorrow"
+                    once("spray-${good.date}-${good.morning}", "Good spray window: $day ${good.label}",
+                        "Light wind (${good.maxWind?.toInt() ?: "?"} km/h) and no rain expected. A good time for $what.")
                 }
             }
 
@@ -190,6 +206,7 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 // keep the set bounded
                 Repo.update { it.copy(notified = (it.notified + fired).toList().takeLast(400).toSet()) }
             }
+            runCatching { com.turfgdd.app.widget.TurfWidget.updateAll(ctx) }
         }
 
         fun fmtNum(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.2f".format(v).trimEnd('0').trimEnd('.')

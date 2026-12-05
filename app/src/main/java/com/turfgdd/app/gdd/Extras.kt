@@ -1,0 +1,147 @@
+package com.turfgdd.app.gdd
+
+import com.turfgdd.app.data.AppData
+import com.turfgdd.app.data.DEFAULT_N_TARGET
+import com.turfgdd.app.data.InputCategory
+import com.turfgdd.app.data.InputEntry
+import com.turfgdd.app.data.Product
+import java.time.LocalDate
+import kotlin.math.exp
+import kotlin.math.pow
+
+// ---------------- Growth potential ----------------
+
+/**
+ * Warm-season growth potential (Gelernter & Stowell 2005): GP = exp(-0.5 * ((T - 31) / 7)^2), T = daily mean air temp °C.
+ * 100% = ideal growing temperature for couch. Unlike GDD it falls again on very hot days.
+ */
+fun growthPotential(tMean: Double): Double = exp(-0.5 * ((tMean - 31.0) / 7.0).pow(2)) * 100.0
+
+fun DayVal.gp(): Double? = if (tMax != null && tMin != null) growthPotential((tMax + tMin) / 2) else null
+
+fun gpLabel(gp: Double): String = when {
+    gp < 10 -> "Dormant"
+    gp < 30 -> "Slow growth"
+    gp < 60 -> "Moderate growth"
+    gp < 85 -> "Strong growth"
+    else -> "Optimal growth"
+}
+
+fun Engine.avgGp(lastDays: Int): Double =
+    range(today.minusDays(lastDays.toLong()), today.minusDays(1)).mapNotNull { it.gp() }.average().takeIf { !it.isNaN() } ?: 0.0
+
+// ---------------- Nitrogen ----------------
+
+/** First number in an analysis string such as "32-0-5", "N 20%", "20.5". */
+fun parseN(npk: String): Double? = Regex("""\d+(\.\d+)?""").find(npk)?.value?.toDoubleOrNull()
+
+/** Product applied, in kg (or L, assumed ~1 kg/L) per 100 m². */
+fun productKgPer100(rate: Double, unit: String, areaM2: Double): Double? = when (unit) {
+    "g/m²" -> rate * 0.1
+    "kg/100 m²" -> rate
+    "kg total" -> if (areaM2 > 0) rate / areaM2 * 100 else null
+    "mL/100 m²" -> rate / 1000.0
+    "L/100 m²" -> rate
+    "L total" -> if (areaM2 > 0) rate / areaM2 * 100 else null
+    "kg/ha", "L/ha" -> rate / 100.0
+    else -> null
+}
+
+fun nPer100(e: InputEntry, areaM2: Double): Double? {
+    val n = parseN(e.npk) ?: return null
+    return productKgPer100(e.rate, e.rateUnit, areaM2)?.times(n / 100.0)
+}
+
+fun isFertiliser(e: InputEntry) = InputCategory.of(e.category).let {
+    it == InputCategory.FERT_GRANULAR || it == InputCategory.FERT_LIQUID
+}
+
+data class NBudget(
+    val seasonStart: LocalDate,
+    val applied: Double,
+    val target: Double,
+    val defaultTarget: Boolean,
+    val expectedByNow: Double,
+    val missingNpk: Int,
+) {
+    val fraction get() = if (target > 0) applied / target else 0.0
+    val status: String get() = when {
+        applied > target -> "Over the yearly target"
+        applied < expectedByNow - 0.15 * target -> "Behind pace"
+        applied > expectedByNow + 0.15 * target -> "Ahead of pace"
+        else -> "On track"
+    }
+}
+
+fun Engine.nBudget(data: AppData): NBudget {
+    val s = data.settings
+    var start = LocalDate.of(today.year, s.nSeasonStartMonth.coerceIn(1, 12), 1)
+    if (start.isAfter(today)) start = start.minusYears(1)
+    val end = start.plusYears(1).minusDays(1)
+    val season = data.inputs.filter { val d = LocalDate.parse(it.date); !d.isBefore(start) && !d.isAfter(today) }
+    val applied = season.sumOf { nPer100(it, data.areaFor(it.zoneId)) ?: 0.0 }
+    val missing = season.count { isFertiliser(it) && parseN(it.npk) == null }
+    val target = if (s.nTargetKgPer100m2 > 0) s.nTargetKgPer100m2 else DEFAULT_N_TARGET
+    // Pace follows growth: share of the season's growth potential that has happened so far.
+    val gpSoFar = range(start, today).sumOf { it.gp() ?: 0.0 }
+    val gpRest = range(today.plusDays(1), end).sumOf { it.gp() ?: 0.0 }
+    val frac = if (gpSoFar + gpRest > 0) gpSoFar / (gpSoFar + gpRest) else 0.0
+    return NBudget(start, applied, target, s.nTargetKgPer100m2 <= 0, target * frac, missing)
+}
+
+// ---------------- Cost ----------------
+
+/** Cost of one input application, from the product library price. */
+fun inputCost(e: InputEntry, p: Product?, areaM2: Double): Double? {
+    if (p == null || p.price <= 0 || p.packSize <= 0) return null
+    val per100 = productKgPer100(e.rate, e.rateUnit, areaM2) ?: return null
+    val qty = per100 * areaM2 / 100.0
+    return qty * p.price / p.packSize
+}
+
+// ---------------- Seasonal soil timing ----------------
+
+data class SoilTiming(val title: String, val body: String, val alertKey: String?, val active: Boolean)
+
+/**
+ * Spring: summer grass (crabgrass) germinates once soil holds above ~13°C, so pre-emergent goes down just before.
+ * Autumn: as soil cools from ~21°C to ~15°C is the window for spring dead spot preventatives and winter grass
+ * (Poa annua) pre-emergent.
+ */
+fun Engine.soilTiming(latitude: Double): SoilTiming? {
+    val south = latitude < 0
+    val m = today.monthValue
+    val springMonths = if (south) 7..11 else 1..5
+    val autumnMonths = if (south) 2..5 else 8..11
+    val days = range(today.minusDays(60), today.plusDays(14)).filter { it.soil != null }
+    if (days.size < 5) return null
+    fun mean5(i: Int) = days.subList(maxOf(0, i - 4), i + 1).map { it.soil!! }.average()
+    val now = days.indexOfLast { !it.date.isAfter(today) }.takeIf { it >= 0 } ?: return null
+    val cur = mean5(now)
+    val yr = today.year
+    return when (m) {
+        in springMonths -> {
+            val cross = (4 until days.size).firstOrNull { mean5(it) >= 13.0 }
+            when {
+                cross == null -> SoilTiming("Spring pre-emergent", "Soil is ${"%.0f".format(cur)}°C (5-day avg). Summer grass starts " +
+                    "germinating once soil holds above 13°C, so get pre-emergent down before then.", null, false)
+                days[cross].date.isAfter(today) -> SoilTiming("Spring pre-emergent: apply soon",
+                    "Soil is forecast to reach a 13°C average around ${days[cross].date.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM"))}. " +
+                        "Apply summer grass pre-emergent in the next few days.", "preem-spring-$yr", true)
+                cur < 18 -> SoilTiming("Spring pre-emergent window open",
+                    "Soil has averaged above 13°C since ${days[cross].date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}. " +
+                        "Summer grass is germinating: apply pre-emergent now if you haven't.", "preem-spring-$yr", true)
+                else -> SoilTiming("Spring pre-emergent window closing", "Soil is ${"%.0f".format(cur)}°C. Pre-emergent applied now " +
+                    "will miss early germination; consider post-emergent control instead.", null, false)
+            }
+        }
+        in autumnMonths -> when {
+            cur > 21 -> SoilTiming("Autumn window approaching", "Soil is ${"%.0f".format(cur)}°C. When it drops below 21°C it's " +
+                "time for spring dead spot preventative fungicide and winter grass (Poa) pre-emergent.", null, false)
+            cur >= 15 -> SoilTiming("Autumn window open", "Soil is ${"%.0f".format(cur)}°C (21→15°C window). Apply spring dead " +
+                "spot preventative and winter grass pre-emergent now.", "autumn-$yr", true)
+            else -> SoilTiming("Autumn window closing", "Soil is ${"%.0f".format(cur)}°C. Couch is heading into dormancy.", null, false)
+        }
+        else -> null
+    }
+}

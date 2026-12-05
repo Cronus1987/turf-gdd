@@ -16,6 +16,7 @@ import com.turfgdd.app.data.AppData
 import com.turfgdd.app.data.WeatherCache
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.Src
+import com.turfgdd.app.gdd.gp
 
 @Composable
 fun ChartsScreen(data: AppData, wx: WeatherCache?, engine: Engine) {
@@ -125,6 +126,17 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
         )
     }
 
+    SectionCard(title = "Growth potential outlook", icon = Icons.Filled.Grass) {
+        val gps = proj.map { engine.day(it.date).gp() }
+        val (pf, pn) = split(gps, srcs)
+        TimeChart(dates, listOf(
+            ChartSeries("Forecast", pf, Palette.forecast, fill = true, unit = "%"),
+            ChartSeries("Climate average", pn, Palette.normal, dashed = true, fill = true, unit = "%"),
+        ), hLines = listOf(HLine(100.0, MaterialTheme.colorScheme.outline, "Optimal")), height = 180.dp)
+        Text("How close each day is to ideal couch growing temperature (31°C mean). It drops on very hot days, unlike GDD.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
     SectionCard(title = "Daily GDD outlook", icon = Icons.Filled.BarChart) {
         val g = proj.map { engine.day(it.date).gdd }
         val (gf, gn) = split(g, srcs)
@@ -206,6 +218,16 @@ private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
         ), height = 160.dp, markers = appIdx)
         Text("${num(c, 0)} GDD in the last $range days (base ${num(s.baseTempC)}°C)", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    SectionCard(title = "Growth potential", icon = Icons.Filled.Grass) {
+        val gps = days.map { it.gp() }
+        TimeChart(dates, listOf(ChartSeries("Growth potential", gps, Palette.forecast, fill = true, unit = "%")),
+            hLines = listOf(HLine(100.0, MaterialTheme.colorScheme.outline, "Optimal")), height = 160.dp, markers = appIdx)
+        gps.filterNotNull().takeIf { it.isNotEmpty() }?.let {
+            Text("Average ${num(it.average(), 0)}% over the last $range days", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 
     SectionCard(title = "Rain & irrigation", icon = Icons.Filled.WaterDrop) {

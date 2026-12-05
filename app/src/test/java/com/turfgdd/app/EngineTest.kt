@@ -69,4 +69,31 @@ class EngineTest {
         val reg = e.regulationOutlook(data, 60).map { it.second }
         assertTrue(reg.drop(30).all { it > 50.0 }) // overlapping reapplications keep it high
     }
+
+    @Test fun nitrogenMaths() {
+        assertEquals(32.0, parseN("32-0-5")!!, 1e-9)
+        // 25 g/m² of 32% N = 0.08 kg N per 100 m²
+        val e = InputEntry(1, today.toString(), product = "F", rate = 25.0, rateUnit = "g/m²", npk = "32-0-5")
+        assertEquals(0.08, nPer100(e, 100.0)!!, 1e-9)
+        val eng = Engine(wx(20.0), 10.0, today)
+        val nb = eng.nBudget(AppData(inputs = listOf(e)))
+        assertEquals(0.08, nb.applied, 1e-9)
+        assertEquals(1.4, nb.target, 1e-9)
+        assertTrue(nb.defaultTarget)
+    }
+
+    @Test fun growthPotentialPeaksAt31() {
+        assertEquals(100.0, growthPotential(31.0), 1e-9)
+        assertTrue(growthPotential(40.0) < growthPotential(31.0))
+        assertTrue(growthPotential(10.0) < 2.0)
+    }
+
+    @Test fun zonesFilterEntries() {
+        val z1 = Zone(1, "Front", 50.0); val z2 = Zone(2, "Back", 80.0)
+        val d = AppData(zones = listOf(z1, z2), primo = listOf(
+            PrimoApp(1, "2026-11-01", 1.0, 50.0, zoneId = 1), PrimoApp(2, "2026-11-10", 1.0, 80.0, zoneId = 2),
+            PrimoApp(3, "2026-10-01", 1.0, 130.0, zoneId = 0)))
+        assertEquals(listOf(1L, 3L), d.forZone(z1).primo.map { it.id })
+        assertEquals(80.0, d.forZone(z2).settings.lawnAreaM2, 1e-9)
+    }
 }
