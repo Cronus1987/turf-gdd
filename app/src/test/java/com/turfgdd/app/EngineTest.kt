@@ -89,7 +89,7 @@ class EngineTest {
     }
 
     @Test fun zonesFilterEntries() {
-        val z1 = Zone(1, "Front", 50.0); val z2 = Zone(2, "Back", 80.0)
+        val z1 = com.turfgdd.app.data.Zone(1, "Front", 50.0); val z2 = com.turfgdd.app.data.Zone(2, "Back", 80.0)
         val d = AppData(zones = listOf(z1, z2), primo = listOf(
             PrimoApp(1, "2026-11-01", 1.0, 50.0, zoneId = 1), PrimoApp(2, "2026-11-10", 1.0, 80.0, zoneId = 2),
             PrimoApp(3, "2026-10-01", 1.0, 130.0, zoneId = 0)))
