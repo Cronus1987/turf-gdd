@@ -152,3 +152,8 @@ a { color: var(--primary); }
   .grid.two.masonry { display: block; columns: 2; column-gap: 12px; }
   .grid.two.masonry > * { break-inside: avoid; margin-bottom: 12px; display: block; width: 100%; }
 }
+/* iOS Safari: date inputs ignore width and centre their text; make them behave like the other fields */
+.field input[type="date"] { -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; text-align: left; line-height: 20px; }
+.field input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.field input[type="date"]::-webkit-datetime-edit { padding: 0; }
+.field { min-width: 0; }
