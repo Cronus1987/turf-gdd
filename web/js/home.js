@@ -33,8 +33,8 @@ export function SprayCard({ wx, s }) {
     const a = w.passed ? 0.35 : 1;
     return html`<button class="pill" style=${{ background: w.light.color + Math.round(0x24 * a).toString(16).padStart(2, '0'), opacity: w.passed ? 0.6 : 1 }} onClick=${() => setOpen(w)}>
       <span class="dot" style=${{ background: w.light.color }}></span>
-      <span><div class="label strong" style=${{ color: w.light.color }}>${w.passed ? 'Passed' : w.light.label}</div>
-      ${w.maxWind != null && html`<div class="tiny muted">${Math.trunc(w.maxWind)}${w.maxGust != null ? '–' + Math.trunc(w.maxGust) : ''} km/h</div>`}</span></button>`;
+      <span class="label strong nowrap" style=${{ color: w.light.color }}>${w.passed ? 'Passed' : w.light.label}</span>
+      ${w.maxWind != null && html`<span class="small muted nowrap" style="margin-left:auto">${Math.trunc(w.maxWind)}${w.maxGust != null ? '–' + Math.trunc(w.maxGust) : ''} km/h</span>`}</button>`;
   };
   return html`<${Card} title="Spray conditions for liquids" icon="wind">
     <div class="strong" style=${{ color: next ? Light.GREEN.color : Light.AMBER.color }}>
@@ -91,7 +91,7 @@ export function HomeScreen({ data, wx, engine, go, edit }) {
       <button class="btn outline grow" onClick=${() => go('trends')}><${Icon} name="chart-line" />Trends</button></div>
   <//>`;
 
-  let conditions = null;
+  const W = {};
   if (engine.hasWeather) {
     const t = engine.day(today);
     const last7 = engine.range(addDays(today, -7), addDays(today, -1));
@@ -105,22 +105,21 @@ export function HomeScreen({ data, wx, engine, go, edit }) {
     const timing = engine.soilTiming(s.latitude);
     const nb = engine.nBudget(data);
     const days = engine.range(today, addDays(today, 6));
-    conditions = html`
-      <div class="stats">
+    W.stats = html`<div class="stats">
         <${Stat} title="Today's GDD" value=${num(t.gdd, 1)} sub=${`${t.tMin != null ? num(t.tMin, 0) : '–'}° / ${t.tMax != null ? num(t.tMax, 0) : '–'}°`} icon="sun" color=${COLORS.warn} />
         <${Stat} title="Soil temp 6 cm" value=${soil != null ? `${num(soil, 1)}°C` : '–'} sub=${soil == null ? null : soil < 10 ? 'Too cool for growth' : soil < 18 ? 'Slow growth' : 'Active'} icon="thermometer" color=${COLORS.soil} />
         <${Stat} title="Growth potential (7 d)" value=${`${num(gp7, 0)}%`} sub=${gpLabel(gp7)} icon="sprout" color="var(--primary)" />
         <${Stat} title="Water balance 7 d" value=${`${bal >= 0 ? '+' : ''}${num(bal, 0)} mm`} sub=${`Rain ${num(rain7, 0)} + irrig ${num(irr7, 0)} − use ${num(use7, 0)}`} icon="droplets" color=${bal < -10 ? COLORS.danger : COLORS.rain} />
-      </div>
-      ${bal < -15 && html`<${Card} cls="ter"><p>Your couch has used about ${num(-bal, 0)} mm more water than it received in the last week. Consider a deep irrigation of ~${num(-bal * 0.7, 0)} mm.</p><//>`}
-      ${timing && html`<${Card} title=${timing.title} icon="thermometer" cls=${timing.active ? 'ter' : ''}><p>${timing.body}</p><//>`}
-      <${Card} title="Nitrogen this season" icon="leaf">
-        <div class="row"><span class="big">${num(nb.applied, 2)}</span><span class="muted grow">of ${num(nb.target, 2)} kg N/100 m²</span>
-          <span class="label" style=${{ color: nb.status === 'On track' ? 'var(--primary)' : COLORS.warn }}>${nb.status}</span></div>
+      </div>`;
+    W.advice = html`${bal < -15 && html`<${Card} cls="ter"><p>Your couch has used about ${num(-bal, 0)} mm more water than it received in the last week. Consider a deep irrigation of ~${num(-bal * 0.7, 0)} mm.</p><//>`}
+      ${timing && html`<${Card} title=${timing.title} icon="thermometer" cls=${timing.active ? 'ter' : ''}><p>${timing.body}</p><//>`}`;
+    W.nitrogen = html`<${Card} title="Nitrogen this season" icon="leaf">
+        <div class="row wrap"><span class="big">${num(nb.applied, 2)}</span><span class="muted grow">of ${num(nb.target, 2)} kg N/100 m²</span>
+          <span class="label nowrap" style=${{ color: nb.status === 'On track' ? 'var(--primary)' : COLORS.warn }}>${nb.status}</span></div>
         <div class="mt"><${Bar} frac=${nb.fraction} /></div>
         <p class="tiny muted">Expected by now: ${num(nb.expectedByNow, 2)} kg (paced to the season's growth). Season started ${fmt.pretty(nb.seasonStart)}.${nb.defaultTarget ? ' Target is the default TifTuf maximum; set your own in Settings.' : ''}${nb.missingNpk > 0 ? ` ${nb.missingNpk} fertiliser log(s) have no NPK.` : ''}</p>
-      <//>
-      <${Card} title="Next 7 days" icon="calendar-days"><div class="days">${days.map(d => html`<div class="d">
+      <//>`;
+    W.days = html`<${Card} title="Next 7 days" icon="calendar-days"><div class="days">${days.map(d => html`<div class="d">
         <div class="label">${d.date === today ? 'Today' : fmt.dowShort(d.date)}</div>
         <div class="strong" style=${{ color: COLORS.hot, fontSize: '17px' }}>${d.tMax != null ? num(d.tMax, 0) : '–'}°</div>
         <div class="small" style=${{ color: COLORS.cold }}>${d.tMin != null ? num(d.tMin, 0) : '–'}°</div>
@@ -141,12 +140,18 @@ export function HomeScreen({ data, wx, engine, go, edit }) {
       <span class="label">${relDays(lastMow.date, today)}</span></div>`}
   <//>`;
 
-  return html`<div class="grid two">
-    <div class="col">${hero}<${SprayCard} wx=${wx} s=${s} />${upcoming}
-      <div class="quick"><button class="btn" onClick=${() => edit(1, null)}><${Icon} name="scissors" />Log mow</button>
-        <button class="btn" onClick=${() => edit(2, null)}><${Icon} name="flask-conical" />Log input</button>
-        <button class="btn" onClick=${() => edit(3, null)}><${Icon} name="droplets" />Log irrigation</button></div></div>
-    <div class="col">${!engine.hasWeather && html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`}${conditions}</div>
+  const quick = html`<div class="quick"><button class="btn" onClick=${() => edit(1, null)}><${Icon} name="scissors" />Log mow</button>
+    <button class="btn" onClick=${() => edit(2, null)}><${Icon} name="flask-conical" />Log input</button>
+    <button class="btn" onClick=${() => edit(3, null)}><${Icon} name="droplets" />Log irrigation</button></div>`;
+  return html`<div class="home">
+    <div class="home-hero">${hero}</div>
+    <div class="home-stats">${W.stats || html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`}</div>
+    ${W.advice && html`<div class="span2 col">${W.advice}</div>`}
+    <div class="span2"><${SprayCard} wx=${wx} s=${s} /></div>
+    <div>${upcoming}</div>
+    ${W.nitrogen && html`<div>${W.nitrogen}</div>`}
+    ${W.days && html`<div class="span2">${W.days}</div>`}
+    <div class="span2">${quick}</div>
     <p class="tiny muted center span2">${s.locationName} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD${wx && wx.recentFetched ? ' · updated ' + new Date(wx.recentFetched).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</p>
   </div>`;
 }

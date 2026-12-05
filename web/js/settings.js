@@ -65,7 +65,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
     f.text().then(t => { try { const d = JSON.parse(t); if (!d.settings) throw new Error(); setPending(d); } catch (_) { toast("That isn't a Turf Pilot .json backup"); } });
   };
   const [loc, setLoc] = useState(s.locationName);
-  return html`<div class="grid two">
+  return html`<div class="grid two masonry">
     ${state.session && html`<${SyncCard} />`}
     <${PushCard} s=${s} />
     <${Card} title="Location" icon="map-pin">
