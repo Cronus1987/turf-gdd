@@ -42,6 +42,7 @@ fun HomeScreen(
     onLogPrimo: () -> Unit,
     onLogMow: () -> Unit,
     onLogInput: () -> Unit,
+    onLogWater: () -> Unit,
     onOpenCharts: () -> Unit,
     onOpenInputs: () -> Unit,
 ) {
@@ -235,12 +236,9 @@ fun HomeScreen(
 
         // ---------- quick actions ----------
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = onLogMow, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.ContentCut, null); Spacer(Modifier.width(6.dp)); Text("Log mow")
-            }
-            FilledTonalButton(onClick = onLogInput, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.Science, null); Spacer(Modifier.width(6.dp)); Text("Log input")
-            }
+            QuickAction("Mow", Icons.Filled.ContentCut, onLogMow, Modifier.weight(1f))
+            QuickAction("Input", Icons.Filled.Science, onLogInput, Modifier.weight(1f))
+            QuickAction("Irrigation", Icons.Filled.WaterDrop, onLogWater, Modifier.weight(1f))
         }
         Text(
             "${s.locationName} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD" +
@@ -251,6 +249,17 @@ fun HomeScreen(
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(96.dp))
+    }
+}
+
+@Composable
+private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier) {
+    FilledTonalButton(onClick = onClick, modifier = modifier.height(64.dp), shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(4.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, Modifier.size(20.dp))
+            Text("Log ${label.lowercase()}", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
     }
 }
 

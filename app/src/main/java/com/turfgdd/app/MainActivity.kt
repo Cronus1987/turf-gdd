@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
                             onLogPrimo = { edit = EditTarget(0, null) },
                             onLogMow = { edit = EditTarget(1, null) },
                             onLogInput = { edit = EditTarget(2, null) },
+                            onLogWater = { edit = EditTarget(3, null) },
                             onOpenCharts = { screen = Screen.TRENDS },
                             onOpenInputs = { logTab = 2; screen = Screen.LOGS },
                         )

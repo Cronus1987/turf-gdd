@@ -172,6 +172,12 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             }
         }
 
+        SectionCard(title = "Trends", icon = Icons.Filled.ShowChart) {
+            Dropdown("Default time range", trendRanges.map { it.first }, s.defaultTrendDays,
+                { d -> trendRanges.firstOrNull { it.first == d }?.second?.replace(" d", " days")?.replace(" mo", " months")?.replace(" yr", " year") ?: "$d days" },
+                { v -> set { it.copy(defaultTrendDays = v) } })
+        }
+
         SectionCard(title = "Appearance", icon = Icons.Filled.Palette) {
             Segments(listOf("0", "1", "2"), s.themeMode.toString(), { v -> set { it.copy(themeMode = v.toInt()) } }) {
                 when (it) { "1" -> "Light"; "2" -> "Dark"; else -> "System" }

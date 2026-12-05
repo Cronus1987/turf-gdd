@@ -216,8 +216,52 @@ class Engine(wx: WeatherCache?, val base: Double, val today: LocalDate = LocalDa
             .mapNotNull { due(it) }
             .sortedBy { it.date }
 
+    /**
+     * Estimated growth regulation (0–100% of peak) for each of the next [days] days, assuming you reapply at the
+     * interval. Overlapping applications: the stronger effect wins.
+     */
+    fun regulationOutlook(data: AppData, days: Int): List<Pair<DayVal, Double>> {
+        val s = data.settings
+        val proj = projection(data, days)
+        val last = data.primo.maxByOrNull { it.date }?.let { LocalDate.parse(it.date) }
+        val dayVals = range(today, today.plusDays(days.toLong()))
+        val starts = ArrayList<Double>() // cumulative GDD (from today) at the start of each application
+        if (last != null) {
+            val before = gddBetween(last, today.minusDays(1))
+            starts += -before
+            if (before >= s.reapplyGdd) starts += 0.0 // already overdue: projection assumes you apply today
+        }
+        var cum = 0.0
+        val out = ArrayList<Pair<DayVal, Double>>()
+        dayVals.forEachIndexed { i, v ->
+            cum += v.gdd
+            val reg = if (starts.isEmpty()) 0.0 else starts.maxOf { regulationAt(cum - it, s.reapplyGdd) }
+            out += v to reg * 100
+            if (proj.getOrNull(i)?.reapply == true) starts += cum
+        }
+        return out
+    }
+
     fun avgDailyGdd(lastDays: Int): Double =
         range(today.minusDays(lastDays.toLong()), today.minusDays(1)).map { it.gdd }.average().takeIf { !it.isNaN() } ?: 0.0
+}
+
+/**
+ * Shape of trinexapac-ethyl growth regulation vs GDD since application, normalised to its peak (1.0; negative =
+ * rebound). Peak at interval ÷ 1.3 (Kreuser & Soldat 1.3× rule), fading to zero at 1.6× the peak, then a mild
+ * rebound that ends by 2.2× the peak. An estimate of the pattern, not a measured % clipping reduction.
+ */
+fun regulationAt(gdd: Double, interval: Double): Double {
+    if (gdd < 0 || interval <= 0) return 0.0
+    val p = interval / 1.3
+    val e = 1.6 * p
+    val r = 2.2 * p
+    return when {
+        gdd <= p -> kotlin.math.sin(Math.PI / 2 * gdd / p)
+        gdd <= e -> kotlin.math.cos(Math.PI / 2 * (gdd - p) / (e - p))
+        gdd <= r -> -0.2 * kotlin.math.sin(Math.PI * (gdd - e) / (r - e))
+        else -> 0.0
+    }
 }
 
 fun growthLabel(avgGdd: Double): String = when {

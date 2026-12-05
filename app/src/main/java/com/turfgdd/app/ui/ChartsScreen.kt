@@ -1,6 +1,7 @@
 package com.turfgdd.app.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,9 +39,11 @@ fun ChartsScreen(data: AppData, wx: WeatherCache?, engine: Engine) {
     }
 }
 
+val trendRanges = listOf(30 to "30 d", 60 to "60 d", 90 to "90 d", 180 to "6 mo", 365 to "1 yr")
+
 @Composable
 private fun RangeChips(options: List<Pair<Int, String>>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (v, l) -> FilterChip(selected = selected == v, onClick = { onSelect(v) }, label = { Text(l) }) }
     }
 }
@@ -57,8 +60,8 @@ private fun split(values: List<Double?>, srcs: List<Src>): Pair<List<Double?>, L
 @Composable
 private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
     val s = data.settings
-    var horizon by rememberSaveable { mutableIntStateOf(90) }
-    RangeChips(listOf(30 to "30 d", 60 to "60 d", 90 to "90 d", 365 to "1 yr"), horizon) { horizon = it }
+    var horizon by rememberSaveable { mutableIntStateOf(s.defaultTrendDays) }
+    RangeChips(trendRanges, horizon) { horizon = it }
     val proj = remember(data, wx, horizon) { engine.projection(data, horizon) }
     val dates = proj.map { it.date }
     val srcs = proj.map { it.src }
@@ -100,6 +103,28 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
         )
     }
 
+    SectionCard(title = "Growth regulation %", icon = Icons.Filled.Speed) {
+        val reg = remember(data, wx, horizon) { engine.regulationOutlook(data, horizon) }
+        val (rf, rn) = split(reg.map { it.second }, srcs)
+        val now = reg.firstOrNull()?.second ?: 0.0
+        Text(
+            if (data.primo.isEmpty()) "Log an application to see the regulation estimate." else
+                "About ${num(now, 0)}% of peak regulation today. Assumes you reapply at ${num(s.reapplyGdd)} GDD each time.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        TimeChart(dates, listOf(
+            ChartSeries("Forecast", rf, Palette.forecast, fill = true, unit = "%"),
+            ChartSeries("Climate average", rn, Palette.normal, dashed = true, fill = true, unit = "%"),
+        ), hLines = listOf(HLine(100.0, MaterialTheme.colorScheme.outline, "Peak")), markers = reIdx, height = 200.dp)
+        Text(
+            "Estimated from GDD since each application. Regulation peaks at about ${num(s.reapplyGdd / 1.3, 0)} GDD " +
+                "(your interval ÷ 1.3), fades after that, and can turn negative (rebound growth) if you don't reapply. " +
+                "It shows the pattern, not a measured % cut in clippings.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
     SectionCard(title = "Daily GDD outlook", icon = Icons.Filled.BarChart) {
         val g = proj.map { engine.day(it.date).gdd }
         val (gf, gn) = split(g, srcs)
@@ -129,8 +154,8 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
 @Composable
 private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
     val s = data.settings
-    var range by rememberSaveable { mutableIntStateOf(90) }
-    RangeChips(listOf(30 to "30 d", 90 to "90 d", 180 to "6 mo", 365 to "1 yr"), range) { range = it }
+    var range by rememberSaveable { mutableIntStateOf(s.defaultTrendDays) }
+    RangeChips(trendRanges, range) { range = it }
     val today = engine.today
     val from = today.minusDays(range.toLong())
     val to = today.minusDays(1)
@@ -174,14 +199,11 @@ private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
-    SectionCard(title = "Daily & cumulative GDD", icon = Icons.Filled.BarChart) {
-        var c = 0.0
-        val cum = days.map { c += it.gdd; c }
+    SectionCard(title = "Daily GDD", icon = Icons.Filled.BarChart) {
+        val c = days.sumOf { it.gdd }
         TimeChart(dates, listOf(
             ChartSeries("Daily GDD", days.map { it.gdd }, Palette.forecast.copy(alpha = 0.7f), bar = true, unit = ""),
-        ), height = 150.dp)
-        Spacer(Modifier.height(8.dp))
-        TimeChart(dates, listOf(ChartSeries("Cumulative GDD", cum, Palette.actual, fill = true)), height = 150.dp, markers = appIdx)
+        ), height = 160.dp, markers = appIdx)
         Text("${num(c, 0)} GDD in the last $range days (base ${num(s.baseTempC)}°C)", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

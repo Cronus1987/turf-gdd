@@ -58,4 +58,14 @@ class EngineTest {
         assertEquals(3, am.hours.size)
         assertEquals(2, pm.hours.size)
     }
+
+    @Test fun regulationShape() {
+        assertEquals(1.0, regulationAt(220.0 / 1.3, 220.0), 1e-9)
+        assertTrue(regulationAt(220.0, 220.0) > 0.6)
+        assertTrue(regulationAt(300.0, 220.0) < 0.0)
+        val e = Engine(wx(20.0), 10.0, today)
+        val data = AppData(primo = listOf(PrimoApp(1, today.minusDays(5).toString(), 1.0, 100.0)))
+        val reg = e.regulationOutlook(data, 60).map { it.second }
+        assertTrue(reg.drop(30).all { it > 50.0 }) // overlapping reapplications keep it high
+    }
 }

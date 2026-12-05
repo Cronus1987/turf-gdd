@@ -29,6 +29,7 @@ data class Settings(
     val pmEndMin: Int = 20 * 60 + 30,
     val maxWindKmh: Double = 20.0,
     val sprayAlerts: Boolean = true,
+    val defaultTrendDays: Int = 30,
 )
 
 enum class ModelPreset(val id: String, val label: String, val base: Double, val threshold: Double, val note: String) {
@@ -76,8 +77,10 @@ enum class InputCategory(val label: String, val autoGdd: Double, val autoMaxDays
         "Slow-release granular N usually lasts ~6–8 weeks in summer. Due after 600 GDD or 70 days."),
     FERT_LIQUID("Fertiliser (liquid / foliar)", 200.0, 35,
         "Foliar feeds are used up quickly by actively growing couch. Due after 200 GDD or 35 days."),
-    IRON_BIO("Iron / biostimulant / seaweed", 150.0, 28,
-        "Iron colour response fades with new growth. Due after 150 GDD or 28 days."),
+    IRON("Iron", 150.0, 28,
+        "Iron colour response fades as new leaves grow out. Due after 150 GDD or 28 days."),
+    BIOSTIM("Seaweed / biostimulant", 200.0, 28,
+        "Seaweed and biostimulants are usually applied every 2–4 weeks in the growing season. Due after 200 GDD or 28 days."),
     WETTING("Wetting agent", 0.0, 30, "Most soil surfactants are labelled for ~monthly use. Due after 30 days."),
     PRE_EM("Pre-emergent herbicide", 0.0, 90, "Pre-emergent barriers typically last ~3 months. Due after 90 days."),
     POST_EM("Post-emergent herbicide", 0.0, 42, "Follow-up spot spray check. Due after 42 days."),
@@ -86,7 +89,7 @@ enum class InputCategory(val label: String, val autoGdd: Double, val autoMaxDays
     TOPDRESS("Topdressing / sand", 0.0, 120, "Due after 120 days."),
     OTHER("Other", 0.0, 30, "Due after 30 days.");
 
-    companion object { fun of(name: String) = entries.firstOrNull { it.name == name } ?: OTHER }
+    companion object { fun of(name: String) = if (name == "IRON_BIO") IRON else entries.firstOrNull { it.name == name } ?: OTHER }
 }
 
 @Serializable
