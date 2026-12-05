@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private enum class Screen(val title: String, val icon: ImageVector) {
-        HOME("Turf GDD", Icons.Outlined.Home), TRENDS("Trends", Icons.Filled.ShowChart),
+        HOME("Turf Pilot", Icons.Outlined.Home), TRENDS("Trends", Icons.Filled.ShowChart),
         LOGS("Logs", Icons.Outlined.ListAlt), SETTINGS("Settings", Icons.Outlined.Settings)
     }
 

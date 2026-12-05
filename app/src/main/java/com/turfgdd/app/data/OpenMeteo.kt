@@ -23,7 +23,7 @@ object OpenMeteo {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 20_000
         c.readTimeout = 60_000
-        c.setRequestProperty("User-Agent", "TurfGDD-Android/1.0")
+        c.setRequestProperty("User-Agent", "TurfPilot-Android/1.0")
         try {
             val code = c.responseCode
             val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""

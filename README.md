@@ -1,6 +1,6 @@
-# Turf GDD
+# Turf Pilot
 
-A personal Android app for timing **Primo Maxx** (trinexapac-ethyl) on TifTuf couch (hybrid bermudagrass) using growing degree days (GDD), set up for Dubbo, NSW.
+Turf Pilot (formerly Turf GDD) is a personal Android lawn manager for timing **Primo Maxx** (trinexapac-ethyl) on TifTuf couch (hybrid bermudagrass) using growing degree days (GDD), set up for Dubbo, NSW.
 
 ## Features
 - **Primo Maxx cycle**: GDD since your last application, a status gauge (taking effect → peak → reapply soon → due → overdue), and a predicted reapply date.

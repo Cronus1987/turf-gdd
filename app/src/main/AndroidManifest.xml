@@ -27,7 +27,7 @@
         <receiver
             android:name=".widget.TurfWidget"
             android:exported="false"
-            android:label="Turf GDD">
+            android:label="Turf Pilot">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

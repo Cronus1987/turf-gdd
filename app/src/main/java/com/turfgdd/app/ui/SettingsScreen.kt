@@ -199,7 +199,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     if (!Notifier.canNotify(ctx)) toast(ctx, "Notifications are blocked. Allow them in Android settings.")
-                    Notifier.show(ctx, "test-${System.currentTimeMillis()}", "Turf GDD", "Notifications are working.")
+                    Notifier.show(ctx, "test-${System.currentTimeMillis()}", "Turf Pilot", "Notifications are working.")
                 }) { Text("Test") }
                 OutlinedButton(onClick = { Scheduler.runNow(ctx); toast(ctx, "Checking reminders now") }) { Text("Check now") }
             }
@@ -248,7 +248,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { exportLauncher.launch("turf-gdd-backup-${LocalDate.now()}.zip") }) {
+                Button(onClick = { exportLauncher.launch("turf-pilot-backup-${LocalDate.now()}.zip") }) {
                     Icon(Icons.Filled.Upload, null); Spacer(Modifier.width(6.dp)); Text("Export")
                 }
                 OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
@@ -325,7 +325,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     Storage.restore(ctx, bytes).onSuccess { toast(ctx, "Restored"); onLocationChanged() }
-                        .onFailure { toast(ctx, "Not a valid Turf GDD backup") }
+                        .onFailure { toast(ctx, "Not a valid Turf Pilot backup") }
                     pendingImport = null
                 }) { Text("Restore") }
             },
