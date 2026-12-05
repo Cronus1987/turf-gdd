@@ -1,0 +1,179 @@
+package com.turfgdd.app.notify
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.turfgdd.app.MainActivity
+import com.turfgdd.app.R
+import com.turfgdd.app.data.Repo
+import com.turfgdd.app.gdd.Engine
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.TimeUnit
+
+object Notifier {
+    const val CHANNEL = "turf_reminders"
+
+    fun ensureChannel(ctx: Context) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Turf reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Primo Maxx reapplication, fertiliser, mowing and weather reminders"
+                }
+            )
+        }
+    }
+
+    fun canNotify(ctx: Context) = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun show(ctx: Context, key: String, title: String, text: String) {
+        ensureChannel(ctx)
+        if (!canNotify(ctx)) return
+        val pi = PendingIntent.getActivity(
+            ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        try { NotificationManagerCompat.from(ctx).notify(key.hashCode(), n) } catch (_: SecurityException) { }
+    }
+}
+
+object Scheduler {
+    private const val DAILY = "daily_turf_check"
+
+    fun schedule(ctx: Context, replace: Boolean = false) {
+        val hour = Repo.settings.notifyHour
+        val now = LocalDateTime.now()
+        var next = now.toLocalDate().atTime(hour, 0)
+        if (!next.isAfter(now)) next = next.plusDays(1)
+        val delay = Duration.between(now, next).toMinutes()
+        val req = PeriodicWorkRequestBuilder<DailyCheckWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(delay, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
+            DAILY, if (replace) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP, req
+        )
+    }
+
+    fun runNow(ctx: Context) {
+        val req = OneTimeWorkRequestBuilder<DailyCheckWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.NOT_REQUIRED).build())
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("turf_check_now", ExistingWorkPolicy.REPLACE, req)
+    }
+}
+
+class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        Repo.init(ctx)
+        Repo.refreshWeather(maxAgeMin = 120)
+        check(ctx)
+        return Result.success()
+    }
+
+    companion object {
+        private val fmt = DateTimeFormatter.ofPattern("EEE d MMM")
+
+        /** Evaluates every reminder and posts a notification once per event. */
+        fun check(ctx: Context) {
+            val data = Repo.data.value
+            val s = data.settings
+            val engine = Engine(Repo.weather.value, s.baseTempC)
+            val today = engine.today
+            val fired = mutableSetOf<String>()
+            fun once(key: String, title: String, text: String) {
+                if (key in data.notified || key in fired) return
+                Notifier.show(ctx, key, title, text)
+                fired += key
+            }
+
+            if (s.primoNotify) {
+                val c = engine.cycle(data)
+                c.last?.let { last ->
+                    val pct = (c.fraction * 100).toInt()
+                    val predicted = c.predicted?.format(fmt) ?: "soon"
+                    if (c.fraction >= 1.0) {
+                        once("primo-due-${last.id}", "Time to reapply Primo Maxx",
+                            "${c.gddSince.toInt()} of ${c.threshold.toInt()} GDD since ${LocalDate.parse(last.date).format(fmt)}. Reapply now to avoid rebound growth.")
+                    } else if (pct >= s.warnPercent) {
+                        once("primo-warn-${last.id}", "Primo Maxx reapply coming up",
+                            "$pct% of the interval used (${c.gddSince.toInt()}/${c.threshold.toInt()} GDD). Predicted reapply: $predicted.")
+                    }
+                }
+            }
+
+            if (s.inputNotify) {
+                engine.activeDues(data).forEach { d ->
+                    val date = d.date ?: return@forEach
+                    if (!date.isAfter(today)) {
+                        once("input-${d.entry.id}", "${d.entry.product} is due again",
+                            "Last applied ${LocalDate.parse(d.entry.date).format(fmt)} at ${fmtNum(d.entry.rate)} ${d.entry.rateUnit}. ${d.basis}.")
+                    }
+                }
+            }
+
+            if (s.mowReminderDays > 0) {
+                data.mows.maxByOrNull { it.date }?.let { m ->
+                    val days = ChronoUnit.DAYS.between(LocalDate.parse(m.date), today)
+                    if (days >= s.mowReminderDays) {
+                        once("mow-${m.id}", "Time to mow",
+                            "It's been $days days since you mowed at ${fmtNum(m.heightMm)} mm.")
+                    }
+                }
+            }
+
+            if (s.weatherAlerts && engine.hasWeather) {
+                val tmr = engine.day(today.plusDays(1))
+                if (tmr.src != com.turfgdd.app.gdd.Src.NORMAL) {
+                    tmr.tMin?.let { if (it <= 1.0) once("frost-${tmr.date}", "Frost likely tomorrow",
+                        "Forecast low of ${it.toInt()}°C. Keep foot and mower traffic off frosted couch until it thaws.") }
+                    tmr.tMax?.let { if (it >= 38.0) once("heat-${tmr.date}", "Heat stress day tomorrow",
+                        "Forecast high of ${it.toInt()}°C. Check irrigation and avoid spraying in the heat of the day.") }
+                    tmr.rain?.let { r ->
+                        val c = engine.cycle(data)
+                        val dueSoon = c.predicted?.let { !it.isAfter(today.plusDays(3)) } == true
+                        if (r >= 10.0 && dueSoon) once("rain-${tmr.date}", "Heavy rain forecast tomorrow",
+                            "${r.toInt()} mm forecast. Your Primo Maxx reapplication is due within 3 days, so consider timing it around the rain.")
+                    }
+                }
+            }
+
+            if (fired.isNotEmpty()) {
+                // keep the set bounded
+                Repo.update { it.copy(notified = (it.notified + fired).toList().takeLast(400).toSet()) }
+            }
+        }
+
+        fun fmtNum(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.2f".format(v).trimEnd('0').trimEnd('.')
+    }
+}

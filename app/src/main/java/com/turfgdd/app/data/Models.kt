@@ -1,0 +1,143 @@
+package com.turfgdd.app.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Settings(
+    val locationName: String = "Dubbo, NSW",
+    val latitude: Double = -32.25,
+    val longitude: Double = 148.60,
+    val modelPreset: String = ModelPreset.COUCH_PARKES.id,
+    val baseTempC: Double = 10.0,
+    val reapplyGdd: Double = 220.0,
+    val warnPercent: Int = 90,
+    val lawnAreaM2: Double = 100.0,
+    val primoConcGPerL: Double = 120.0,
+    val defaultRateMl: Double = 0.0,
+    val themeMode: Int = 0, // 0 system, 1 light, 2 dark
+    val dynamicColor: Boolean = false,
+    val notifyHour: Int = 7,
+    val primoNotify: Boolean = true,
+    val inputNotify: Boolean = true,
+    val weatherAlerts: Boolean = true,
+    val mowReminderDays: Int = 0,
+    val defaultMowHeightMm: Double = 15.0,
+)
+
+enum class ModelPreset(val id: String, val label: String, val base: Double, val threshold: Double, val note: String) {
+    COUCH_PARKES(
+        "couch_220", "Couch / bermuda (recommended)", 10.0, 220.0,
+        "Base 10°C, reapply at 220 GDD. Peak suppression on hybrid bermudagrass occurs at about 166–177 GDD (base 10°C) " +
+            "(Reasor et al. 2018). Reapplying at 1.3× the peak (Kreuser & Soldat 2011) gives ~216–230 GDD, used by Parkes & Reasor."
+    ),
+    COUCH_TIGHT("couch_180", "Couch – tighter control", 10.0, 180.0,
+        "Base 10°C, reapply at 180 GDD, i.e. right after peak suppression. More applications, more even regulation."),
+    COUCH_RELAXED("couch_260", "Couch – relaxed (home lawn)", 10.0, 260.0,
+        "Base 10°C, reapply at 260 GDD. Bermudagrass showed little rebound growth, so longer intervals can work on lawns."),
+    BENTGRASS("bent_200", "Bentgrass (cool-season, Kreuser)", 0.0, 200.0,
+        "Base 0°C, reapply every 200 GDD (Kreuser & Soldat 2011). For cool-season grasses only."),
+    CUSTOM("custom", "Custom", 10.0, 220.0, "Your own base temperature and interval.");
+
+    companion object { fun of(id: String) = entries.firstOrNull { it.id == id } ?: CUSTOM }
+}
+
+@Serializable
+data class PrimoApp(
+    val id: Long,
+    val date: String,
+    val rateMlPer100m2: Double,
+    val areaM2: Double,
+    val notes: String = "",
+)
+
+@Serializable
+data class MowEntry(
+    val id: Long,
+    val date: String,
+    val heightMm: Double,
+    val clippingsCollected: Boolean = false,
+    val notes: String = "",
+)
+
+object InputForm { const val GRANULAR = "Granular"; const val LIQUID = "Liquid"; val all = listOf(GRANULAR, LIQUID) }
+
+object ReminderMode { const val NONE = "NONE"; const val MANUAL = "MANUAL"; const val AUTO = "AUTO" }
+
+/** Category with a default "auto" reminder rule. gdd = 0 means a plain calendar interval. */
+enum class InputCategory(val label: String, val autoGdd: Double, val autoMaxDays: Int, val why: String) {
+    FERT_GRANULAR("Fertiliser (granular)", 600.0, 70,
+        "Slow-release granular N usually lasts ~6–8 weeks in summer. Due after 600 GDD or 70 days."),
+    FERT_LIQUID("Fertiliser (liquid / foliar)", 200.0, 35,
+        "Foliar feeds are used up quickly by actively growing couch. Due after 200 GDD or 35 days."),
+    IRON_BIO("Iron / biostimulant / seaweed", 150.0, 28,
+        "Iron colour response fades with new growth. Due after 150 GDD or 28 days."),
+    WETTING("Wetting agent", 0.0, 30, "Most soil surfactants are labelled for ~monthly use. Due after 30 days."),
+    PRE_EM("Pre-emergent herbicide", 0.0, 90, "Pre-emergent barriers typically last ~3 months. Due after 90 days."),
+    POST_EM("Post-emergent herbicide", 0.0, 42, "Follow-up spot spray check. Due after 42 days."),
+    FUNG_INSECT("Fungicide / insecticide", 0.0, 28, "Typical residual is 2–4 weeks. Due after 28 days."),
+    AMENDMENT("Soil amendment (lime, gypsum, etc.)", 0.0, 180, "Amendments are slow acting. Due after 180 days."),
+    TOPDRESS("Topdressing / sand", 0.0, 120, "Due after 120 days."),
+    OTHER("Other", 0.0, 30, "Due after 30 days.");
+
+    companion object { fun of(name: String) = entries.firstOrNull { it.name == name } ?: OTHER }
+}
+
+@Serializable
+data class InputEntry(
+    val id: Long,
+    val date: String,
+    val form: String = InputForm.GRANULAR,
+    val category: String = InputCategory.FERT_GRANULAR.name,
+    val product: String,
+    val rate: Double,
+    val rateUnit: String = "g/m²",
+    val npk: String = "",
+    val notes: String = "",
+    val reminderMode: String = ReminderMode.AUTO,
+    val intervalDays: Int = 0,
+    val reminderDone: Boolean = false,
+)
+
+@Serializable
+data class WaterEntry(
+    val id: Long,
+    val date: String,
+    val mm: Double,
+    val notes: String = "",
+)
+
+@Serializable
+data class AppData(
+    val version: Int = 1,
+    val settings: Settings = Settings(),
+    val primo: List<PrimoApp> = emptyList(),
+    val mows: List<MowEntry> = emptyList(),
+    val inputs: List<InputEntry> = emptyList(),
+    val water: List<WaterEntry> = emptyList(),
+    val notified: Set<String> = emptySet(),
+)
+
+@Serializable
+data class WeatherDay(
+    val date: String,
+    val tMax: Double? = null,
+    val tMin: Double? = null,
+    val rain: Double? = null,
+    val et0: Double? = null,
+    val soil: Double? = null,
+)
+
+@Serializable
+data class WeatherCache(
+    val latitude: Double,
+    val longitude: Double,
+    val archive: List<WeatherDay> = emptyList(),
+    val archiveFetched: Long = 0,
+    val recent: List<WeatherDay> = emptyList(),
+    val recentFetched: Long = 0,
+    /** First forecast date (the local "today" at fetch time). */
+    val forecastFrom: String = "",
+    val currentTemp: Double? = null,
+)
+
+fun newId(): Long = System.currentTimeMillis() * 1000 + (0..999).random()

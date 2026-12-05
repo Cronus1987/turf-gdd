@@ -1,0 +1,256 @@
+package com.turfgdd.app.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.turfgdd.app.data.AppData
+import com.turfgdd.app.data.WeatherCache
+import com.turfgdd.app.gdd.Engine
+import com.turfgdd.app.gdd.Src
+import com.turfgdd.app.gdd.Zone
+import com.turfgdd.app.gdd.growthLabel
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+fun zoneColor(z: Zone): Color = when (z) {
+    Zone.NONE -> Color(0xFF9E9E9E)
+    Zone.BUILDING -> Color(0xFF66BB6A)
+    Zone.PEAK -> Color(0xFF2E7D32)
+    Zone.SOON -> Palette.warn
+    Zone.DUE -> Color(0xFFEF6C00)
+    Zone.OVERDUE -> Palette.danger
+}
+
+@Composable
+fun HomeScreen(
+    data: AppData,
+    wx: WeatherCache?,
+    engine: Engine,
+    onLogPrimo: () -> Unit,
+    onLogMow: () -> Unit,
+    onLogInput: () -> Unit,
+    onOpenCharts: () -> Unit,
+    onOpenInputs: () -> Unit,
+) {
+    val s = data.settings
+    val today = engine.today
+    val cycle = remember(data, wx) { engine.cycle(data) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Spacer(Modifier.height(4.dp))
+        // ---------- Primo cycle hero ----------
+        val zc = zoneColor(cycle.zone)
+        SectionCard(container = MaterialTheme.colorScheme.surfaceContainer) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CycleGauge(
+                    fraction = cycle.fraction, color = zc,
+                    track = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.size(150.dp),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            if (cycle.last == null) "–" else "${cycle.gddSince.toInt()}",
+                            style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
+                        )
+                        Text("of ${cycle.threshold.toInt()} GDD", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (cycle.last != null) Text("${(cycle.fraction * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = zc)
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Primo Maxx", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text(cycle.zone.label, style = MaterialTheme.typography.titleLarge, color = zc)
+                    Spacer(Modifier.height(4.dp))
+                    if (cycle.last != null) {
+                        val ld = cycle.last.date.toDate()
+                        Text("Applied ${ld.pretty()} (${relDays(ld, today)})", style = MaterialTheme.typography.bodySmall)
+                        Text("${num(cycle.last.rateMlPer100m2)} mL/100 m²", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text(cycle.zone.detail, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            if (cycle.last != null) {
+                Spacer(Modifier.height(12.dp))
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Event, null, tint = zc)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Predicted reapply", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val p = cycle.predicted
+                            Text(
+                                if (p == null) "Waiting for weather data" else "${p.pretty()} (${relDays(p, today)})",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                        when (cycle.predictedSrc) {
+                            Src.ACTUAL -> SourceBadge("measured", Palette.actual)
+                            Src.FORECAST -> SourceBadge("forecast", Palette.forecast)
+                            Src.NORMAL -> SourceBadge("climate avg", Palette.normal)
+                            null -> {}
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(cycle.zone.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onLogPrimo, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Log Primo")
+                }
+                OutlinedButton(onClick = onOpenCharts, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.ShowChart, null); Spacer(Modifier.width(6.dp)); Text("Trends")
+                }
+            }
+        }
+
+        if (!engine.hasWeather) {
+            SectionCard {
+                Text("No weather data yet. Pull down or tap refresh when you have internet.",
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        // ---------- conditions ----------
+        if (engine.hasWeather) {
+            val t = engine.day(today)
+            val last7 = engine.range(today.minusDays(7), today.minusDays(1))
+            val rain7 = last7.sumOf { it.rain ?: 0.0 }
+            val irr7 = data.water.filter { val d = it.date.toDate(); !d.isBefore(today.minusDays(7)) && d.isBefore(today) }.sumOf { it.mm }
+            val et7 = last7.sumOf { it.et0 ?: 0.0 }
+            val use7 = et7 * 0.6
+            val balance = rain7 + irr7 - use7
+            val soil = t.soil ?: last7.lastOrNull { it.soil != null }?.soil
+            val avg = engine.avgDailyGdd(7)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile("Today's GDD", num(t.gdd, 1),
+                    "${t.tMin?.let { num(it, 0) } ?: "–"}° / ${t.tMax?.let { num(it, 0) } ?: "–"}°",
+                    Icons.Filled.WbSunny, Palette.warn, Modifier.weight(1f))
+                StatTile("Soil temp 6 cm", soil?.let { "${num(it, 1)}°C" } ?: "–",
+                    if (soil == null) null else if (soil < 10) "Too cool for growth" else if (soil < 18) "Slow growth" else "Active",
+                    Icons.Filled.Thermostat, Palette.soil, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile("Growth rate (7 d)", "${num(avg, 1)}/day", growthLabel(avg), Icons.Filled.Grass,
+                    MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                StatTile("Water balance 7 d", "${if (balance >= 0) "+" else ""}${num(balance, 0)} mm",
+                    "Rain ${num(rain7, 0)} + irrig ${num(irr7, 0)} − use ${num(use7, 0)}",
+                    Icons.Filled.WaterDrop, if (balance < -10) Palette.danger else Palette.rain, Modifier.weight(1f))
+            }
+            if (balance < -15) {
+                SectionCard(container = MaterialTheme.colorScheme.tertiaryContainer) {
+                    Text("Your couch has used about ${num(-balance, 0)} mm more water than it received in the last week. " +
+                        "Consider a deep irrigation of ~${num(-balance * 0.7, 0)} mm.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                }
+            }
+
+            // ---------- 7-day strip ----------
+            SectionCard(title = "Next 7 days", icon = Icons.Filled.CalendarMonth) {
+                val days = engine.range(today, today.plusDays(6))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(days) { d ->
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(16.dp)) {
+                            Column(Modifier.width(64.dp).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(if (d.date == today) "Today" else d.date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
+                                    style = MaterialTheme.typography.labelMedium)
+                                Text("${d.tMax?.let { num(it, 0) } ?: "–"}°", style = MaterialTheme.typography.titleMedium, color = Palette.hot)
+                                Text("${d.tMin?.let { num(it, 0) } ?: "–"}°", style = MaterialTheme.typography.bodySmall, color = Palette.cold)
+                                Spacer(Modifier.height(4.dp))
+                                Text("${num(d.gdd, 0)} GDD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                val r = d.rain ?: 0.0
+                                Text(if (r >= 0.5) "${num(r, 0)} mm" else " ", style = MaterialTheme.typography.labelSmall, color = Palette.rain)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- reminders ----------
+        val dues = remember(data, wx) { engine.activeDues(data) }
+        val lastMow = data.mows.maxByOrNull { it.date }
+        SectionCard(title = "Upcoming", icon = Icons.Filled.NotificationsActive,
+            action = { TextButton(onClick = onOpenInputs) { Text("All") } }) {
+            if (dues.isEmpty() && lastMow == null) {
+                Text("Log fertiliser or amendments with a reminder and they'll show here.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            dues.take(5).forEach { d ->
+                val date = d.date
+                val overdue = date != null && !date.isAfter(today)
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (d.entry.form == "Liquid") Icons.Filled.Opacity else Icons.Filled.Grain, null,
+                        tint = if (overdue) Palette.danger else MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(d.entry.product, style = MaterialTheme.typography.bodyLarge)
+                        Text(d.basis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(
+                        if (date == null) "–" else if (overdue) "Due" else relDays(date, today),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (overdue) Palette.danger else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+            if (lastMow != null) {
+                val md = lastMow.date.toDate()
+                val days = ChronoUnit.DAYS.between(md, today)
+                val gddSinceMow = engine.gddBetween(md.plusDays(1), today)
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.ContentCut, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Last mowed at ${num(lastMow.heightMm)} mm", style = MaterialTheme.typography.bodyLarge)
+                        Text("${num(gddSinceMow, 0)} GDD of growth since", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(relDays(md, today), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+
+        // ---------- quick actions ----------
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = onLogMow, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.ContentCut, null); Spacer(Modifier.width(6.dp)); Text("Log mow")
+            }
+            FilledTonalButton(onClick = onLogInput, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.Science, null); Spacer(Modifier.width(6.dp)); Text("Log input")
+            }
+        }
+        Text(
+            "${s.locationName} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD" +
+                (wx?.recentFetched?.takeIf { it > 0 }?.let {
+                    " · updated " + java.text.SimpleDateFormat("d MMM h:mm a", java.util.Locale.getDefault()).format(java.util.Date(it))
+                } ?: ""),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(96.dp))
+    }
+}
+
+@Suppress("unused")
+private fun LocalDate.isPast() = isBefore(LocalDate.now())

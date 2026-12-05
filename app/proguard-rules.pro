@@ -1,0 +1,4 @@
+-keepattributes *Annotation*, InnerClasses
+-keep,includedescriptorclasses class com.turfgdd.app.**$$serializer { *; }
+-keepclassmembers class com.turfgdd.app.** { *** Companion; }
+-keepclasseswithmembers class com.turfgdd.app.** { kotlinx.serialization.KSerializer serializer(...); }

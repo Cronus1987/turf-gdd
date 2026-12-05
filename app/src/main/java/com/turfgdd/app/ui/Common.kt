@@ -1,0 +1,177 @@
+package com.turfgdd.app.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
+val dayFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM")
+val longFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM yyyy")
+val shortFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM")
+
+fun String.toDate(): LocalDate = LocalDate.parse(this)
+fun LocalDate.pretty(): String = format(if (year == LocalDate.now().year) dayFmt else longFmt)
+
+fun num(v: Double, maxDp: Int = 2): String {
+    if (v == Math.floor(v) && !v.isInfinite()) return v.toLong().toString()
+    return "%.${maxDp}f".format(v).trimEnd('0').trimEnd('.')
+}
+
+fun relDays(d: LocalDate, today: LocalDate = LocalDate.now()): String {
+    val n = java.time.temporal.ChronoUnit.DAYS.between(today, d)
+    return when {
+        n == 0L -> "today"
+        n == 1L -> "tomorrow"
+        n == -1L -> "yesterday"
+        n > 0 -> "in $n days"
+        else -> "${-n} days ago"
+    }
+}
+
+@Composable
+fun SectionCard(
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    icon: ImageVector? = null,
+    action: (@Composable () -> Unit)? = null,
+    container: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = container),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            if (title != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (icon != null) {
+                        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    action?.invoke()
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+fun DateField(label: String, date: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedTextField(
+            value = date.format(longFmt), onValueChange = {}, readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { Icon(Icons.Filled.CalendarMonth, null) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // transparent overlay to catch taps (read-only text fields swallow clicks)
+        Box(
+            Modifier.matchParentSize().clickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null
+            ) { open = true }
+        )
+    }
+    if (open) {
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+                    open = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+        ) { DatePicker(state = state) }
+    }
+}
+
+@Composable
+fun NumberField(
+    label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
+    suffix: String? = null, supporting: String? = null, decimal: Boolean = true,
+) {
+    val bad = value.isNotBlank() && value.replace(',', '.').toDoubleOrNull() == null
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.replace(',', '.')) },
+        label = { Text(label) },
+        singleLine = true,
+        isError = bad,
+        suffix = suffix?.let { { Text(it) } },
+        supportingText = supporting?.let { { Text(it) } },
+        keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+fun StatTile(label: String, value: String, sub: String?, icon: ImageVector, tint: Color, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.height(8.dp))
+            Text(value, style = MaterialTheme.typography.titleLarge)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+fun SourceBadge(text: String, color: Color) {
+    Surface(color = color.copy(alpha = 0.15f), shape = RoundedCornerShape(8.dp)) {
+        Text(text, color = color, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+    }
+}
+
+@Composable
+fun ConfirmDelete(what: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete $what?") },
+        text = { Text("This can't be undone.") },
+        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text("Delete") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun EmptyState(icon: ImageVector, title: String, body: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.outline)
+        Spacer(Modifier.height(12.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

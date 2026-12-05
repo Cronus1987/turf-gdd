@@ -1,0 +1,199 @@
+package com.turfgdd.app.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.turfgdd.app.data.AppData
+import com.turfgdd.app.data.WeatherCache
+import com.turfgdd.app.gdd.Engine
+import com.turfgdd.app.gdd.Src
+
+@Composable
+fun ChartsScreen(data: AppData, wx: WeatherCache?, engine: Engine) {
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(4.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf("Outlook", "History").forEachIndexed { i, label ->
+                SegmentedButton(
+                    selected = mode == i, onClick = { mode = i },
+                    shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    icon = { SegmentedButtonDefaults.Icon(mode == i) { Icon(if (i == 0) Icons.Filled.TrendingUp else Icons.Filled.History, null, Modifier.size(18.dp)) } },
+                ) { Text(label) }
+            }
+        }
+        if (!engine.hasWeather) {
+            EmptyState(Icons.Filled.CloudOff, "No weather data yet", "Connect to the internet and refresh to load forecasts and history.")
+        } else if (mode == 0) OutlookCharts(data, wx, engine) else HistoryCharts(data, wx, engine)
+        Spacer(Modifier.height(96.dp))
+    }
+}
+
+@Composable
+private fun RangeChips(options: List<Pair<Int, String>>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (v, l) -> FilterChip(selected = selected == v, onClick = { onSelect(v) }, label = { Text(l) }) }
+    }
+}
+
+/** Splits values into forecast-based and climate-average-based series, joined at the boundary. */
+private fun split(values: List<Double?>, srcs: List<Src>): Pair<List<Double?>, List<Double?>> {
+    val a = values.mapIndexed { i, v -> if (srcs[i] != Src.NORMAL) v else null }.toMutableList()
+    val b = values.mapIndexed { i, v -> if (srcs[i] == Src.NORMAL) v else null }.toMutableList()
+    val lastF = srcs.indexOfLast { it != Src.NORMAL }
+    if (lastF >= 0 && lastF + 1 < values.size) b[lastF] = values[lastF]
+    return a to b
+}
+
+@Composable
+private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
+    val s = data.settings
+    var horizon by rememberSaveable { mutableIntStateOf(90) }
+    RangeChips(listOf(30 to "30 d", 60 to "60 d", 90 to "90 d", 365 to "1 yr"), horizon) { horizon = it }
+    val proj = remember(data, wx, horizon) { engine.projection(data, horizon) }
+    val dates = proj.map { it.date }
+    val srcs = proj.map { it.src }
+    val (fc, nm) = split(proj.map { it.cum }, srcs)
+    val reIdx = proj.indices.filter { proj[it].reapply }
+    val fEnd = proj.indexOfLast { it.src != Src.NORMAL }
+
+    SectionCard(title = "Growth regulation outlook", icon = Icons.Filled.Spa) {
+        Text(
+            "GDD since your last Primo Maxx application, assuming you reapply each time you hit ${num(s.reapplyGdd)} GDD.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        TimeChart(
+            dates, listOf(
+                ChartSeries("Forecast (16 d)", fc, Palette.forecast, fill = true, unit = " GDD"),
+                ChartSeries("Climate average", nm, Palette.normal, dashed = true, fill = true, unit = " GDD"),
+            ),
+            hLines = listOf(HLine(s.reapplyGdd, Palette.danger, "Reapply ${num(s.reapplyGdd)}")),
+            markers = reIdx, markerColor = MaterialTheme.colorScheme.tertiary, height = 240.dp,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text("${reIdx.size} projected application${if (reIdx.size == 1) "" else "s"} in the next $horizon days",
+            style = MaterialTheme.typography.titleSmall)
+        reIdx.take(12).forEach { i ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Event, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
+                Spacer(Modifier.width(8.dp))
+                Text(dates[i].pretty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                if (srcs[i] == Src.NORMAL) SourceBadge("climate avg", Palette.normal) else SourceBadge("forecast", Palette.forecast)
+            }
+        }
+        if (reIdx.size > 12) Text("…and ${reIdx.size - 12} more", style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Solid = Open-Meteo forecast (up to ${if (fEnd >= 0) fEnd + 1 else 0} days). Dashed = 10-year climate average for each " +
+                "day of the year. The further ahead, the less certain.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    SectionCard(title = "Daily GDD outlook", icon = Icons.Filled.BarChart) {
+        val g = proj.map { engine.day(it.date).gdd }
+        val (gf, gn) = split(g, srcs)
+        TimeChart(dates, listOf(
+            ChartSeries("Forecast", gf, Palette.forecast, bar = true, unit = " GDD"),
+            ChartSeries("Climate average", gn.mapIndexed { i, v -> if (i == fEnd) null else v }, Palette.normal.copy(alpha = 0.6f), bar = true, unit = " GDD"),
+        ), height = 180.dp)
+        val total = g.sum()
+        Text("≈ ${num(total, 0)} GDD expected over the next $horizon days (avg ${num(total / g.size, 1)}/day)",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    SectionCard(title = "Temperature outlook", icon = Icons.Filled.Thermostat) {
+        val days = proj.map { engine.day(it.date) }
+        val (xf, xn) = split(days.map { it.tMax }, srcs)
+        val (mf, mn) = split(days.map { it.tMin }, srcs)
+        TimeChart(dates, listOf(
+            ChartSeries("Max", xf, Palette.hot, unit = "°C"),
+            ChartSeries("Max (avg)", xn, Palette.hot.copy(alpha = 0.6f), dashed = true, unit = "°C"),
+            ChartSeries("Min", mf, Palette.cold, unit = "°C"),
+            ChartSeries("Min (avg)", mn, Palette.cold.copy(alpha = 0.6f), dashed = true, unit = "°C"),
+        ), hLines = listOf(HLine(s.baseTempC, MaterialTheme.colorScheme.outline, "Base ${num(s.baseTempC)}°C")),
+            forceZero = false, height = 200.dp)
+    }
+}
+
+@Composable
+private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
+    val s = data.settings
+    var range by rememberSaveable { mutableIntStateOf(90) }
+    RangeChips(listOf(30 to "30 d", 90 to "90 d", 180 to "6 mo", 365 to "1 yr"), range) { range = it }
+    val today = engine.today
+    val from = today.minusDays(range.toLong())
+    val to = today.minusDays(1)
+    val hist = remember(data, wx, range) { engine.history(data, from, to) }
+    val dates = hist.map { it.first.date }
+    val days = hist.map { it.first }
+    val appIdx = data.primo.mapNotNull { p -> dates.indexOf(p.date.toDate()).takeIf { it >= 0 } }
+
+    SectionCard(title = "Actual growth regulation", icon = Icons.Filled.Spa) {
+        if (data.primo.isEmpty()) {
+            Text("Log a Primo Maxx application to see your actual regulation cycles here.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Text("Measured GDD since each application. Peaks above the red line mean the interval was exceeded.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            TimeChart(dates, listOf(ChartSeries("GDD since application", hist.map { it.second }, Palette.actual, fill = true, unit = " GDD")),
+                hLines = listOf(HLine(s.reapplyGdd, Palette.danger, "Reapply ${num(s.reapplyGdd)}")),
+                markers = appIdx, height = 220.dp)
+            val inRange = data.primo.filter { it.date.toDate() in from..to }
+            if (inRange.isNotEmpty()) {
+                val avgInt = inRange.sortedBy { it.date }.zipWithNext { a, b -> engine.gddBetween(a.date.toDate(), b.date.toDate().minusDays(1)) }
+                if (avgInt.isNotEmpty()) Text("Average interval between your applications: ${num(avgInt.average(), 0)} GDD",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+
+    SectionCard(title = "Temperatures", icon = Icons.Filled.Thermostat) {
+        TimeChart(dates, listOf(
+            ChartSeries("Max", days.map { it.tMax }, Palette.hot, unit = "°C"),
+            ChartSeries("Min", days.map { it.tMin }, Palette.cold, unit = "°C"),
+            ChartSeries("Soil 6 cm", days.map { it.soil }, Palette.soil, dashed = true, unit = "°C"),
+        ), hLines = listOf(HLine(s.baseTempC, MaterialTheme.colorScheme.outline, "Base ${num(s.baseTempC)}°C")),
+            forceZero = false, height = 200.dp, markers = appIdx)
+        val mx = days.mapNotNull { it.tMax }; val mn = days.mapNotNull { it.tMin }
+        if (mx.isNotEmpty()) Text("Avg max ${num(mx.average(), 1)}°C · avg min ${num(mn.average(), 1)}°C · hottest ${num(mx.max(), 1)}°C · coldest ${num(mn.min(), 1)}°C",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (days.none { it.soil != null } || range > 92)
+            Text("Soil temperature is available for the last ~3 months only.", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    SectionCard(title = "Daily & cumulative GDD", icon = Icons.Filled.BarChart) {
+        var c = 0.0
+        val cum = days.map { c += it.gdd; c }
+        TimeChart(dates, listOf(
+            ChartSeries("Daily GDD", days.map { it.gdd }, Palette.forecast.copy(alpha = 0.7f), bar = true, unit = ""),
+        ), height = 150.dp)
+        Spacer(Modifier.height(8.dp))
+        TimeChart(dates, listOf(ChartSeries("Cumulative GDD", cum, Palette.actual, fill = true)), height = 150.dp, markers = appIdx)
+        Text("${num(c, 0)} GDD in the last $range days (base ${num(s.baseTempC)}°C)", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    SectionCard(title = "Rain & irrigation", icon = Icons.Filled.WaterDrop) {
+        val irr = dates.map { d -> data.water.filter { it.date.toDate() == d }.sumOf { it.mm }.takeIf { it > 0 } }
+        TimeChart(dates, listOf(
+            ChartSeries("Rain", days.map { it.rain }, Palette.rain, bar = true, unit = " mm"),
+            ChartSeries("Irrigation", irr, Palette.irrigation.copy(alpha = 0.8f), bar = true, unit = " mm"),
+        ), height = 160.dp)
+        val rain = days.sumOf { it.rain ?: 0.0 }
+        val et = days.sumOf { it.et0 ?: 0.0 }
+        Text("Rain ${num(rain, 0)} mm · irrigation ${num(irr.sumOf { it ?: 0.0 }, 0)} mm · evapotranspiration (ET₀) ${num(et, 0)} mm",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
