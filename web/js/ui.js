@@ -1,0 +1,143 @@
+// Shared UI building blocks (Preact + htm, no build step).
+import { html, useState, useEffect, useRef } from '../vendor/preact-htm.mjs';
+import { ICONS } from './icons.js';
+import { photoUrl, addPhoto } from './store.js';
+import { num } from './engine.js';
+
+export { html, useState, useEffect, useRef };
+
+export function Icon({ name, style }) {
+  return html`<span class="icon" style=${style} dangerouslySetInnerHTML=${{ __html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>` }}></span>`;
+}
+
+export function Card({ title, icon, action, cls = '', children, style }) {
+  return html`<section class=${'card ' + cls} style=${style}>
+    ${title && html`<h3>${icon && html`<${Icon} name=${icon} />`}<span>${title}</span>${action && html`<span class="act">${action}</span>`}</h3>`}
+    ${children}
+  </section>`;
+}
+
+export function Badge({ text, color }) {
+  return html`<span class="badge" style=${{ background: color + '26', color }}>${text}</span>`;
+}
+
+export function Empty({ icon, title, text }) {
+  return html`<div class="empty"><${Icon} name=${icon} /><div class="title" style="margin-top:8px;color:var(--text)">${title}</div><p>${text}</p></div>`;
+}
+
+export function Bar({ frac, color, thin }) {
+  return html`<div class=${'bar' + (thin ? ' thin' : '')}><div style=${{ width: `${Math.max(0, Math.min(1, frac)) * 100}%`, background: color || 'var(--primary)' }}></div></div>`;
+}
+
+let toastSet = null;
+export function toast(msg) { if (toastSet) toastSet(msg); }
+export function Toaster() {
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { toastSet = m => { setMsg(m); clearTimeout(toastSet.t); toastSet.t = setTimeout(() => setMsg(null), 3500); }; }, []);
+  return msg ? html`<div class="toast">${msg}</div>` : null;
+}
+
+export function Modal({ title, onClose, children, actions }) {
+  useEffect(() => { document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = ''; }; }, []);
+  return html`<div class="modal-bg" onClick=${e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div class="modal" role="dialog">
+      <div class="hd">${title}</div>
+      <div class="bd">${children}</div>
+      <div class="ft">${actions || html`<button class="btn text" onClick=${onClose}>Close</button>`}</div>
+    </div></div>`;
+}
+
+export function EntryDialog({ title, canSave, onSave, onClose, children }) {
+  return html`<${Modal} title=${title} onClose=${onClose} actions=${html`
+    <button class="btn text" onClick=${onClose}>Cancel</button>
+    <button class="btn text" disabled=${!canSave} onClick=${onSave}>Save</button>`}>${children}<//>`;
+}
+
+export function Confirm({ title, text, okText = 'Delete', onOk, onClose }) {
+  return html`<${Modal} title=${title} onClose=${onClose} actions=${html`
+    <button class="btn text" onClick=${onClose}>Cancel</button>
+    <button class="btn text" style="color:var(--danger)" onClick=${() => { onOk(); onClose(); }}>${okText}</button>`}><p>${text}</p><//>`;
+}
+
+export const parseNum = s => { const v = parseFloat(String(s).replace(',', '.')); return isNaN(v) ? null : v; };
+
+export function TextField({ label, value, onInput, placeholder, type = 'text', supporting }) {
+  return html`<label class="field"><span>${label}</span>
+    <input type=${type} value=${value} placeholder=${placeholder} onInput=${e => onInput(e.target.value)} autocomplete="off" />
+    ${supporting && html`<small>${supporting}</small>`}</label>`;
+}
+export function NumberField({ label, value, onInput, suffix, supporting, decimal = true }) {
+  return html`<label class="field"><span>${label}</span>
+    <div class="suffix"><input inputmode=${decimal ? 'decimal' : 'numeric'} value=${value} onInput=${e => onInput(e.target.value)} />${suffix && html`<em>${suffix}</em>`}</div>
+    ${supporting && html`<small>${supporting}</small>`}</label>`;
+}
+export function TextArea({ label, value, onInput }) {
+  return html`<label class="field"><span>${label}</span><textarea value=${value} onInput=${e => onInput(e.target.value)}></textarea></label>`;
+}
+export function DateField({ label, value, onInput }) {
+  return html`<label class="field"><span>${label}</span><input type="date" value=${value} onInput=${e => e.target.value && onInput(e.target.value)} /></label>`;
+}
+export function Select({ label, options, value, display = String, onChange }) {
+  const idx = options.findIndex(o => o === value);
+  return html`<label class="field"><span>${label}</span>
+    <select value=${String(idx)} onChange=${e => onChange(options[+e.target.value])}>
+      ${idx < 0 && html`<option value="-1">${display(value)}</option>`}
+      ${options.map((o, i) => html`<option value=${String(i)}>${display(o)}</option>`)}
+    </select></label>`;
+}
+export function Segments({ options, value, onChange, labels = x => x }) {
+  return html`<div class="seg">${options.map(o => html`<button class=${o === value ? 'on' : ''} onClick=${() => onChange(o)}>${labels(o)}</button>`)}</div>`;
+}
+export function Switch({ title, sub, checked, onChange }) {
+  return html`<label class="switch"><div class="grow"><div>${title}</div>${sub && html`<div class="small muted">${sub}</div>`}</div>
+    <input type="checkbox" checked=${checked} onChange=${e => onChange(e.target.checked)} /></label>`;
+}
+
+/** Number setting that commits on blur / enter, clamped to a range. */
+export function SettingNumber({ label, value, suffix, supporting, min = -1e9, max = 1e9, onSet, decimal = true }) {
+  const [t, setT] = useState(num(value, 4));
+  useEffect(() => setT(num(value, 4)), [value]);
+  const v = parseNum(t);
+  const ok = v != null && v >= min && v <= max;
+  const commit = () => { if (ok && v !== value) onSet(v); else if (!ok) setT(num(value, 4)); };
+  return html`<label class=${'field' + (ok ? '' : ' err')}><span>${label}</span>
+    <div class="suffix"><input inputmode=${decimal ? 'decimal' : 'numeric'} value=${t} onInput=${e => setT(e.target.value)} onBlur=${commit}
+      onKeyDown=${e => { if (e.key === 'Enter') e.target.blur(); }} />${suffix && html`<em>${suffix}</em>`}</div>
+    ${supporting && html`<small>${supporting}</small>`}</label>`;
+}
+
+// ---------- photos ----------
+export function Photo({ name, size, onOpen }) {
+  const [u, setU] = useState(null);
+  useEffect(() => { let live = true; photoUrl(name).then(x => { if (live) setU(x); }); return () => { live = false; }; }, [name]);
+  const st = size ? { width: size + 'px', height: size + 'px' } : null;
+  return u ? html`<img src=${u} style=${st} onClick=${e => { e.stopPropagation(); onOpen && onOpen(u); }} />` : html`<div class="ph" style=${st}></div>`;
+}
+let viewerSet = null;
+export function PhotoViewer() {
+  const [u, setU] = useState(null);
+  useEffect(() => { viewerSet = setU; }, []);
+  return u ? html`<div class="viewer" onClick=${() => setU(null)}><img src=${u} /><button class="iconbtn"><${Icon} name="x" /></button></div>` : null;
+}
+export function PhotoStrip({ photos, size }) {
+  if (!photos || !photos.length) return null;
+  return html`<div class="photos">${photos.map(p => html`<${Photo} key=${p} name=${p} size=${size} onOpen=${u => viewerSet && viewerSet(u)} />`)}</div>`;
+}
+export function PhotoEditor({ photos, onChange }) {
+  const ref = useRef();
+  const [busy, setBusy] = useState(false);
+  const pick = async e => {
+    const files = [...e.target.files]; e.target.value = '';
+    setBusy(true);
+    const names = [];
+    for (const f of files) { try { names.push(await addPhoto(f)); } catch (_) { toast("Couldn't add that photo"); } }
+    setBusy(false);
+    onChange([...photos, ...names]);
+  };
+  return html`<div><div class="label muted">Photos</div><div class="photos">
+    ${photos.map(p => html`<div class="wrap" key=${p}><${Photo} name=${p} onOpen=${u => viewerSet && viewerSet(u)} />
+      <button class="rm" onClick=${() => onChange(photos.filter(x => x !== p))}>✕</button></div>`)}
+    <button class="ph add" onClick=${() => ref.current.click()}>${busy ? html`<div class="spin"></div>` : html`<${Icon} name="camera" />`}</button>
+    <input ref=${ref} type="file" accept="image/*" multiple style="display:none" onChange=${pick} />
+  </div></div>`;
+}

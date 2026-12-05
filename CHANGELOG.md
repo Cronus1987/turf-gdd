@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2
+- **Sign in and sync** (Settings > Account & sync). Your logs, products, zones, settings and photos now sync with **Turf Pilot for iPad**, a new web app you add to the iPad's Home Screen. The first time you sign in, your existing logs upload to the cloud.
+- Changes made on the iPad show up on the phone when you open the app (and before the daily reminder check).
+- Theme, backup folder and the selected zone stay separate on each device.
+
 ## 2.1
 - Renamed the app from **Turf GDD** to **Turf Pilot**. The package ID is unchanged, so it installs over earlier versions and keeps your data.
 - Backups are now named `turf-pilot-backup-<date>.zip`.

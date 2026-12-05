@@ -1,0 +1,132 @@
+import { html, useState, useEffect, Icon, Toaster, PhotoViewer, TextField, toast } from './ui.js';
+import { render } from '../vendor/preact-htm.mjs';
+import { state, subscribe, init, update, refreshWeather, today } from './store.js';
+import { Engine, forZone, currentZone, zoneList, multiZone, latest, num } from './engine.js';
+import { configured, initAuth, signIn, signUp } from './sync.js';
+import { HomeScreen } from './home.js';
+import { TrendsScreen } from './trends.js';
+import { LogsScreen } from './logs.js';
+import { SettingsScreen } from './settings.js';
+import { PrimoDialog, MowDialog, InputDialog, WaterDialog, ProductDialog } from './dialogs.js';
+
+function useStore() {
+  const [, force] = useState(0);
+  useEffect(() => subscribe(() => force(x => x + 1)), []);
+  return state;
+}
+
+function applyTheme(mode) {
+  const dark = mode === 2 || (mode === 0 && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? '#11140f' : '#f7fbf1';
+}
+
+function Login() {
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const go = async create => {
+    setBusy(true); setMsg(null);
+    try {
+      if (create) { const live = await signUp(email.trim(), pw); if (!live) setMsg('Check your email and tap the confirmation link, then sign in here.'); }
+      else await signIn(email.trim(), pw);
+    } catch (e) { setMsg(e.message || String(e)); }
+    setBusy(false);
+  };
+  return html`<div class="login">
+    <img class="logo" src="icons/icon-192.png" alt="" />
+    <h1 class="center" style="margin:0 0 4px">Turf Pilot</h1>
+    <p class="center muted">Sign in with the same account as the Android app so your logs stay in sync.</p>
+    ${!configured ? html`<div class="card ter mt2"><p>This copy isn't connected to Supabase yet. Fill in web/js/config.js (see docs/IPAD-SETUP.md).</p></div>` : html`
+    <div class="col mt2">
+      <${TextField} label="Email" type="email" value=${email} onInput=${setEmail} />
+      <${TextField} label="Password" type="password" value=${pw} onInput=${setPw} supporting="At least 6 characters" />
+      ${msg && html`<div class="small" style="color:var(--danger)">${msg}</div>`}
+      <button class="btn block" disabled=${busy || !email || pw.length < 6} onClick=${() => go(false)}>Sign in</button>
+      <button class="btn outline block" disabled=${busy || !email || pw.length < 6} onClick=${() => go(true)}>Create account</button>
+    </div>`}
+  </div>`;
+}
+
+const SCREENS = [['home', 'Home', 'house'], ['trends', 'Trends', 'chart-line'], ['logs', 'Logs', 'list'], ['settings', 'Settings', 'settings']];
+
+function ZoneSwitcher({ all }) {
+  return html`<select style="border:0;background:none;color:var(--primary);font-weight:600;font-size:14px;padding:0" value=${String(currentZone(all).id)}
+    onChange=${e => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: +e.target.value } }))}>
+    ${zoneList(all).map(z => html`<option value=${String(z.id)}>${z.name} (${num(z.areaM2, 0)} m²)</option>`)}</select>`;
+}
+
+function App() {
+  const st = useStore();
+  const [screen, setScreen] = useState('home');
+  const [logTab, setLogTab] = useState(0);
+  const [edit, setEdit] = useState(null); // { tab, id }
+  const all = st.data;
+  useEffect(() => applyTheme(all.settings.themeMode), [all.settings.themeMode]);
+  useEffect(() => { if (st.ready) refreshWeather(false, 30); }, [all.settings.latitude, all.settings.longitude]);
+  useEffect(() => { if (st.error) { toast(st.error); st.error = null; } }, [st.error]);
+  useEffect(() => {
+    const onVis = () => { if (document.visibilityState === 'visible') refreshWeather(false, 30); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+  if (!st.ready) return null;
+  if (configured && !st.session) return html`<${Login} /><${Toaster} />`;
+
+  const zone = currentZone(all);
+  const data = forZone(all, zone);
+  const engine = new Engine(st.wx, data.settings.baseTempC, today());
+  const go = (sc, tab) => { if (tab != null) setLogTab(tab); setScreen(sc); window.scrollTo(0, 0); };
+  const openEdit = (tab, id) => setEdit({ tab, id });
+  const close = () => setEdit(null);
+  const put = (key, item) => { update(d => ({ ...d, [key]: [...d[key].filter(x => x.id !== item.id), item] })); close(); };
+  let locTimer = null;
+  const onLocationChanged = () => { clearTimeout(locTimer); locTimer = setTimeout(() => refreshWeather(true), 1500); };
+
+  let dialog = null;
+  if (edit) {
+    const t = edit.tab;
+    if (t === 0) dialog = html`<${PrimoDialog} initial=${data.primo.find(x => x.id === edit.id)} all=${all} settings=${data.settings}
+      lastRate=${(latest(data.primo) || {}).rateMlPer100m2} onSave=${p => put('primo', p)} onClose=${close} />`;
+    else if (t === 1) dialog = html`<${MowDialog} initial=${data.mows.find(x => x.id === edit.id)} all=${all}
+      defaultHeight=${(latest(data.mows) || {}).heightMm ?? data.settings.defaultMowHeightMm} onSave=${m => put('mows', m)} onClose=${close} />`;
+    else if (t === 2) {
+      const seen = new Set();
+      const recent = [...data.inputs].sort((a, b) => b.date.localeCompare(a.date)).filter(e => { const k = e.product.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+      dialog = html`<${InputDialog} initial=${data.inputs.find(x => x.id === edit.id)} all=${all} recent=${recent} onClose=${close}
+        onSave=${(e, np) => { update(d => ({ ...d, inputs: [...d.inputs.filter(x => x.id !== e.id), e], products: np ? [...d.products, np] : d.products })); close(); }} />`;
+    } else if (t === 4) dialog = html`<${ProductDialog} initial=${all.products.find(x => x.id === edit.id)} onSave=${p => put('products', p)} onClose=${close} />`;
+    else dialog = html`<${WaterDialog} initial=${data.water.find(x => x.id === edit.id)} all=${all} onSave=${w => put('water', w)} onClose=${close} />`;
+  }
+
+  const title = screen === 'home' ? 'Turf Pilot' : SCREENS.find(x => x[0] === screen)[1];
+  const syncing = st.sync.status === 'syncing';
+  return html`<div class="shell">
+    <header class="top">
+      <div class="grow"><h1>${title}</h1>
+        ${multiZone(all) && screen !== 'settings' ? html`<${ZoneSwitcher} all=${all} />`
+          : screen === 'home' ? html`<div class="sub">${all.settings.locationName}${st.wx && st.wx.currentTemp != null ? ` · ${num(st.wx.currentTemp, 0)}°C now` : ''}</div>` : null}</div>
+      ${st.session && html`<span title=${st.sync.error || ''} style=${{ color: st.sync.status === 'error' ? 'var(--danger)' : 'var(--muted)' }}><${Icon} name=${st.sync.status === 'error' ? 'cloud-off' : syncing ? 'cloud-upload' : 'cloud'} /></span>`}
+      ${st.loading ? html`<div class="spin" style="margin:9px"></div>` : html`<button class="iconbtn" aria-label="Refresh" onClick=${() => refreshWeather(true)}><${Icon} name="refresh-cw" /></button>`}
+    </header>
+    <main>
+      ${screen === 'home' && html`<${HomeScreen} data=${data} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit} />`}
+      ${screen === 'trends' && html`<${TrendsScreen} data=${data} engine=${engine} />`}
+      ${screen === 'logs' && html`<${LogsScreen} data=${data} all=${all} engine=${engine} tab=${logTab} setTab=${setLogTab} edit=${openEdit} />`}
+      ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} />`}
+    </main>
+    <nav class="bottom">${SCREENS.map(([id, l, ic]) => html`<button class=${screen === id ? 'on' : ''} onClick=${() => go(id)}><span class="pill"><${Icon} name=${ic} /></span>${l}</button>`)}</nav>
+    ${dialog}<${Toaster} /><${PhotoViewer} />
+  </div>`;
+}
+
+(async () => {
+  await init();
+  applyTheme(state.data.settings.themeMode);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(state.data.settings.themeMode));
+  await initAuth();
+  render(html`<${App} />`, document.getElementById('app'));
+  refreshWeather(false, 30);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

@@ -1,0 +1,5 @@
+# Netlify serves the iPad web app straight from the web folder (no build step).
+[build]
+  base = "web"
+  publish = "."
+  command = ""

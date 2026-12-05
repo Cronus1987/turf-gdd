@@ -87,6 +87,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Spacer(Modifier.height(4.dp))
 
+        CloudCard()
+
         SectionCard(title = "Location", icon = Icons.Filled.Place) {
             var name by remember(s.locationName) { mutableStateOf(s.locationName) }
             OutlinedTextField(name, { name = it; set { st -> st.copy(locationName = it) } }, label = { Text("Name") },

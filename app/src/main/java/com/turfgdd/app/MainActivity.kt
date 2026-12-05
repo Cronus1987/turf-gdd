@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Repo.init(applicationContext)
+        com.turfgdd.app.data.Cloud.init(applicationContext)
         enableEdgeToEdge()
         setContent {
             val data by Repo.data.collectAsStateWithLifecycle()
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= 33 && !Notifier.canNotify(this@MainActivity)) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+            com.turfgdd.app.data.Cloud.syncSoon(0)
             scope.launch { Repo.refreshWeather(maxAgeMin = 30); DailyCheckWorker.check(applicationContext) }
         }
         LaunchedEffect(allData, wx) { runCatching { com.turfgdd.app.widget.TurfWidget.updateAll(applicationContext) } }

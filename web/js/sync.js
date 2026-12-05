@@ -1,0 +1,137 @@
+// Login and two-way sync with Supabase. Same record format as the Android app (Cloud.kt).
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { state, set, kvGet, kvSet, replaceData, photoGet, photoKeys, setPhotoDownloader, onLocalChange } from './store.js';
+import { toRecords, applyRecord, stable, isDefaultSettings, sharedSettings } from './records.js';
+
+export const configured = !!SUPABASE_URL && !SUPABASE_URL.includes('__');
+export const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
+
+const blankMeta = uid => ({ uid, cursor: null, snap: {}, uploaded: [] });
+let meta = null;
+async function loadMeta(uid) {
+  if (meta && meta.uid === uid) return meta;
+  const m = await kvGet('syncmeta');
+  meta = m && m.uid === uid ? m : blankMeta(uid);
+  return meta;
+}
+const saveMeta = () => kvSet('syncmeta', meta);
+
+export async function initAuth() {
+  if (!sb) return;
+  const { data } = await sb.auth.getSession();
+  set({ session: data.session });
+  sb.auth.onAuthStateChange((_e, session) => {
+    const was = state.session && state.session.user.id;
+    set({ session });
+    if (session && session.user.id !== was) syncSoon(0);
+  });
+  setPhotoDownloader(async name => {
+    if (!state.session) return null;
+    const { data: b, error } = await sb.storage.from('photos').download(`${state.session.user.id}/${name}`);
+    if (error) return null;
+    if (meta && meta.uid === state.session.user.id && !meta.uploaded.includes(name)) { meta.uploaded.push(name); saveMeta(); }
+    return b;
+  });
+  onLocalChange(() => syncSoon(2000));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncSoon(0); });
+  setInterval(() => { if (document.visibilityState === 'visible') syncSoon(0); }, 60000);
+}
+
+export async function signIn(email, password) {
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+}
+export async function signUp(email, password) {
+  const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
+  if (error) throw error;
+  return !!data.session; // false = confirmation email sent
+}
+export async function signOut() { await sb.auth.signOut(); set({ session: null }); }
+
+let timer = null, running = null, again = false;
+export function syncSoon(ms = 1500) {
+  if (!sb || !state.session) return;
+  clearTimeout(timer);
+  timer = setTimeout(() => { syncNow().catch(() => {}); }, ms);
+}
+
+export async function syncNow() {
+  if (!sb || !state.session) return;
+  if (running) { again = true; return running; }
+  running = (async () => {
+    set({ sync: { ...state.sync, status: 'syncing', error: null } });
+    try {
+      do { again = false; await syncOnce(); } while (again);
+      set({ sync: { status: 'ok', at: Date.now(), error: null } });
+    } catch (e) {
+      set({ sync: { ...state.sync, status: 'error', error: String(e.message || e) } });
+    } finally { running = null; }
+  })();
+  return running;
+}
+
+async function syncOnce() {
+  const uid = state.session.user.id;
+  const m = await loadMeta(uid);
+  const first = !m.cursor;
+  const h = v => stable(v);
+
+  // 1. pull
+  let since = m.cursor ? new Date(Date.parse(m.cursor) - 5000).toISOString() : null;
+  let maxTs = m.cursor;
+  let d = state.data; let changed = false;
+  for (let from = 0; ; from += 1000) {
+    let q = sb.from('records').select('kind,id,data,deleted,updated_at').order('updated_at').range(from, from + 999);
+    if (since) q = q.gt('updated_at', since);
+    const { data: rows, error } = await q;
+    if (error) throw error;
+    for (const r of rows) {
+      if (!maxTs || r.updated_at > maxTs) maxTs = r.updated_at;
+      const key = `${r.kind}/${r.id}`;
+      const local = toRecords(d).get(key);
+      const lh = local === undefined ? undefined : h(local);
+      if (first) {
+        if (r.kind === 'settings' && !r.deleted && isDefaultSettings(r.data) && !isDefaultSettings(sharedSettings(d.settings))) continue;
+      } else if (lh !== m.snap[key]) continue; // edited here since last sync: ours wins and is pushed below
+      const remoteHash = r.deleted ? undefined : h(r.data);
+      if (lh !== remoteHash || r.kind === 'settings') {
+        d = applyRecord(d, r.kind, r.id, r.data, r.deleted); changed = true;
+      }
+      const after = toRecords(d).get(key);
+      if (after === undefined) delete m.snap[key]; else m.snap[key] = h(after);
+    }
+    if (rows.length < 1000) break;
+  }
+  if (changed) await replaceData(d);
+
+  // 2. push local changes
+  const recs = toRecords(state.data);
+  const rows = [];
+  for (const [key, v] of recs) {
+    if (key === 'settings/main' && first && m.snap[key] === undefined && isDefaultSettings(v)) continue;
+    if (h(v) !== m.snap[key]) { const i = key.indexOf('/'); rows.push({ user_id: uid, kind: key.slice(0, i), id: key.slice(i + 1), data: v, deleted: false }); }
+  }
+  for (const key of Object.keys(m.snap)) if (!recs.has(key)) {
+    const i = key.indexOf('/'); rows.push({ user_id: uid, kind: key.slice(0, i), id: key.slice(i + 1), data: {}, deleted: true });
+  }
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await sb.from('records').upsert(rows.slice(i, i + 500), { onConflict: 'user_id,kind,id' });
+    if (error) throw error;
+  }
+  for (const r of rows) { const key = `${r.kind}/${r.id}`; if (r.deleted) delete m.snap[key]; else m.snap[key] = h(r.data); }
+  m.cursor = maxTs || m.cursor || new Date(0).toISOString();
+  await saveMeta();
+
+  // 3. photos taken on this device
+  const referenced = new Set();
+  for (const k of ['primo', 'mows', 'inputs', 'water']) for (const e of state.data[k]) for (const p of e.photos || []) referenced.add(p);
+  const have = new Set(await photoKeys());
+  const done = new Set(m.uploaded);
+  for (const name of referenced) {
+    if (done.has(name) || !have.has(name)) continue;
+    const blob = await photoGet(name);
+    const { error } = await sb.storage.from('photos').upload(`${uid}/${name}`, blob, { upsert: true, contentType: 'image/jpeg' });
+    if (!error) { m.uploaded.push(name); await saveMeta(); }
+  }
+}
+
