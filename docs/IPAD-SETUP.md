@@ -8,6 +8,7 @@ This sets up the free cloud account that keeps the phone and iPad in sync, the f
 3. Go to **Edge Functions**, then **Deploy a new function**, then **Via Editor**.
    - Name it exactly `send-reminders`.
    - Delete the sample code, paste the whole of [`supabase/functions/send-reminders/index.ts`](../supabase/functions/send-reminders/index.ts), and press **Deploy**.
+   - **On a phone**, long pastes get cut off. Use the three short files in [`supabase/functions/send-reminders/paste/`](../supabase/functions/send-reminders/paste/) instead: paste part 1, then part 2 straight after it, then part 3, then press **Deploy**.
    - Open the function's **Details** (or **Settings**) and turn **off** "Verify JWT" / "Enforce JWT verification", then save. (The function checks its own secret key instead.)
 4. Go to **Authentication**, then **Sign In / Providers**, then **Email**, and turn **off** "Confirm email". This lets you sign in straight after creating your account. (Optional: once both devices are signed in, turn off "Allow new users to sign up" under Authentication settings so nobody else can create an account.)
 
