@@ -1,26 +1,59 @@
 # Turf Pilot
 
-Turf Pilot (formerly Turf GDD) is a personal Android lawn manager for timing **Primo Maxx** (trinexapac-ethyl) on TifTuf couch (hybrid bermudagrass) using growing degree days (GDD), set up for Dubbo, NSW.
+Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing **Primo Maxx** (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
+
+Current version: **2.1** (see [CHANGELOG.md](CHANGELOG.md)).
+
+## Install / update
+1. Open the latest [release](../../releases) on your phone and download the `.apk`.
+2. Tap it. If Android asks, allow your browser or Files app to install unknown apps.
+3. New versions install over the old one and keep your data.
 
 ## Features
-- **Primo Maxx cycle**: GDD since your last application, a status gauge (taking effect → peak → reapply soon → due → overdue), and a predicted reapply date.
-- **Outlook charts (30 / 60 / 90 / 365 days)**: projected regulation cycles and dates. The first 16 days come from the Open-Meteo forecast. After that the app uses a 10-year climate average for each day of the year, shown dashed and labelled "climate avg".
-- **History charts**: actual regulation cycles with application markers, max/min/soil temperature, daily and cumulative GDD, rain and irrigation.
-- **Logs**: Primo Maxx (date, mL/100 m², area, with product and a.i. calculator), mowing (date, height in mm, clippings), fertiliser and amendments (granular or liquid, type, product, rate, NPK), and irrigation (mm).
-- **Reminders**: each input can have no reminder, a manual interval in days, or **Auto**. Auto is weather-based: growth-driven products like fertiliser and iron are due after a GDD target, capped at a maximum number of days. Others use typical label intervals.
-- **Phone notifications**, checked daily at a time you choose: Primo early warning and due, inputs due, an optional mow reminder, and frost, heat or heavy-rain alerts.
-- **Extras**: 7-day water balance (rain + irrigation − 0.6 × ET₀), soil temperature, growth-rate status, 7-day forecast strip, light/dark/system theme with optional Material You colour, and JSON backup/restore.
+
+### Primo Maxx
+- **Cycle gauge** on Home: GDD since your last application, a status (taking effect, peak, reapply soon, due, overdue) and a predicted reapply date. A badge shows whether the date comes from measured, forecast or climate-average data.
+- **Dose calculator**: product needed for your area, L/ha, g a.i./ha and optional cost.
+- **Outlook (30 d to 1 yr)**: projected regulation cycles with reapply dates, an estimated **growth regulation %**, growth potential, daily GDD and temperature outlook. The first 16 days come from the Open-Meteo forecast. After that the app uses a 10-year climate average, shown dashed and labelled.
+- **History**: actual regulation cycles with application markers, temperatures (max, min and soil), growth potential, daily GDD, rain and irrigation.
+
+### Spray conditions
+- A **traffic light** covers your morning and evening spray windows for the next 7 days. Each window is rated on wind, gusts, Delta T, rain chance (during and in the 3 hours after) and heat. You can tap a window for hourly detail.
+- An alert tells you about a good window when Primo or a liquid input is due within 3 days.
+
+### Nutrition and inputs
+- **Fertiliser and amendment log** (granular or liquid, type, product, rate, NPK). Iron, seaweed/biostimulant, wetting agent, herbicides, fungicide/insecticide, amendments and topdressing are separate types.
+- **Reminders**: none, manual (every X days) or **Auto**. Auto is weather-based: growth-driven products come due after a GDD target, capped at a number of days.
+- **Nitrogen budget**: kg N per 100 m² this season against your yearly target, paced to the season's growth. If you don't set a target, it uses 1.4 kg N/100 m²/yr, Lawn Solutions Australia's maximum for TifTuf.
+- **Product library**: save each product's NPK, rate, price and default reminder once, then pick it when logging. Shows N and cost per application and 12-month spend.
+
+### Lawn records
+- **Mowing log** (date, height in mm, clippings) with an optional mow reminder.
+- **Irrigation log** (mm) feeding a 7-day water balance (rain + irrigation − 0.6 × ET₀).
+- **Photos** on any entry, from the gallery or the camera.
+- **Calendar** of everything logged plus upcoming due dates.
+- **Lawn zones** (for example front and back), each with its own area, Primo cycle, logs and reminders.
+
+### Seasonal and weather
+- **Growth potential** (warm-season model, peak at a 31 °C mean) and soil temperature on Home.
+- **Seasonal timing alerts**: spring summer-grass pre-emergent (soil holding at 13 °C), and the autumn spring dead spot / winter grass window (soil 21 → 15 °C).
+- Frost, heat (38 °C+) and heavy-rain alerts, plus a 7-day forecast strip.
+
+### App
+- Daily notifications at a time you choose, plus a **home-screen widget** (Primo %, next reapply, next spray light).
+- Light, dark or system theme, with optional Material You colour.
+- **Backup**: a .zip with photos (manual export/restore), plus optional weekly automatic backups to a folder (keeps the latest 4).
 
 ## GDD model
 Daily GDD = max(0, (Tmax + Tmin) / 2 − base). The default is base **10 °C** with reapplication at **220 GDD**:
-- Peak growth suppression of hybrid bermudagrass came at ~166–177 GDD (base 10 °C) (Reasor et al., 2018).
-- Kreuser & Soldat (2011) suggested reapplying at 1.3× the peak, which gives ~216–230 GDD. Parkes & Reasor used this for ultradwarf bermudagrass greens ([article](https://issuu.com/leadingedgepubs/docs/ms-turfgrass-2019-winter/s/10319291)).
-- Auburn University GDD study: [etd.auburn.edu/handle/10415/6777](https://etd.auburn.edu/handle/10415/6777).
+- Peak growth suppression of hybrid bermudagrass came at about 166–177 GDD (base 10 °C) (Reasor et al., 2018).
+- Kreuser & Soldat (2011) suggest reapplying at 1.3× the peak, which gives about 216–230 GDD. Parkes & Reasor used this on ultradwarf bermudagrass greens ([article](https://issuu.com/leadingedgepubs/docs/ms-turfgrass-2019-winter/s/10319291); [Auburn study](https://etd.auburn.edu/handle/10415/6777)).
+- The **growth regulation %** is an estimate shaped from that research. It peaks at interval ÷ 1.3, fades afterwards and shows a mild rebound if you don't reapply. It is not a measured clipping reduction.
 
-All values can be changed in Settings, and there are presets for tighter and more relaxed home-lawn intervals.
+All values can be changed in Settings, with presets for tighter and more relaxed home-lawn intervals.
 
 Weather data comes from [Open-Meteo](https://open-meteo.com/) (free, no key, CC BY 4.0).
 
 ## Build
-GitHub Actions builds a signed APK on every push to `main` and attaches it to a GitHub Release.
+GitHub Actions builds a signed APK on every push to `main` and publishes a GitHub Release. The release notes come from the matching section of `CHANGELOG.md`, so add a section for each new `versionName`.
 To build locally, open the project in Android Studio and run `./gradlew assembleRelease`.

@@ -44,6 +44,12 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "TurfPilot-${VER}-build${{ github.run_number }}.apk"
           echo "VER=$VER" >> $GITHUB_ENV
 
+      - name: Release notes from CHANGELOG
+        run: |
+          awk -v v="## $VER" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          printf "\n---\nDownload the .apk on your phone and open it to install or update. Your data is kept.\n" >> notes.md
+          cat notes.md
+
       - uses: actions/upload-artifact@v4
         with:
           name: TurfPilot-apk
@@ -55,4 +61,4 @@ jobs:
           tag_name: v${{ env.VER }}-build${{ github.run_number }}
           name: Turf Pilot ${{ env.VER }} (build ${{ github.run_number }})
           files: TurfPilot-*.apk
-          body: "Download the .apk on your phone and open it to install or update."
+          body_path: notes.md

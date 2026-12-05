@@ -1,0 +1,33 @@
+# Changelog
+
+## 2.1
+- Renamed the app from **Turf GDD** to **Turf Pilot**. The package ID is unchanged, so it installs over earlier versions and keeps your data.
+- Backups are now named `turf-pilot-backup-<date>.zip`.
+
+## 2.0
+- **Nitrogen budget**: shows kg N per 100 m² applied this season against a yearly target, and whether you are ahead or behind for this point in the season (paced to the season's growth). If you don't set a target, it uses 1.4 kg N/100 m²/yr (Lawn Solutions Australia's maximum for TifTuf). You can also choose the month the season starts.
+- **Growth potential**: a warm-season model (peaks at a 31 °C daily mean). It appears as a Home tile plus Outlook and History charts.
+- **Seasonal soil-temperature timing**: a spring summer-grass pre-emergent alert (soil holding at 13 °C) and an autumn spring dead spot / winter grass window (soil cooling from 21 °C to 15 °C), with notifications.
+- **Product library**: a Products tab where you save each product's NPK, usual rate, price, pack size and default reminder, then pick it when logging. Inputs show N and cost, with 12-month spend (including an optional Primo price).
+- **Photos** on every log entry, from the gallery or the camera.
+- **Calendar**: a month view of every application, mow, input and irrigation, plus predicted due dates.
+- **Home-screen widget**: shows Primo %, the next reapply date and the next spray-window light.
+- **Backup**: exports are now a .zip that includes photos (old .json backups still restore). An optional weekly automatic backup to a folder keeps the latest 4.
+- **Lawn zones** (for example front and back), each with its own area, Primo cycle, logs and reminders. Entries can apply to one zone or to all zones.
+
+## 1.2
+- Log irrigation straight from the Home screen.
+- Trends open on 30 days by default (configurable). The ranges are now 30 / 60 / 90 days, 6 months and 1 year.
+- New **Growth regulation %** outlook chart: an estimated regulation strength as % of peak, with overlapping reapplications.
+- Removed the cumulative GDD chart from History.
+- Iron and Seaweed / biostimulant are now separate input types.
+
+## 1.1
+- **Spray-conditions traffic light** for liquids, covering your morning (7–10 am) and evening (7–8:30 pm) windows over the next 7 days. Each window is rated on wind, gusts, Delta T, rain chance and heat, and you can tap one for hourly detail. Window times and max wind are configurable.
+- Alert for a good spray window when Primo or a liquid input is due within 3 days.
+
+## 1.0
+- First release: Primo Maxx GDD tracking (base 10 °C, reapply at 220 GDD, configurable presets), with a predicted reapply date.
+- Outlook and History charts. The outlook uses the 16-day forecast, then 10-year climate averages.
+- Primo, mowing, fertiliser/amendment and irrigation logs, with manual or automatic (weather-based) reminders and phone notifications.
+- Water balance, soil temperature, a 7-day forecast strip, dark mode and JSON backup.
