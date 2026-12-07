@@ -3,6 +3,8 @@ package com.turfgdd.app.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -155,10 +157,12 @@ fun InputDialog(initial: InputEntry?, all: AppData, recentProducts: List<InputEn
             unit = p.rateUnit; npk = p.npk; mode = p.reminderMode; interval = p.intervalDays.takeIf { it > 0 }?.toString() ?: ""
         }
         if (all.products.isNotEmpty()) {
-            Dropdown("From product library", listOf(0L) + all.products.sortedWith(compareBy({ it.brand.isBlank() }, { it.brand.lowercase() }, { it.name.lowercase() })).map { it.id }, productId,
-                { id -> all.products.firstOrNull { it.id == id }?.label() ?: "None (type below)" },
-                { id -> val p = all.products.firstOrNull { it.id == id }; if (p != null) fillFrom(p) else productId = 0L })
-        } else if (initial == null && recentProducts.isNotEmpty()) {
+            ProductSearch(all.products, libProduct, { fillFrom(it) }, { productId = 0L })
+        } else {
+            Text("Your product library is empty. Add products in Logs > Products to pick them here.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (all.products.isEmpty() && initial == null && recentProducts.isNotEmpty()) {
             Text("Repeat a previous product", style = MaterialTheme.typography.labelMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 recentProducts.take(6).forEach { p ->
@@ -278,5 +282,42 @@ fun ProductDialog(initial: Product?, onSave: (Product) -> Unit, onDismiss: () ->
         if (mode != ReminderMode.NONE) NumberField(if (mode == ReminderMode.MANUAL) "Every" else "Max days (optional)", interval,
             { interval = it.filter { c -> c.isDigit() } }, suffix = "days", decimal = false)
         OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** Type-to-search picker for the product library. */
+@Composable
+fun ProductSearch(products: List<Product>, selected: Product?, onPick: (Product) -> Unit, onClear: () -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    if (selected != null) {
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("From product library", style = MaterialTheme.typography.labelSmall, color = muted)
+                    Text(selected.label(), style = MaterialTheme.typography.bodyLarge)
+                }
+                TextButton(onClick = { q = ""; onClear() }) { Text("Change") }
+            }
+        }
+        return
+    }
+    OutlinedTextField(q, { q = it }, label = { Text("Search product library") },
+        placeholder = { Text("Name, brand or analysis (${products.size})") },
+        leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    if (q.isNotBlank()) {
+        val hits = searchProducts(products, q)
+        if (hits.isEmpty()) Text("No match. Type the product details below instead.", style = MaterialTheme.typography.bodySmall, color = muted)
+        hits.take(8).forEach { p ->
+            OutlinedCard(onClick = { onPick(p); q = "" }, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text(p.label(), style = MaterialTheme.typography.bodyLarge)
+                    Text(listOfNotNull(InputCategory.of(p.category).label, p.npk.ifBlank { null },
+                        p.rate.takeIf { it > 0 }?.let { "${num(it, 3)} ${p.rateUnit}" }).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = muted)
+                }
+            }
+        }
+        if (hits.size > 8) Text("${hits.size - 8} more, keep typing to narrow it down", style = MaterialTheme.typography.bodySmall, color = muted)
     }
 }

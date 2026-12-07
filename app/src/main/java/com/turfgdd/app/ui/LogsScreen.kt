@@ -31,6 +31,7 @@ fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (In
     )
     fun zl(id: Long) = if (all.multiZone) all.zoneName(id) else null
     var toDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var pq by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         PrimaryScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0), edgePadding = 8.dp) {
             tabs.forEach { (id, t, ic) ->
@@ -97,8 +98,13 @@ fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (In
                         }
                     }
                     4 -> {
-                        val list = all.products.sortedWith(compareBy({ it.brand.isBlank() }, { it.brand.lowercase() }, { it.name.lowercase() }))
-                        if (list.isEmpty()) item { EmptyState(Icons.Filled.Inventory2, "No products saved", "Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you.") }
+                        val list = searchProducts(all.products, pq)
+                        if (all.products.isNotEmpty()) item(key = "product-search") {
+                            OutlinedTextField(pq, { pq = it }, placeholder = { Text("Search ${all.products.size} products") },
+                                leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
+                        if (all.products.isNotEmpty() && list.isEmpty()) item { Text("No products match \"$pq\".", style = MaterialTheme.typography.bodyMedium) }
+                        if (all.products.isEmpty()) item { EmptyState(Icons.Filled.Inventory2, "No products saved", "Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you.") }
                         val showBrands = list.any { it.brand.isNotBlank() }
                         list.groupBy { it.brand.trim().ifBlank { "" } }.entries.forEach { (brandName, group) ->
                         if (showBrands) item(key = "brand-$brandName") {

@@ -102,7 +102,14 @@ export const categoryOf = name => name === 'IRON_BIO' ? CATEGORIES[2] : (CATEGOR
 /** Products sorted by brand (no brand last), then name. */
 export const sortProducts = list => [...list].sort((a, b) => (!(a.brand || '').trim() - !(b.brand || '').trim())
   || (a.brand || '').toLowerCase().localeCompare((b.brand || '').toLowerCase()) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-export const productLabel = p => (p.brand || '').trim() ? `${p.brand.trim()} · ${p.name}` : p.name;
+export const productLabel = p => { const b = (p.brand || '').trim(); return b && !p.name.toLowerCase().startsWith(b.toLowerCase()) ? `${b} · ${p.name}` : p.name; };
+/** Products matching every word of the query in brand, name, analysis or type. */
+export function searchProducts(list, q) {
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const sorted = sortProducts(list);
+  if (!words.length) return sorted;
+  return sorted.filter(p => { const hay = `${p.brand || ''} ${p.name} ${p.npk || ''} ${categoryOf(p.category).label}`.toLowerCase(); return words.every(w => hay.includes(w)); });
+}
 export const RATE_UNITS = ['g/m²', 'kg/100 m²', 'kg total', 'mL/100 m²', 'L/100 m²', 'L total', 'kg/ha', 'L/ha'];
 
 // ---------------- AppData helpers ----------------

@@ -1,5 +1,5 @@
-import { html, useState, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Segments, PhotoEditor, parseNum, Modal } from './ui.js';
-import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, sortProducts, productLabel, parseN, productKgPer100, inputCost } from './engine.js';
+import { html, useState, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Segments, PhotoEditor, parseNum, Modal, Icon } from './ui.js';
+import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, sortProducts, productLabel, searchProducts, parseN, productKgPer100, inputCost } from './engine.js';
 import { today } from './store.js';
 
 const defaultZone = all => (multiZone(all) ? currentZone(all).id : ALL_ZONES);
@@ -85,12 +85,10 @@ export function InputDialog({ initial, all, recent, onSave, onClose }) {
     onSave({ id: initial ? initial.id : newId(), date, form, category: category.name, product: product.trim(), rate: r, rateUnit: unit, npk: npk.trim(), notes: notes.trim(),
       reminderMode: mode, intervalDays: iv > 0 ? iv : 0, reminderDone: initial ? !!initial.reminderDone : false, zoneId, photos, productId: np ? np.id : productId }, np);
   };
-  const sorted = sortProducts(all.products);
   return html`<${EntryDialog} title=${initial ? 'Edit entry' : 'Log fertiliser / amendment'} canSave=${!!ok} onSave=${save} onClose=${onClose}>
-    ${all.products.length ? html`<${Select} label="From product library" options=${[0, ...sorted.map(p => p.id)]} value=${productId}
-        display=${id => { const p = all.products.find(x => x.id === id); return p ? productLabel(p) : 'None (type below)'; }}
-        onChange=${id => { const p = all.products.find(x => x.id === id); if (p) fill(p); else setProductId(0); }} />`
-      : !initial && recent.length > 0 && html`<div><div class="label muted mb">Repeat a previous product</div><div class="row wrap">
+    ${all.products.length ? html`<${ProductSearch} products=${all.products} selected=${lib} onPick=${fill} onClear=${() => setProductId(0)} />`
+      : html`<p class="small muted">Your product library is empty. Add products in Logs > Products (or import a spreadsheet there) to pick them here.</p>`}
+    ${!all.products.length && !initial && recent.length > 0 && html`<div><div class="label muted mb">Repeat a previous product</div><div class="row wrap">
         ${recent.slice(0, 6).map(p => html`<button class="chip" onClick=${() => fill({ ...p, id: 0 })}>${p.product}</button>`)}</div></div>`}
     <${DateField} label="Date applied" value=${date} onInput=${setDate} />
     <${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />
@@ -172,4 +170,21 @@ export function ZoneDialog({ zone, onSave, onClose }) {
     <${TextField} label="Name" value=${name} onInput=${setName} />
     <${NumberField} label="Area" value=${area} onInput=${setArea} suffix="m²" />
   <//>`;
+}
+
+/** Type-to-search picker for the product library. */
+export function ProductSearch({ products, selected, onPick, onClear }) {
+  const [q, setQ] = useState('');
+  if (selected) return html`<div class="picked"><div class="grow"><div class="tiny muted">From product library</div><div class="strong">${productLabel(selected)}</div></div>
+    <button class="btn text" onClick=${() => { setQ(''); onClear(); }}>Change</button></div>`;
+  const hits = q.trim() ? searchProducts(products, q) : [];
+  return html`<div class="psearch">
+    <label class="field"><span>Search product library</span>
+      <div class="search-in"><${Icon} name="search" /><input type="search" value=${q} placeholder=${`Name, brand or analysis (${products.length} products)`} autocomplete="off"
+        onInput=${e => setQ(e.target.value)} /></div></label>
+    ${q.trim() && html`<div class="hits">${hits.length ? hits.slice(0, 8).map(p => html`<button class="hit" onClick=${() => { onPick(p); setQ(''); }}>
+        <div class="strong">${productLabel(p)}</div><div class="tiny muted">${[categoryOf(p.category).label, p.npk || null, p.rate > 0 ? `${num(p.rate, 3)} ${p.rateUnit}` : null].filter(Boolean).join(' · ')}</div></button>`)
+      : html`<div class="small muted">No match. Type the product details below instead.</div>`}
+      ${hits.length > 8 && html`<div class="tiny muted">${hits.length - 8} more, keep typing to narrow it down</div>`}</div>`}
+  </div>`;
 }

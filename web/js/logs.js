@@ -1,6 +1,6 @@
 import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip, Modal, toast } from './ui.js';
 import { readProductFile, mergeProducts } from './importer.js';
-import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts } from './engine.js';
+import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts } from './engine.js';
 import { update } from './store.js';
 import { COLORS } from './home.js';
 
@@ -70,6 +70,7 @@ function CalendarView({ data, engine }) {
 export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
   const [del, setDel] = useState(null);
   const [imp, setImp] = useState(null);
+  const [pq, setPq] = useState('');
   const pickImport = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try { const r = await readProductFile(f); if (!r.products.length) throw new Error('No products found in that file.'); setImp(r); }
     catch (err) { toast(`Couldn't read the file: ${err.message}`); } };
@@ -131,11 +132,13 @@ export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
           extra=${[zl(e.zoneId), categoryOf(e.category).label, e.npk ? `NPK ${e.npk}` : null, n != null ? `${num(n, 3)} kg N/100 m²` : null, cost != null ? `$${num(cost, 2)}` : null, e.notes || null].filter(Boolean).join(' · ')}
           onClick=${() => edit(2, e.id)} onDelete=${() => remove('inputs', e.id, 'this entry')} />`; })}`;
   } else if (tab === 4) {
-    const list = sortProducts(all.products);
+    const list = searchProducts(all.products, pq);
+    const searchBox = all.products.length > 0 && html`<label class="field"><div class="search-in"><${Icon} name="search" />
+      <input type="search" value=${pq} placeholder=${`Search ${all.products.length} products`} autocomplete="off" onInput=${e => setPq(e.target.value)} /></div></label>`;
     const showBrands = list.some(p => (p.brand || '').trim());
     let lastBrand = null;
-    body = !list.length ? [html`<${Empty} icon="package" title="No products saved" text="Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you." />`, importBtn]
-      : [importBtn, ...list.map(p => { const b = (p.brand || '').trim(); const head = showBrands && b !== lastBrand; lastBrand = b;
+    body = !all.products.length ? [html`<${Empty} icon="package" title="No products saved" text="Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you." />`, importBtn]
+      : [importBtn, searchBox, !list.length && html`<p class="small muted center">No products match "${pq}".</p>`, ...list.map(p => { const b = (p.brand || '').trim(); const head = showBrands && b !== lastBrand; lastBrand = b;
         return [head && html`<div class="brand-head" key=${'b-' + b}>${b || 'No brand'}</div>`, productCard(p)]; })];
   } else {
     body = waterList();
