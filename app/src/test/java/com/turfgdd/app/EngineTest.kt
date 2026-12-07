@@ -72,6 +72,12 @@ class EngineTest {
 
     @Test fun nitrogenMaths() {
         assertEquals(32.0, parseN("32-0-5")!!, 1e-9)
+        assertEquals(30.0, parseN("~30-0.3-10 (approx)")!!, 1e-9)
+        assertEquals(7.2, parseN("6% Fe + 7.2% N (nitrate)")!!, 1e-9)
+        assertEquals(46.0, parseN("46")!!, 1e-9)
+        assertEquals(20.0, parseN("N 20%")!!, 1e-9)
+        assertEquals(null, parseN("6.3% Fe"))
+        assertEquals(null, parseN("MCPA 150 g/L + dicamba 25 g/L"))
         // 25 g/m² = 2.5 kg/100 m² of 32% N = 0.8 kg N per 100 m²
         val e = InputEntry(1, today.toString(), product = "F", rate = 25.0, rateUnit = "g/m²", npk = "32-0-5")
         assertEquals(0.8, nPer100(e, 100.0)!!, 1e-9)

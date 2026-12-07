@@ -347,7 +347,14 @@ export const clamp01 = v => Math.min(1, Math.max(0, v));
 export const growthPotential = tMean => Math.exp(-0.5 * ((tMean - 31) / 7) ** 2) * 100;
 export const gp = v => (v.tMax != null && v.tMin != null ? growthPotential((v.tMax + v.tMin) / 2) : null);
 export function gpLabel(g) { return g < 10 ? 'Dormant' : g < 30 ? 'Slow growth' : g < 60 ? 'Moderate growth' : g < 85 ? 'Strong growth' : 'Optimal growth'; }
-export function parseN(npk) { const m = /\d+(\.\d+)?/.exec(npk || ''); return m ? parseFloat(m[0]) : null; }
+/** Nitrogen % from an analysis: "32-0-5" -> 32, "6% Fe + 7.2% N" -> 7.2, "46" -> 46. Other text (e.g. "6.3% Fe", "MCPA 150 g/L") -> null. */
+export function parseN(npk) {
+  const t = String(npk || '').trim();
+  let m = /^~?\s*(\d+(?:\.\d+)?)\s*-\s*\d/.exec(t); if (m) return parseFloat(m[1]);
+  m = /(\d+(?:\.\d+)?)\s*%\s*N\b/.exec(t); if (m) return parseFloat(m[1]);
+  m = /\bN\s*:?\s*(\d+(?:\.\d+)?)\s*%/.exec(t); if (m) return parseFloat(m[1]);
+  m = /^(\d+(?:\.\d+)?)\s*%?$/.exec(t); return m ? parseFloat(m[1]) : null;
+}
 export function productKgPer100(rate, unit, area) {
   switch (unit) {
     case 'g/m²': return rate * 0.1;

@@ -40,6 +40,8 @@ t('regulation', () => {
 });
 t('nitrogen', () => {
   near(E.parseN('32-0-5'), 32);
+  near(E.parseN('~30-0.3-10 (approx)'), 30); near(E.parseN('6% Fe + 7.2% N (nitrate)'), 7.2); near(E.parseN('46'), 46); near(E.parseN('N 20%'), 20);
+  if (E.parseN('6.3% Fe') !== null || E.parseN('MCPA 150 g/L + dicamba 25 g/L') !== null) throw new Error('parseN should ignore non-N text');
   const en = { id: 1, date: today, product: 'F', rate: 25, rateUnit: 'g/m²', npk: '32-0-5', category: 'FERT_GRANULAR' };
   near(E.nPer100(en, 100), 0.8, 1e-9);
   const nb = new E.Engine(wx(20), 10, today).nBudget(data({ inputs: [en] }));
