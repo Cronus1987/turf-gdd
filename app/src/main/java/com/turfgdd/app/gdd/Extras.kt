@@ -32,8 +32,14 @@ fun Engine.avgGp(lastDays: Int): Double =
 
 // ---------------- Nitrogen ----------------
 
-/** First number in an analysis string such as "32-0-5", "N 20%", "20.5". */
-fun parseN(npk: String): Double? = Regex("""\d+(\.\d+)?""").find(npk)?.value?.toDoubleOrNull()
+/** Nitrogen % from an analysis: "32-0-5" -> 32, "6% Fe + 7.2% N" -> 7.2, "46" -> 46. Other text (e.g. "6.3% Fe", "MCPA 150 g/L") -> null. */
+fun parseN(npk: String): Double? {
+    val t = npk.trim()
+    Regex("""^~?\s*(\d+(?:\.\d+)?)\s*-\s*\d""").find(t)?.let { return it.groupValues[1].toDouble() }
+    Regex("""(\d+(?:\.\d+)?)\s*%\s*N\b""").find(t)?.let { return it.groupValues[1].toDouble() }
+    Regex("""\bN\s*:?\s*(\d+(?:\.\d+)?)\s*%""").find(t)?.let { return it.groupValues[1].toDouble() }
+    return Regex("""^(\d+(?:\.\d+)?)\s*%?$""").find(t)?.groupValues?.get(1)?.toDouble()
+}
 
 /** Product applied, in kg (or L, assumed ~1 kg/L) per 100 m². */
 fun productKgPer100(rate: Double, unit: String, areaM2: Double): Double? = when (unit) {

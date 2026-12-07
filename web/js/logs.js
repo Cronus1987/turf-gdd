@@ -1,4 +1,5 @@
-import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip } from './ui.js';
+import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip, Modal, toast } from './ui.js';
+import { readProductFile, mergeProducts } from './importer.js';
 import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts } from './engine.js';
 import { update } from './store.js';
 import { COLORS } from './home.js';
@@ -68,6 +69,14 @@ function CalendarView({ data, engine }) {
 
 export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
   const [del, setDel] = useState(null);
+  const [imp, setImp] = useState(null);
+  const pickImport = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { const r = await readProductFile(f); if (!r.products.length) throw new Error('No products found in that file.'); setImp(r); }
+    catch (err) { toast(`Couldn't read the file: ${err.message}`); } };
+  const runImport = () => { let res; update(d => { res = mergeProducts(d.products, imp.products); return { ...d, products: res.list }; });
+    setImp(null); toast(`Imported: ${res.added} new, ${res.updated} updated`); };
+  const importBtn = html`<label class="btn outline" style="align-self:flex-start"><${Icon} name="upload" />Import from spreadsheet
+    <input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="display:none" onChange=${pickImport} /></label>`;
   const zl = id => (multiZone(all) ? zoneName(all, id ?? 0) : null);
   const remove = (key, id, what) => setDel({ what, run: () => update(d => ({ ...d, [key]: d[key].filter(x => x.id !== id) })) });
   const desc = arr => [...arr].sort((a, b) => b.date.localeCompare(a.date));
@@ -125,9 +134,9 @@ export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
     const list = sortProducts(all.products);
     const showBrands = list.some(p => (p.brand || '').trim());
     let lastBrand = null;
-    body = !list.length ? html`<${Empty} icon="package" title="No products saved" text="Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you." />`
-      : list.map(p => { const b = (p.brand || '').trim(); const head = showBrands && b !== lastBrand; lastBrand = b;
-        return [head && html`<div class="brand-head" key=${'b-' + b}>${b || 'No brand'}</div>`, productCard(p)]; });
+    body = !list.length ? [html`<${Empty} icon="package" title="No products saved" text="Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you." />`, importBtn]
+      : [importBtn, ...list.map(p => { const b = (p.brand || '').trim(); const head = showBrands && b !== lastBrand; lastBrand = b;
+        return [head && html`<div class="brand-head" key=${'b-' + b}>${b || 'No brand'}</div>`, productCard(p)]; })];
   } else {
     body = waterList();
   }
@@ -149,6 +158,16 @@ export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
     <div class="tabs">${LOG_TABS.map(([id, l, ic]) => html`<button class=${'chip' + (tab === id ? ' on' : '')} onClick=${() => setTab(id)}><${Icon} name=${ic} />${l}</button>`)}</div>
     <div class=${tab === 5 ? '' : 'col'} style=${{ maxWidth: tab === 5 ? 'none' : '760px', margin: '0 auto' }}>${body}</div>
     ${tab !== 5 && html`<button class="btn fab" onClick=${() => edit(tab, null)}><${Icon} name="plus" />${FAB[tab]}</button>`}
+    ${imp && (() => { const names = new Set(all.products.map(p => p.name.trim().toLowerCase().replace(/\s+/g, ' ')));
+      const upd = imp.products.filter(p => names.has(p.name.trim().toLowerCase().replace(/\s+/g, ' '))).length;
+      const brands = new Set(imp.products.map(p => p.brand).filter(Boolean)).size;
+      return html`<${Modal} title="Import products" onClose=${() => setImp(null)} actions=${html`
+        <button class="btn text" onClick=${() => setImp(null)}>Cancel</button><button class="btn text" onClick=${runImport}>Import</button>`}>
+        <p><b>${imp.products.length}</b> products from <b>${brands}</b> brand${brands === 1 ? '' : 's'}: ${imp.products.length - upd} new, ${upd} will update products you already have (matched by name).</p>
+        ${imp.skipped > 0 && html`<p class="small muted">${imp.skipped} example row${imp.skipped === 1 ? '' : 's'} skipped.</p>`}
+        ${imp.warnings.length > 0 && html`<div class="small muted"><div class="strong">Notes</div>${imp.warnings.slice(0, 12).map(w => html`<div>${w}</div>`)}${imp.warnings.length > 12 && html`<div>…and ${imp.warnings.length - 12} more</div>`}</div>`}
+        <p class="small muted">Products sync to your other devices after import.</p>
+      <//>`; })()}
     ${del && html`<${Confirm} title="Delete?" text=${`Delete ${del.what}? This can't be undone.`} onOk=${del.run} onClose=${() => setDel(null)} />`}
   </div>`;
 }
