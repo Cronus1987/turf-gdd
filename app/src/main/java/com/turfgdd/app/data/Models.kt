@@ -73,7 +73,21 @@ data class Product(
 )
 
 /** "Brand · Name" when a brand is set. */
-fun Product.label(): String = if (brand.isBlank()) name else "$brand · $name"
+fun Product.label(): String = if (brand.isBlank() || name.startsWith(brand.trim(), ignoreCase = true)) name else "${brand.trim()} · $name"
+
+/** Brand A–Z (no brand last), then name. */
+val productOrder: Comparator<Product> = compareBy({ it.brand.isBlank() }, { it.brand.lowercase() }, { it.name.lowercase() })
+
+/** Products matching every word of the query in brand, name, analysis or type. */
+fun searchProducts(list: List<Product>, q: String): List<Product> {
+    val words = q.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+    val sorted = list.sortedWith(productOrder)
+    if (words.isEmpty()) return sorted
+    return sorted.filter { p ->
+        val hay = "${p.brand} ${p.name} ${p.npk} ${InputCategory.of(p.category).label}".lowercase()
+        words.all { hay.contains(it) }
+    }
+}
 
 enum class ModelPreset(val id: String, val label: String, val base: Double, val threshold: Double, val note: String) {
     COUCH_PARKES(

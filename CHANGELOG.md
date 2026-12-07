@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5
+- **Search your product library.** When logging an input, type a name, brand or analysis to find a product and fill in its details. The Products tab has a search box too. Same on the iPad and iPhone.
+- If the library is empty, the log form says where to add products.
+
 ## 2.4
 - **Nitrogen budget fix.** Only nitrogen counts now: an analysis like "6.3% Fe" or "MCPA 150 g/L" no longer adds to your N total. "32-0-5", "7.2% N" and "N 20%" still work.
 - iPad/iPhone web app: **Import from spreadsheet** on the Products tab loads the products template (.xlsx or .csv); products with the same name are updated, not duplicated. Imported products sync to the phone.
