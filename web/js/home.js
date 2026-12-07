@@ -34,7 +34,7 @@ export function SprayCard({ wx, s }) {
     return html`<button class="pill" style=${{ background: w.light.color + Math.round(0x24 * a).toString(16).padStart(2, '0'), opacity: w.passed ? 0.6 : 1 }} onClick=${() => setOpen(w)}>
       <span class="dot" style=${{ background: w.light.color }}></span>
       <span class="label strong nowrap" style=${{ color: w.light.color }}>${w.passed ? 'Passed' : w.light.label}</span>
-      ${w.maxWind != null && html`<span class="small muted nowrap" style="margin-left:auto">${Math.trunc(w.maxWind)}${w.maxGust != null ? '–' + Math.trunc(w.maxGust) : ''} km/h</span>`}</button>`;
+      ${w.maxWind != null && html`<span class="wind small muted nowrap">${Math.trunc(w.maxWind)}${w.maxGust != null ? '–' + Math.trunc(w.maxGust) : ''} km/h</span>`}</button>`;
   };
   return html`<${Card} title="Spray conditions for liquids" icon="wind">
     <div class="strong" style=${{ color: next ? Light.GREEN.color : Light.AMBER.color }}>
