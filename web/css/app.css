@@ -157,3 +157,18 @@ a { color: var(--primary); }
 .field input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .field input[type="date"]::-webkit-datetime-edit { padding: 0; }
 .field { min-width: 0; }
+/* ---------- Phones (iPhone portrait and small screens) ---------- */
+.pill .wind { margin-left: auto; }
+@media (max-width: 560px) {
+  .spray { grid-template-columns: 58px minmax(0, 1fr) minmax(0, 1fr); gap: 5px; }
+  .pill { flex-wrap: wrap; row-gap: 1px; padding: 6px 8px; }
+  .pill .wind { flex-basis: 100%; margin-left: 16px; font-size: 11px; }
+  .home .quick > .btn { flex-direction: column; min-height: 64px; font-size: 13px; gap: 4px; padding: 8px 4px; white-space: normal; min-width: 0; }
+  .card { padding: 14px; }
+}
+/* Phones turned sideways: short screen, so keep things compact */
+@media (max-height: 500px) and (orientation: landscape) {
+  .home { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  nav.bottom button .pill { height: 26px; }
+  nav.bottom { padding-top: 2px; padding-bottom: max(2px, env(safe-area-inset-bottom)); }
+}
