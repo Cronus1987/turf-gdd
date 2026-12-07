@@ -69,7 +69,11 @@ data class Product(
     val reminderMode: String = ReminderMode.AUTO,
     val intervalDays: Int = 0,
     val notes: String = "",
+    val brand: String = "",
 )
+
+/** "Brand · Name" when a brand is set. */
+fun Product.label(): String = if (brand.isBlank()) name else "$brand · $name"
 
 enum class ModelPreset(val id: String, val label: String, val base: Double, val threshold: Double, val note: String) {
     COUCH_PARKES(

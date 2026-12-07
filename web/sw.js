@@ -1,5 +1,5 @@
 // Turf Pilot service worker: offline app shell and push notifications.
-const VERSION = 'tp-6';
+const VERSION = 'tp-7';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'vendor/supabase.js', 'vendor/preact-htm.mjs',
   'js/app.js', 'js/ui.js', 'js/icons.js', 'js/charts.js', 'js/engine.js', 'js/records.js', 'js/store.js', 'js/sync.js', 'js/push.js',
   'js/webpush.js', 'js/home.js', 'js/trends.js', 'js/logs.js', 'js/dialogs.js', 'js/settings.js', 'js/config.js',

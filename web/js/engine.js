@@ -99,6 +99,10 @@ export const CATEGORIES = [
   { name: 'OTHER', label: 'Other', autoGdd: 0, autoMaxDays: 30, why: 'Due after 30 days.' },
 ];
 export const categoryOf = name => name === 'IRON_BIO' ? CATEGORIES[2] : (CATEGORIES.find(c => c.name === name) || CATEGORIES[CATEGORIES.length - 1]);
+/** Products sorted by brand (no brand last), then name. */
+export const sortProducts = list => [...list].sort((a, b) => (!(a.brand || '').trim() - !(b.brand || '').trim())
+  || (a.brand || '').toLowerCase().localeCompare((b.brand || '').toLowerCase()) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+export const productLabel = p => (p.brand || '').trim() ? `${p.brand.trim()} · ${p.name}` : p.name;
 export const RATE_UNITS = ['g/m²', 'kg/100 m²', 'kg total', 'mL/100 m²', 'L/100 m²', 'L total', 'kg/ha', 'L/ha'];
 
 // ---------------- AppData helpers ----------------

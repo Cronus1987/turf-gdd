@@ -1,5 +1,5 @@
 import { html, useState, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Segments, PhotoEditor, parseNum, Modal } from './ui.js';
-import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, parseN, productKgPer100, inputCost } from './engine.js';
+import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, sortProducts, productLabel, parseN, productKgPer100, inputCost } from './engine.js';
 import { today } from './store.js';
 
 const defaultZone = all => (multiZone(all) ? currentZone(all).id : ALL_ZONES);
@@ -85,10 +85,10 @@ export function InputDialog({ initial, all, recent, onSave, onClose }) {
     onSave({ id: initial ? initial.id : newId(), date, form, category: category.name, product: product.trim(), rate: r, rateUnit: unit, npk: npk.trim(), notes: notes.trim(),
       reminderMode: mode, intervalDays: iv > 0 ? iv : 0, reminderDone: initial ? !!initial.reminderDone : false, zoneId, photos, productId: np ? np.id : productId }, np);
   };
-  const sorted = [...all.products].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  const sorted = sortProducts(all.products);
   return html`<${EntryDialog} title=${initial ? 'Edit entry' : 'Log fertiliser / amendment'} canSave=${!!ok} onSave=${save} onClose=${onClose}>
     ${all.products.length ? html`<${Select} label="From product library" options=${[0, ...sorted.map(p => p.id)]} value=${productId}
-        display=${id => (all.products.find(p => p.id === id) || { name: 'None (type below)' }).name}
+        display=${id => { const p = all.products.find(x => x.id === id); return p ? productLabel(p) : 'None (type below)'; }}
         onChange=${id => { const p = all.products.find(x => x.id === id); if (p) fill(p); else setProductId(0); }} />`
       : !initial && recent.length > 0 && html`<div><div class="label muted mb">Repeat a previous product</div><div class="row wrap">
         ${recent.slice(0, 6).map(p => html`<button class="chip" onClick=${() => fill({ ...p, id: 0 })}>${p.product}</button>`)}</div></div>`}
@@ -133,6 +133,7 @@ export function WaterDialog({ initial, all, onSave, onClose }) {
 export function ProductDialog({ initial, onSave, onClose }) {
   const i = initial || {};
   const [name, setName] = useState(i.name || '');
+  const [brand, setBrand] = useState(i.brand || '');
   const [form, setForm] = useState(i.form || InputForm.GRANULAR);
   const [category, setCategory] = useState(categoryOf(i.category || 'FERT_GRANULAR'));
   const [npk, setNpk] = useState(i.npk || '');
@@ -146,8 +147,9 @@ export function ProductDialog({ initial, onSave, onClose }) {
   const [notes, setNotes] = useState(i.notes || '');
   return html`<${EntryDialog} title=${initial ? 'Edit product' : 'Add product'} canSave=${!!name.trim()} onClose=${onClose}
     onSave=${() => onSave({ id: initial ? initial.id : newId(), name: name.trim(), form, category: category.name, npk: npk.trim(), rate: parseNum(rate) || 0, rateUnit: unit,
-      price: parseNum(price) || 0, packSize: parseNum(pack) || 0, packUnit, reminderMode: mode, intervalDays: parseInt(interval, 10) || 0, notes: notes.trim() })}>
+      price: parseNum(price) || 0, packSize: parseNum(pack) || 0, packUnit, reminderMode: mode, intervalDays: parseInt(interval, 10) || 0, notes: notes.trim(), brand: brand.trim() })}>
     <${TextField} label="Product name" value=${name} onInput=${setName} />
+    <${TextField} label="Brand / maker (optional)" value=${brand} onInput=${setBrand} />
     <${Segments} options=${InputForm.all} value=${form} onChange=${f => { setForm(f); setPackUnit(f === InputForm.LIQUID ? 'L' : 'kg'); if (f === InputForm.LIQUID && unit.startsWith('g')) setUnit('mL/100 m²'); }} />
     <${Select} label="Type" options=${CATEGORIES} value=${category} display=${c => c.label} onChange=${setCategory} />
     <${TextField} label="Analysis / NPK, e.g. 32-0-5" value=${npk} onInput=${setNpk} />
