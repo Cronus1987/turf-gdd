@@ -172,3 +172,19 @@ a { color: var(--primary); }
   nav.bottom button .pill { height: 26px; }
   nav.bottom { padding-top: 2px; padding-bottom: max(2px, env(safe-area-inset-bottom)); }
 }
+/* Dialogs: size to the visible screen (iOS 100vh includes the area under Safari's toolbars) */
+.modal { max-height: calc(100vh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+         max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.modal .hd, .modal .ft { flex-shrink: 0; }
+.modal .bd { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
+.modal .ft { border-top: 1px solid var(--line); }
+/* Phones: dialogs become a bottom sheet with Save/Cancel always on screen */
+@media (max-width: 560px) {
+  .modal-bg { align-items: flex-end; padding: calc(env(safe-area-inset-top) + 12px) 0 0; }
+  .modal { max-width: none; border-radius: 24px 24px 0 0;
+           max-height: calc(100vh - env(safe-area-inset-top) - 12px);
+           max-height: calc(100dvh - env(safe-area-inset-top) - 12px); }
+  .modal .hd { padding: 18px 18px 6px; font-size: 20px; }
+  .modal .bd { padding: 6px 18px; }
+  .modal .ft { padding: 10px 16px calc(env(safe-area-inset-bottom) + 10px); }
+}
