@@ -155,8 +155,8 @@ fun InputDialog(initial: InputEntry?, all: AppData, recentProducts: List<InputEn
             unit = p.rateUnit; npk = p.npk; mode = p.reminderMode; interval = p.intervalDays.takeIf { it > 0 }?.toString() ?: ""
         }
         if (all.products.isNotEmpty()) {
-            Dropdown("From product library", listOf(0L) + all.products.sortedBy { it.name.lowercase() }.map { it.id }, productId,
-                { id -> all.products.firstOrNull { it.id == id }?.name ?: "None (type below)" },
+            Dropdown("From product library", listOf(0L) + all.products.sortedWith(compareBy({ it.brand.isBlank() }, { it.brand.lowercase() }, { it.name.lowercase() })).map { it.id }, productId,
+                { id -> all.products.firstOrNull { it.id == id }?.label() ?: "None (type below)" },
                 { id -> val p = all.products.firstOrNull { it.id == id }; if (p != null) fillFrom(p) else productId = 0L })
         } else if (initial == null && recentProducts.isNotEmpty()) {
             Text("Repeat a previous product", style = MaterialTheme.typography.labelMedium)
@@ -240,6 +240,7 @@ fun WaterDialog(initial: WaterEntry?, all: AppData, onSave: (WaterEntry) -> Unit
 @Composable
 fun ProductDialog(initial: Product?, onSave: (Product) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
+    var brand by remember { mutableStateOf(initial?.brand ?: "") }
     var form by remember { mutableStateOf(initial?.form ?: InputForm.GRANULAR) }
     var category by remember { mutableStateOf(InputCategory.of(initial?.category ?: InputCategory.FERT_GRANULAR.name)) }
     var npk by remember { mutableStateOf(initial?.npk ?: "") }
@@ -254,9 +255,10 @@ fun ProductDialog(initial: Product?, onSave: (Product) -> Unit, onDismiss: () ->
     EntryDialog(if (initial == null) "Add product" else "Edit product", name.isNotBlank(),
         onSave = {
             onSave(Product(initial?.id ?: newId(), name.trim(), form, category.name, npk.trim(), rate.d() ?: 0.0, unit,
-                price.d() ?: 0.0, pack.d() ?: 0.0, packUnit, mode, interval.toIntOrNull() ?: 0, notes.trim()))
+                price.d() ?: 0.0, pack.d() ?: 0.0, packUnit, mode, interval.toIntOrNull() ?: 0, notes.trim(), brand.trim()))
         }, onDismiss = onDismiss) {
         OutlinedTextField(name, { name = it }, label = { Text("Product name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(brand, { brand = it }, label = { Text("Brand / maker (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Segments(InputForm.all, form, { form = it; packUnit = if (it == InputForm.LIQUID) "L" else "kg"
             if (it == InputForm.LIQUID && unit.startsWith("g")) unit = "mL/100 m²" })
         Dropdown("Type", InputCategory.entries.toList(), category, { it.label }, { category = it })

@@ -97,9 +97,15 @@ fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (In
                         }
                     }
                     4 -> {
-                        val list = all.products.sortedBy { it.name.lowercase() }
+                        val list = all.products.sortedWith(compareBy({ it.brand.isBlank() }, { it.brand.lowercase() }, { it.name.lowercase() }))
                         if (list.isEmpty()) item { EmptyState(Icons.Filled.Inventory2, "No products saved", "Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you.") }
-                        items(list, key = { it.id }) { p ->
+                        val showBrands = list.any { it.brand.isNotBlank() }
+                        list.groupBy { it.brand.trim().ifBlank { "" } }.entries.forEach { (brandName, group) ->
+                        if (showBrands) item(key = "brand-$brandName") {
+                            Text(brandName.ifBlank { "No brand" }, style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp))
+                        }
+                        items(group, key = { it.id }) { p ->
                             LogCard(
                                 if (p.form == InputForm.LIQUID) Icons.Filled.Opacity else Icons.Filled.Grain, p.name,
                                 listOfNotNull(InputCategory.of(p.category).label, p.npk.ifBlank { null }?.let { "NPK $it" }).joinToString(" · "),
@@ -111,6 +117,7 @@ fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (In
                                 onClick = { onEdit(EditTarget(4, p.id)) },
                                 onDelete = { toDelete = "this product" to { Repo.update { d -> d.copy(products = d.products.filter { it.id != p.id }) } } },
                             )
+                        }
                         }
                     }
                     else -> {

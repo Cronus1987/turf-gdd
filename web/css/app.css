@@ -188,3 +188,5 @@ a { color: var(--primary); }
   .modal .bd { padding: 6px 18px; }
   .modal .ft { padding: 10px 16px calc(env(safe-area-inset-bottom) + 10px); }
 }
+.brand-head { font-size: 14px; font-weight: 600; color: var(--primary); padding: 10px 4px 0; }
+.brand-head:first-child { padding-top: 0; }

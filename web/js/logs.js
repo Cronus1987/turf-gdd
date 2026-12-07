@@ -1,5 +1,5 @@
 import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip } from './ui.js';
-import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01 } from './engine.js';
+import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts } from './engine.js';
 import { update } from './store.js';
 import { COLORS } from './home.js';
 
@@ -122,16 +122,23 @@ export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
           extra=${[zl(e.zoneId), categoryOf(e.category).label, e.npk ? `NPK ${e.npk}` : null, n != null ? `${num(n, 3)} kg N/100 m²` : null, cost != null ? `$${num(cost, 2)}` : null, e.notes || null].filter(Boolean).join(' · ')}
           onClick=${() => edit(2, e.id)} onDelete=${() => remove('inputs', e.id, 'this entry')} />`; })}`;
   } else if (tab === 4) {
-    const list = [...all.products].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    const list = sortProducts(all.products);
+    const showBrands = list.some(p => (p.brand || '').trim());
+    let lastBrand = null;
     body = !list.length ? html`<${Empty} icon="package" title="No products saved" text="Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you." />`
-      : list.map(p => { const used = all.inputs.filter(e => e.productId === p.id).length;
+      : list.map(p => { const b = (p.brand || '').trim(); const head = showBrands && b !== lastBrand; lastBrand = b;
+        return [head && html`<div class="brand-head" key=${'b-' + b}>${b || 'No brand'}</div>`, productCard(p)]; });
+  } else {
+    body = waterList();
+  }
+  function productCard(p) { const used = all.inputs.filter(e => e.productId === p.id).length;
         return html`<${LogCard} key=${p.id} icon=${p.form === InputForm.LIQUID ? 'droplet' : 'wheat'} title=${p.name}
           line=${[categoryOf(p.category).label, p.npk ? `NPK ${p.npk}` : null].filter(Boolean).join(' · ')}
           extra=${[p.rate > 0 ? `Usual rate ${num(p.rate, 3)} ${p.rateUnit}` : null, p.price > 0 && p.packSize > 0 ? `$${num(p.price, 2)} per ${num(p.packSize)} ${p.packUnit}` : null, used ? `Used ${used} time${used === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ') || null}
-          onClick=${() => edit(4, p.id)} onDelete=${() => setDel({ what: 'this product', run: () => update(d => ({ ...d, products: d.products.filter(x => x.id !== p.id) })) })} />`; });
-  } else {
+          onClick=${() => edit(4, p.id)} onDelete=${() => setDel({ what: 'this product', run: () => update(d => ({ ...d, products: d.products.filter(x => x.id !== p.id) })) })} />`; }
+  function waterList() {
     const list = desc(data.water);
-    body = !list.length ? html`<${Empty} icon="droplets" title="No irrigation logged" text="Log irrigation in mm so the water balance on the home screen is accurate. Rainfall is added automatically." />`
+    return !list.length ? html`<${Empty} icon="droplets" title="No irrigation logged" text="Log irrigation in mm so the water balance on the home screen is accurate. Rainfall is added automatically." />`
       : list.map(w => { const rain = engine.day(w.date).rain;
         return html`<${LogCard} key=${w.id} icon="droplets" title=${fmt.pretty(w.date)} photos=${w.photos}
           line=${`${num(w.mm)} mm irrigation${rain != null && rain >= 0.5 ? ` · ${num(rain, 0)} mm rain that day` : ''}`}

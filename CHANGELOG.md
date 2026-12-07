@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3
+- **Brands for products.** Add a brand or maker to each product. The Products list is grouped by brand, and the product picker when logging shows "Brand · Name". Syncs with the iPad.
+- iPad/iPhone web app: phone layout, date box and Save/Cancel fixes.
+
 ## 2.2
 - **Sign in and sync** (Settings > Account & sync). Your logs, products, zones, settings and photos now sync with **Turf Pilot for iPad**, a new web app you add to the iPad's Home Screen. The first time you sign in, your existing logs upload to the cloud.
 - Changes made on the iPad show up on the phone when you open the app (and before the daily reminder check).
