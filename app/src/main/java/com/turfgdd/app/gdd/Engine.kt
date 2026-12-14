@@ -26,7 +26,7 @@ data class DayVal(
 )
 
 enum class Zone(val label: String, val detail: String) {
-    NONE("No application logged", "Log your first Primo Maxx application to start tracking."),
+    NONE("No application logged", "Log your first PGR application to start tracking."),
     BUILDING("Taking effect", "Regulation is building after the application."),
     PEAK("Peak suppression", "Growth regulation is at or near its strongest."),
     SOON("Reapply soon", "Suppression is starting to wane. Plan your next application."),

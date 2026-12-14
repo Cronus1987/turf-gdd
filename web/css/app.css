@@ -198,3 +198,9 @@ a { color: var(--primary); }
 .hit { text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 9px 12px; cursor: pointer; color: inherit; font: inherit; }
 .hit:active { background: var(--secondary-c); }
 .picked { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 8px 8px 12px; }
+/* Home: one key row per lawn zone under the multi-zone PGR gauge */
+.zone-key { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.zone-key .zk { display: flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; padding: 6px 8px; border-radius: 10px; cursor: pointer; min-width: 0; }
+.zone-key .zk .nm { min-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.zone-key .zk .pct { min-width: 34px; text-align: right; }
+.zone-key .zk.on { background: var(--surface-high); } .zone-key .zk.on .nm { font-weight: 600; }

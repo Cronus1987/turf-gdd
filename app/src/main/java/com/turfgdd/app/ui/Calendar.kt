@@ -37,11 +37,11 @@ private val cWater = Color(0xFF0288D1)
 private fun events(data: AppData, engine: Engine): Map<LocalDate, List<CalEvent>> {
     val m = HashMap<LocalDate, MutableList<CalEvent>>()
     fun add(d: LocalDate, e: CalEvent) { m.getOrPut(d) { mutableListOf() } += e }
-    data.primo.forEach { add(it.date.toDate(), CalEvent(cPrimo, "Primo Maxx ${num(it.rateMlPer100m2)} mL/100 m²", false, it.photos)) }
+    data.primo.forEach { add(it.date.toDate(), CalEvent(cPrimo, "PGR ${num(it.rateMlPer100m2)} mL/100 m²", false, it.photos)) }
     data.mows.forEach { add(it.date.toDate(), CalEvent(cMow, "Mowed at ${num(it.heightMm)} mm", false, it.photos)) }
     data.inputs.forEach { add(it.date.toDate(), CalEvent(cInput, "${it.product} ${num(it.rate, 3)} ${it.rateUnit}", false, it.photos)) }
     data.water.forEach { add(it.date.toDate(), CalEvent(cWater, "Irrigation ${num(it.mm)} mm", false, it.photos)) }
-    engine.cycle(data).predicted?.let { if (!it.isBefore(engine.today)) add(it, CalEvent(cPrimo, "Primo reapply due (predicted)", true)) }
+    engine.cycle(data).predicted?.let { if (!it.isBefore(engine.today)) add(it, CalEvent(cPrimo, "PGR reapply due (predicted)", true)) }
     engine.activeDues(data).forEach { d -> d.date?.let { add(it, CalEvent(cInput, "${d.entry.product} due", true)) } }
     return m
 }
@@ -106,7 +106,7 @@ fun CalendarView(data: AppData, engine: Engine) {
         }
         Spacer(Modifier.height(8.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(cPrimo to "Primo", cMow to "Mow", cInput to "Input", cWater to "Irrigation").forEach { (c, l) ->
+            listOf(cPrimo to "PGR", cMow to "Mow", cInput to "Input", cWater to "Irrigation").forEach { (c, l) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(4.dp))
                     Text(l, style = MaterialTheme.typography.labelSmall)

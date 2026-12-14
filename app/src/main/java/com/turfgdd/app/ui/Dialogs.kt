@@ -73,7 +73,7 @@ fun PrimoDialog(initial: PrimoApp?, all: AppData, settings: Settings, lastRate: 
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var photos by remember { mutableStateOf(initial?.photos ?: emptyList()) }
     val r = rate.d(); val a = area.d()
-    EntryDialog(if (initial == null) "Log Primo Maxx" else "Edit application", r != null && r > 0 && a != null && a > 0,
+    EntryDialog(if (initial == null) "Log PGR" else "Edit application", r != null && r > 0 && a != null && a > 0,
         onSave = { onSave(PrimoApp(initial?.id ?: newId(), date.toString(), r!!, a!!, notes.trim(), zoneId, photos)) }, onDismiss = onDismiss) {
         DateField("Date applied", date, { date = it })
         ZoneField(all, zoneId) { zoneId = it; area = num(all.areaFor(it)) }

@@ -4,8 +4,8 @@ import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName,
 import { update } from './store.js';
 import { COLORS } from './home.js';
 
-export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [0, 'Primo', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
-const FAB = { 0: 'Log Primo', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 4: 'Add product' };
+export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [0, 'PGR', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
+const FAB = { 0: 'Log PGR', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 4: 'Add product' };
 
 function LogCard({ icon, title, line, extra, photos, onClick, onDelete, bottom }) {
   return html`<${Card}><div class="log" onClick=${onClick} style="cursor:pointer">
@@ -19,12 +19,12 @@ const CAL = { primo: '#7B1FA2', mow: '#2E7D32', input: '#EF6C00', water: '#0288D
 function events(data, engine) {
   const m = new Map();
   const add = (d, e) => { if (!m.has(d)) m.set(d, []); m.get(d).push(e); };
-  data.primo.forEach(p => add(p.date, { color: CAL.primo, text: `Primo Maxx ${num(p.rateMlPer100m2)} mL/100 m²`, photos: p.photos }));
+  data.primo.forEach(p => add(p.date, { color: CAL.primo, text: `PGR ${num(p.rateMlPer100m2)} mL/100 m²`, photos: p.photos }));
   data.mows.forEach(p => add(p.date, { color: CAL.mow, text: `Mowed at ${num(p.heightMm)} mm`, photos: p.photos }));
   data.inputs.forEach(p => add(p.date, { color: CAL.input, text: `${p.product} ${num(p.rate, 3)} ${p.rateUnit}`, photos: p.photos }));
   data.water.forEach(p => add(p.date, { color: CAL.water, text: `Irrigation ${num(p.mm)} mm`, photos: p.photos }));
   const c = engine.cycle(data);
-  if (c.predicted && c.predicted >= engine.today) add(c.predicted, { color: CAL.primo, text: 'Primo reapply due (predicted)', planned: true });
+  if (c.predicted && c.predicted >= engine.today) add(c.predicted, { color: CAL.primo, text: 'PGR reapply due (predicted)', planned: true });
   engine.activeDues(data).forEach(d => { if (d.date) add(d.date, { color: CAL.input, text: `${d.entry.product} due`, planned: true }); });
   return m;
 }
@@ -55,7 +55,7 @@ function CalendarView({ data, engine }) {
         <div class="grow center title" style="font-size:17px">${fmt.monthYear(month)}</div>
         <button class="iconbtn" onClick=${() => shift(1)}><${Icon} name="chevron-right" /></button></div>
       <div class="cal mt">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => html`<div class="h">${x}</div>`)}${cells}</div>
-      <div class="legend mt">${[['Primo', CAL.primo], ['Mow', CAL.mow], ['Input', CAL.input], ['Irrigation', CAL.water]].map(([l, c]) => html`<span><span class="dot" style=${{ background: c, width: '8px', height: '8px' }}></span> ${l}</span>`)}
+      <div class="legend mt">${[['PGR', CAL.primo], ['Mow', CAL.mow], ['Input', CAL.input], ['Irrigation', CAL.water]].map(([l, c]) => html`<span><span class="dot" style=${{ background: c, width: '8px', height: '8px' }}></span> ${l}</span>`)}
         <span><span class="dot o" style="width:8px;height:8px;border-color:var(--muted)"></span> Due / planned</span></div>
     <//>
     <${Card} title=${fmt.long(sel)}>
@@ -88,7 +88,7 @@ export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
     const yr = list.filter(p => p.date > addDays(engine.today, -365));
     const asc = [...list].reverse();
     const ints = asc.slice(1).map((p, i) => engine.gddBetween(asc[i].date, addDays(p.date, -1)));
-    body = !list.length ? html`<${Empty} icon="flower-2" title="No applications yet" text="Tap + to log your Primo Maxx application and rate." />` : html`
+    body = !list.length ? html`<${Empty} icon="flower-2" title="No applications yet" text="Tap + to log your PGR application and rate." />` : html`
       <${Card} cls="sec"><div class="label">Last 12 months</div><div class="title" style="font-size:17px">${yr.length} applications · ${num(yr.reduce((a, p) => a + p.rateMlPer100m2 * p.areaM2 / 100, 0), 0)} mL product used</div>
         ${ints.length > 0 && html`<div class="small">Average interval ${num(ints.reduce((a, b) => a + b, 0) / ints.length, 0)} GDD (target ${num(data.settings.reapplyGdd)})</div>`}<//>
       ${list.map((p, i) => { const prev = list[i + 1]; const iv = prev ? engine.gddBetween(prev.date, addDays(p.date, -1)) : null;

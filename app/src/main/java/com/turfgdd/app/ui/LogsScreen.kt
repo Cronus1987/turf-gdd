@@ -25,7 +25,7 @@ data class EditTarget(val tab: Int, val id: Long?)
 fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit) {
     // logical ids: 0 Primo, 1 Mowing, 2 Inputs, 3 Water, 4 Products, 5 Calendar
     val tabs = listOf(
-        Triple(5, "Calendar", Icons.Filled.CalendarMonth), Triple(0, "Primo", Icons.Filled.Spa),
+        Triple(5, "Calendar", Icons.Filled.CalendarMonth), Triple(0, "PGR", Icons.Filled.Spa),
         Triple(1, "Mowing", Icons.Filled.ContentCut), Triple(2, "Inputs", Icons.Filled.Science),
         Triple(3, "Water", Icons.Filled.WaterDrop), Triple(4, "Products", Icons.Filled.Inventory2),
     )
@@ -48,7 +48,7 @@ fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (In
                 when (tab) {
                     0 -> {
                         val list = data.primo.sortedByDescending { it.date }
-                        if (list.isEmpty()) item { EmptyState(Icons.Filled.Spa, "No applications yet", "Tap + to log your Primo Maxx application and rate.") }
+                        if (list.isEmpty()) item { EmptyState(Icons.Filled.Spa, "No applications yet", "Tap + to log your PGR application and rate.") }
                         else {
                             item { PrimoSummary(data, engine) }
                             items(list, key = { it.id }) { p ->
@@ -143,7 +143,7 @@ fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (In
             ExtendedFloatingActionButton(
                 onClick = { onEdit(EditTarget(tab, null)) },
                 icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text(when (tab) { 0 -> "Log Primo"; 1 -> "Log mow"; 2 -> "Log input"; 4 -> "Add product"; else -> "Log irrigation" }) },
+                text = { Text(when (tab) { 0 -> "Log PGR"; 1 -> "Log mow"; 2 -> "Log input"; 4 -> "Add product"; else -> "Log irrigation" }) },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
             )
         }

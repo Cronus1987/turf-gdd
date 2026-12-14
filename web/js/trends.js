@@ -37,7 +37,7 @@ function Outlook({ data, engine }) {
   return html`<${Chips} value=${h} onChange=${setH} />
   <div class="grid two mt">
     <${Card} title="Growth regulation outlook" icon="flower-2" cls="span2">
-      <p class="small muted">GDD since your last Primo Maxx application, assuming you reapply each time you hit ${num(s.reapplyGdd)} GDD.</p>
+      <p class="small muted">GDD since your last PGR application, assuming you reapply each time you hit ${num(s.reapplyGdd)} GDD.</p>
       <${TimeChart} dates=${dates} height=${240} markers=${reIdx} series=${[
         { name: 'Forecast (16 d)', values: fc, color: COLORS.forecast, fill: true, unit: ' GDD' },
         { name: 'Climate average', values: nm, color: COLORS.normal, dashed: true, fill: true, unit: ' GDD' }]}
@@ -95,7 +95,7 @@ function History({ data, engine }) {
   return html`<${Chips} value=${range} onChange=${setRange} />
   <div class="grid two mt">
     <${Card} title="Actual growth regulation" icon="flower-2" cls="span2">
-      ${!data.primo.length ? html`<p class="small muted">Log a Primo Maxx application to see your actual regulation cycles here.</p>` : html`
+      ${!data.primo.length ? html`<p class="small muted">Log a PGR application to see your actual regulation cycles here.</p>` : html`
         <p class="small muted">Measured GDD since each application. Peaks above the red line mean the interval was exceeded.</p>
         <${TimeChart} dates=${dates} height=${220} markers=${appIdx} series=${[{ name: 'GDD since application', values: hist.map(x => x[1]), color: COLORS.actual, fill: true, unit: ' GDD' }]}
           hLines=${[{ y: s.reapplyGdd, color: COLORS.danger, label: `Reapply ${num(s.reapplyGdd)}` }]} />

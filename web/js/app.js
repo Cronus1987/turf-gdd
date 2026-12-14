@@ -111,7 +111,8 @@ function App() {
       ${st.loading ? html`<div class="spin" style="margin:9px"></div>` : html`<button class="iconbtn" aria-label="Refresh" onClick=${() => refreshWeather(true)}><${Icon} name="refresh-cw" /></button>`}
     </header>
     <main>
-      ${screen === 'home' && html`<${HomeScreen} data=${data} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit} />`}
+      ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit}
+        onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))} />`}
       ${screen === 'trends' && html`<${TrendsScreen} data=${data} engine=${engine} />`}
       ${screen === 'logs' && html`<${LogsScreen} data=${data} all=${all} engine=${engine} tab=${logTab} setTab=${setLogTab} edit=${openEdit} />`}
       ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} />`}

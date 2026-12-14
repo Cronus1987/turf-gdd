@@ -40,7 +40,7 @@ object Notifier {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Turf reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Primo Maxx reapplication, fertiliser, mowing and weather reminders"
+                    description = "PGR reapplication, fertiliser, mowing and weather reminders"
                 }
             )
         }
@@ -138,10 +138,10 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                         val pct = (c.fraction * 100).toInt()
                         val predicted = c.predicted?.format(fmt) ?: "soon"
                         if (c.fraction >= 1.0) {
-                            once("primo-due-${last.id}${sfx(last.zoneId)}", "${pre}Time to reapply Primo Maxx",
+                            once("primo-due-${last.id}${sfx(last.zoneId)}", "${pre}Time to reapply PGR",
                                 "${c.gddSince.toInt()} of ${c.threshold.toInt()} GDD since ${LocalDate.parse(last.date).format(fmt)}. Reapply now to avoid rebound growth.")
                         } else if (pct >= s.warnPercent) {
-                            once("primo-warn-${last.id}${sfx(last.zoneId)}", "${pre}Primo Maxx reapply coming up",
+                            once("primo-warn-${last.id}${sfx(last.zoneId)}", "${pre}PGR reapply coming up",
                                 "$pct% of the interval used (${c.gddSince.toInt()}/${c.threshold.toInt()} GDD). Predicted reapply: $predicted.")
                         }
                     }
@@ -181,7 +181,7 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                         "Forecast high of ${it.toInt()}°C. Check irrigation and avoid spraying in the heat of the day.") }
                     tmr.rain?.let { r ->
                         if (r >= 10.0 && primoSoonAny) once("rain-${tmr.date}", "Heavy rain forecast tomorrow",
-                            "${r.toInt()} mm forecast. Your Primo Maxx reapplication is due within 3 days, so consider timing it around the rain.")
+                            "${r.toInt()} mm forecast. Your PGR reapplication is due within 3 days, so consider timing it around the rain.")
                     }
                 }
             }
@@ -197,7 +197,7 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 val good = com.turfgdd.app.gdd.Spray.windows(Repo.weather.value, s, days = 2, now = now)
                     .firstOrNull { !it.passed && it.light == com.turfgdd.app.gdd.Light.GREEN }
                 if (good != null) {
-                    val what = if (primoSoonAny) "Primo Maxx" else "your liquid application"
+                    val what = if (primoSoonAny) "PGR" else "your liquid application"
                     val day = if (good.date == today) "Today" else "Tomorrow"
                     once("spray-${good.date}-${good.morning}", "Good spray window: $day ${good.label}",
                         "Light wind (${good.maxWind?.toInt() ?: "?"} km/h) and no rain expected. A good time for $what.")

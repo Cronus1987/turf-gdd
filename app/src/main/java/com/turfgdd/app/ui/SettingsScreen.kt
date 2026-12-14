@@ -135,7 +135,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         SectionCard(title = "Lawn zones", icon = Icons.Filled.Layers,
             action = { TextButton(onClick = { editZone = Zone(0, "", 50.0) }) { Text("Add") } }) {
             Text("Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, " +
-                "Primo cycle and logs. Entries logged to \"All zones\" count for every zone.",
+                "PGR cycle and logs. Entries logged to \"All zones\" count for every zone.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             data.zoneList().forEach { z ->
@@ -171,13 +171,13 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         }
 
         SectionCard(title = "Lawn & product", icon = Icons.Filled.Grass) {
-            SettingNumber("Usual Primo Maxx rate", s.defaultRateMl, "mL/100 m²", supporting = "Pre-fills new applications. 0 = use last rate", min = 0.0) { v ->
+            SettingNumber("Usual PGR rate", s.defaultRateMl, "mL/100 m²", supporting = "Pre-fills new applications. 0 = use last rate", min = 0.0) { v ->
                 set { it.copy(defaultRateMl = v) }
             }
             Spacer(Modifier.height(8.dp))
             SettingNumber("Product concentration", s.primoConcGPerL, "g/L trinexapac-ethyl", min = 1.0) { v -> set { it.copy(primoConcGPerL = v) } }
             Spacer(Modifier.height(8.dp))
-            SettingNumber("Primo Maxx price", s.primoPricePerL, "$ per litre", supporting = "Optional, for season cost. 0 = off", min = 0.0) { v ->
+            SettingNumber("PGR price", s.primoPricePerL, "$ per litre", supporting = "Optional, for season cost. 0 = off", min = 0.0) { v ->
                 set { it.copy(primoPricePerL = v) }
             }
             Spacer(Modifier.height(8.dp))
@@ -185,9 +185,9 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         }
 
         SectionCard(title = "Notifications", icon = Icons.Filled.Notifications) {
-            SwitchRow("Primo Maxx reapply", "Early warning and when the interval is reached", s.primoNotify) { v -> set { it.copy(primoNotify = v) } }
+            SwitchRow("PGR reapply", "Early warning and when the interval is reached", s.primoNotify) { v -> set { it.copy(primoNotify = v) } }
             SwitchRow("Fertiliser & amendments", "When an input with a reminder is due", s.inputNotify) { v -> set { it.copy(inputNotify = v) } }
-            SwitchRow("Weather alerts", "Frost, heat (38°C+), heavy rain near a Primo due date", s.weatherAlerts) { v -> set { it.copy(weatherAlerts = v) } }
+            SwitchRow("Weather alerts", "Frost, heat (38°C+), heavy rain near a PGR due date", s.weatherAlerts) { v -> set { it.copy(weatherAlerts = v) } }
             SwitchRow("Seasonal timing alerts", "Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window", s.soilAlerts) { v -> set { it.copy(soilAlerts = v) } }
             Spacer(Modifier.height(8.dp))
             SettingNumber("Mow reminder after", s.mowReminderDays.toDouble(), "days", supporting = "0 = off", min = 0.0, max = 60.0) { v ->
@@ -226,7 +226,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             SettingNumber("Max wind speed", s.maxWindKmh, "km/h", supporting = "Red above this; amber above 75% of it, or when gusty", min = 5.0, max = 60.0) { v ->
                 set { it.copy(maxWindKmh = v) }
             }
-            SwitchRow("Good spray window alerts", "When Primo or a liquid input is due within 3 days and a green window is coming up", s.sprayAlerts) { v ->
+            SwitchRow("Good spray window alerts", "When PGR or a liquid input is due within 3 days and a green window is coming up", s.sprayAlerts) { v ->
                 set { it.copy(sprayAlerts = v) }
             }
         }

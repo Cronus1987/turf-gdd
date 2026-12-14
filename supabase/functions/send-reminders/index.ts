@@ -103,6 +103,17 @@ const CATEGORIES = [
   { name: 'OTHER', label: 'Other', autoGdd: 0, autoMaxDays: 30, why: 'Due after 30 days.' },
 ];
 const categoryOf = name => name === 'IRON_BIO' ? CATEGORIES[2] : (CATEGORIES.find(c => c.name === name) || CATEGORIES[CATEGORIES.length - 1]);
+/** Products sorted by brand (no brand last), then name. */
+const sortProducts = list => [...list].sort((a, b) => (!(a.brand || '').trim() - !(b.brand || '').trim())
+  || (a.brand || '').toLowerCase().localeCompare((b.brand || '').toLowerCase()) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+const productLabel = p => { const b = (p.brand || '').trim(); return b && !p.name.toLowerCase().startsWith(b.toLowerCase()) ? `${b} · ${p.name}` : p.name; };
+/** Products matching every word of the query in brand, name, analysis or type. */
+function searchProducts(list, q) {
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const sorted = sortProducts(list);
+  if (!words.length) return sorted;
+  return sorted.filter(p => { const hay = `${p.brand || ''} ${p.name} ${p.npk || ''} ${categoryOf(p.category).label}`.toLowerCase(); return words.every(w => hay.includes(w)); });
+}
 const RATE_UNITS = ['g/m²', 'kg/100 m²', 'kg total', 'mL/100 m²', 'L/100 m²', 'L total', 'kg/ha', 'L/ha'];
 
 // ---------------- AppData helpers ----------------
@@ -135,7 +146,7 @@ const latest = arr => maxBy(arr, x => x.date);
 // ---------------- GDD engine ----------------
 const Src = { ACTUAL: 'ACTUAL', FORECAST: 'FORECAST', NORMAL: 'NORMAL' };
 const ZONES = {
-  NONE: { label: 'No application logged', detail: 'Log your first Primo Maxx application to start tracking.', color: '#9E9E9E' },
+  NONE: { label: 'No application logged', detail: 'Log your first PGR application to start tracking.', color: '#9E9E9E' },
   BUILDING: { label: 'Taking effect', detail: 'Regulation is building after the application.', color: '#66BB6A' },
   PEAK: { label: 'Peak suppression', detail: 'Growth regulation is at or near its strongest.', color: '#2E7D32' },
   SOON: { label: 'Reapply soon', detail: 'Suppression is starting to wane. Plan your next application.', color: '#F9A825' },
@@ -347,7 +358,14 @@ const clamp01 = v => Math.min(1, Math.max(0, v));
 const growthPotential = tMean => Math.exp(-0.5 * ((tMean - 31) / 7) ** 2) * 100;
 const gp = v => (v.tMax != null && v.tMin != null ? growthPotential((v.tMax + v.tMin) / 2) : null);
 function gpLabel(g) { return g < 10 ? 'Dormant' : g < 30 ? 'Slow growth' : g < 60 ? 'Moderate growth' : g < 85 ? 'Strong growth' : 'Optimal growth'; }
-function parseN(npk) { const m = /\d+(\.\d+)?/.exec(npk || ''); return m ? parseFloat(m[0]) : null; }
+/** Nitrogen % from an analysis: "32-0-5" -> 32, "6% Fe + 7.2% N" -> 7.2, "46" -> 46. Other text (e.g. "6.3% Fe", "MCPA 150 g/L") -> null. */
+function parseN(npk) {
+  const t = String(npk || '').trim();
+  let m = /^~?\s*(\d+(?:\.\d+)?)\s*-\s*\d/.exec(t); if (m) return parseFloat(m[1]);
+  m = /(\d+(?:\.\d+)?)\s*%\s*N\b/.exec(t); if (m) return parseFloat(m[1]);
+  m = /\bN\s*:?\s*(\d+(?:\.\d+)?)\s*%/.exec(t); if (m) return parseFloat(m[1]);
+  m = /^(\d+(?:\.\d+)?)\s*%?$/.exec(t); return m ? parseFloat(m[1]) : null;
+}
 function productKgPer100(rate, unit, area) {
   switch (unit) {
     case 'g/m²': return rate * 0.1;
@@ -466,9 +484,9 @@ function checkReminders(all, wx, nowLocal) {
       if (c.last) {
         const pct = Math.trunc(c.fraction * 100);
         const predicted = c.predicted ? fmt.pretty(c.predicted) : 'soon';
-        if (c.fraction >= 1) once(`primo-due-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}Time to reapply Primo Maxx`,
+        if (c.fraction >= 1) once(`primo-due-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}Time to reapply PGR`,
           `${Math.trunc(c.gddSince)} of ${Math.trunc(c.threshold)} GDD since ${fmt.pretty(c.last.date)}. Reapply now to avoid rebound growth.`);
-        else if (pct >= s.warnPercent) once(`primo-warn-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}Primo Maxx reapply coming up`,
+        else if (pct >= s.warnPercent) once(`primo-warn-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}PGR reapply coming up`,
           `${pct}% of the interval used (${Math.trunc(c.gddSince)}/${Math.trunc(c.threshold)} GDD). Predicted reapply: ${predicted}.`);
         if (c.predicted && c.predicted <= addDays(today, 3)) primoSoonAny = true;
       }
@@ -489,7 +507,7 @@ function checkReminders(all, wx, nowLocal) {
     if (t.src !== Src.NORMAL) {
       if (t.tMin != null && t.tMin <= 1) once(`frost-${t.date}`, 'Frost likely tomorrow', `Forecast low of ${Math.trunc(t.tMin)}°C. Keep foot and mower traffic off frosted couch until it thaws.`);
       if (t.tMax != null && t.tMax >= 38) once(`heat-${t.date}`, 'Heat stress day tomorrow', `Forecast high of ${Math.trunc(t.tMax)}°C. Check irrigation and avoid spraying in the heat of the day.`);
-      if (t.rain != null && t.rain >= 10 && primoSoonAny) once(`rain-${t.date}`, 'Heavy rain forecast tomorrow', `${Math.trunc(t.rain)} mm forecast. Your Primo Maxx reapplication is due within 3 days, so consider timing it around the rain.`);
+      if (t.rain != null && t.rain >= 10 && primoSoonAny) once(`rain-${t.date}`, 'Heavy rain forecast tomorrow', `${Math.trunc(t.rain)} mm forecast. Your PGR reapplication is due within 3 days, so consider timing it around the rain.`);
     }
   }
   if (s.soilAlerts && engine.hasWeather) {
@@ -499,7 +517,7 @@ function checkReminders(all, wx, nowLocal) {
   if (s.sprayAlerts && (primoSoonAny || liquidSoonAny)) {
     const good = nextGood(sprayWindows(wx, s, 2, nowLocal));
     if (good) {
-      const what = primoSoonAny ? 'Primo Maxx' : 'your liquid application';
+      const what = primoSoonAny ? 'PGR' : 'your liquid application';
       const day = good.date === today ? 'Today' : 'Tomorrow';
       once(`spray-${good.date}-${good.morning}`, `Good spray window: ${day} ${good.label}`,
         `Light wind (${good.maxWind != null ? Math.trunc(good.maxWind) : '?'} km/h) and no rain expected. A good time for ${what}.`);

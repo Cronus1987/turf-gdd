@@ -1,7 +1,7 @@
 {
   "name": "Turf Pilot",
   "short_name": "Turf Pilot",
-  "description": "Primo Maxx GDD tracker, spray conditions and lawn logs",
+  "description": "PGR GDD tracker, spray conditions and lawn logs",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
