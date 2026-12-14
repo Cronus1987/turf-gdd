@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.7
+- **Cleaner Home.** The zone picker under the title is gone from Home. Tap a zone in the PGR key on the gauge card to switch zones instead. Trends and Logs still have the picker.
+- **Today's temperatures up front.** The first Home tile now shows today's min / max as the big number, with today's GDD underneath.
+
+## 2.6
+- **PGR instead of Primo.** The app now says "PGR" (plant growth regulator) instead of "Primo" or "Primo Maxx": Home, the PGR log tab, buttons, reminders, calendar and the widget. Your logs are unchanged.
+- **All zones on one gauge.** With more than one lawn zone, the Home gauge shows a ring per zone, each in its own colour, with a key listing each zone's GDD and %. Tap a zone in the key to switch to it.
+
 ## 2.5
 - **Search your product library.** When logging an input, type a name, brand or analysis to find a product and fill in its details. The Products tab has a search box too. Same on the iPad and iPhone.
 - If the library is empty, the log form says where to add products.

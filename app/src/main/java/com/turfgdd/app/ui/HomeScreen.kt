@@ -184,8 +184,9 @@ fun HomeScreen(
             val soil = t.soil ?: last7.lastOrNull { it.soil != null }?.soil
             val gp7 = engine.avgGp(7)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile("Today's GDD", num(t.gdd, 1),
+                StatTile("Today's min / max",
                     "${t.tMin?.let { num(it, 0) } ?: "–"}° / ${t.tMax?.let { num(it, 0) } ?: "–"}°",
+                    "${num(t.gdd, 1)} GDD today",
                     Icons.Filled.WbSunny, Palette.warn, Modifier.weight(1f))
                 StatTile("Soil temp 6 cm", soil?.let { "${num(it, 1)}°C" } ?: "–",
                     if (soil == null) null else if (soil < 10) "Too cool for growth" else if (soil < 18) "Slow growth" else "Active",

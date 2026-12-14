@@ -123,7 +123,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
     const nb = engine.nBudget(data);
     const days = engine.range(today, addDays(today, 6));
     W.stats = html`<div class="stats">
-        <${Stat} title="Today's GDD" value=${num(t.gdd, 1)} sub=${`${t.tMin != null ? num(t.tMin, 0) : '–'}° / ${t.tMax != null ? num(t.tMax, 0) : '–'}°`} icon="sun" color=${COLORS.warn} />
+        <${Stat} title="Today's min / max" value=${`${t.tMin != null ? num(t.tMin, 0) : '–'}° / ${t.tMax != null ? num(t.tMax, 0) : '–'}°`} sub=${`${num(t.gdd, 1)} GDD today`} icon="sun" color=${COLORS.warn} />
         <${Stat} title="Soil temp 6 cm" value=${soil != null ? `${num(soil, 1)}°C` : '–'} sub=${soil == null ? null : soil < 10 ? 'Too cool for growth' : soil < 18 ? 'Slow growth' : 'Active'} icon="thermometer" color=${COLORS.soil} />
         <${Stat} title="Growth potential (7 d)" value=${`${num(gp7, 0)}%`} sub=${gpLabel(gp7)} icon="sprout" color="var(--primary)" />
         <${Stat} title="Water balance 7 d" value=${`${bal >= 0 ? '+' : ''}${num(bal, 0)} mm`} sub=${`Rain ${num(rain7, 0)} + irrig ${num(irr7, 0)} − use ${num(use7, 0)}`} icon="droplets" color=${bal < -10 ? COLORS.danger : COLORS.rain} />
