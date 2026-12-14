@@ -105,7 +105,7 @@ function App() {
   return html`<div class="shell">
     <header class="top">
       <div class="grow"><h1>${title}</h1>
-        ${multiZone(all) && screen !== 'settings' ? html`<${ZoneSwitcher} all=${all} />`
+        ${multiZone(all) && screen !== 'settings' && screen !== 'home' ? html`<${ZoneSwitcher} all=${all} />`
           : screen === 'home' ? html`<div class="sub">${all.settings.locationName}${st.wx && st.wx.currentTemp != null ? ` · ${num(st.wx.currentTemp, 0)}°C now` : ''}</div>` : null}</div>
       ${st.session && html`<span title=${st.sync.error || ''} style=${{ color: st.sync.status === 'error' ? 'var(--danger)' : 'var(--muted)' }}><${Icon} name=${st.sync.status === 'error' ? 'cloud-off' : syncing ? 'cloud-upload' : 'cloud'} /></span>`}
       ${st.loading ? html`<div class="spin" style="margin:9px"></div>` : html`<button class="iconbtn" aria-label="Refresh" onClick=${() => refreshWeather(true)}><${Icon} name="refresh-cw" /></button>`}

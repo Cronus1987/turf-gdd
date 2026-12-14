@@ -1,8 +1,8 @@
 # Turf Pilot
 
-Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing **Primo Maxx** (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
+Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.2** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.7** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -14,15 +14,15 @@ Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`),
 
 ## Features
 
-### Primo Maxx
-- **Cycle gauge** on Home: GDD since your last application, a status (taking effect, peak, reapply soon, due, overdue) and a predicted reapply date. A badge shows whether the date comes from measured, forecast or climate-average data.
+### Plant growth regulator (PGR)
+- **Cycle gauge** on Home: GDD since your last PGR application, with one coloured ring per lawn zone and a key (tap a zone to switch to it), a status (taking effect, peak, reapply soon, due, overdue) and a predicted reapply date. A badge shows whether the date comes from measured, forecast or climate-average data.
 - **Dose calculator**: product needed for your area, L/ha, g a.i./ha and optional cost.
 - **Outlook (30 d to 1 yr)**: projected regulation cycles with reapply dates, an estimated **growth regulation %**, growth potential, daily GDD and temperature outlook. The first 16 days come from the Open-Meteo forecast. After that the app uses a 10-year climate average, shown dashed and labelled.
 - **History**: actual regulation cycles with application markers, temperatures (max, min and soil), growth potential, daily GDD, rain and irrigation.
 
 ### Spray conditions
 - A **traffic light** covers your morning and evening spray windows for the next 7 days. Each window is rated on wind, gusts, Delta T, rain chance (during and in the 3 hours after) and heat. You can tap a window for hourly detail.
-- An alert tells you about a good window when Primo or a liquid input is due within 3 days.
+- An alert tells you about a good window when PGR or a liquid input is due within 3 days.
 
 ### Nutrition and inputs
 - **Fertiliser and amendment log** (granular or liquid, type, product, rate, NPK). Iron, seaweed/biostimulant, wetting agent, herbicides, fungicide/insecticide, amendments and topdressing are separate types.
@@ -35,7 +35,7 @@ Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`),
 - **Irrigation log** (mm) feeding a 7-day water balance (rain + irrigation − 0.6 × ET₀).
 - **Photos** on any entry, from the gallery or the camera.
 - **Calendar** of everything logged plus upcoming due dates.
-- **Lawn zones** (for example front and back), each with its own area, Primo cycle, logs and reminders.
+- **Lawn zones** (for example front and back), each with its own area, PGR cycle, logs and reminders.
 
 ### Seasonal and weather
 - **Growth potential** (warm-season model, peak at a 31 °C mean) and soil temperature on Home.
@@ -43,7 +43,7 @@ Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`),
 - Frost, heat (38 °C+) and heavy-rain alerts, plus a 7-day forecast strip.
 
 ### App
-- Daily notifications at a time you choose, plus a **home-screen widget** (Primo %, next reapply, next spray light).
+- Daily notifications at a time you choose, plus a **home-screen widget** (PGR %, next reapply, next spray light).
 - Light, dark or system theme, with optional Material You colour.
 - **Backup**: a .zip with photos (manual export/restore), plus optional weekly automatic backups to a folder (keeps the latest 4).
 

@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
                     title = {
                         Column {
                             Text(screen.title)
-                            if (allData.multiZone && screen != Screen.SETTINGS) ZoneSwitcher(allData)
+                            if (allData.multiZone && screen != Screen.SETTINGS && screen != Screen.HOME) ZoneSwitcher(allData)
                             else if (screen == Screen.HOME) Text(
                                 data.settings.locationName + (wx?.currentTemp?.let { " · ${num(it, 0)}°C now" } ?: ""),
                                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
