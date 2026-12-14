@@ -121,13 +121,14 @@ class MainActivity : ComponentActivity() {
                 when (screen) {
                     Screen.HOME -> PullToRefreshBox(isRefreshing = loading, onRefresh = { scope.launch { Repo.refreshWeather(force = true) } }) {
                         HomeScreen(
-                            data, wx, engine,
+                            data, allData, wx, engine,
                             onLogPrimo = { edit = EditTarget(0, null) },
                             onLogMow = { edit = EditTarget(1, null) },
                             onLogInput = { edit = EditTarget(2, null) },
                             onLogWater = { edit = EditTarget(3, null) },
                             onOpenCharts = { screen = Screen.TRENDS },
                             onOpenInputs = { logTab = 2; screen = Screen.LOGS },
+                            onSelectZone = { id -> Repo.update { it.copy(settings = it.settings.copy(selectedZoneId = id)) } },
                         )
                     }
                     Screen.TRENDS -> ChartsScreen(data, wx, engine)

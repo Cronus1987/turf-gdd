@@ -240,7 +240,34 @@ private fun LegendItem(name: String, color: Color, dashed: Boolean) {
     }
 }
 
-/** Big circular gauge for the Primo cycle. */
+/** Fixed colour per lawn zone, in zone order (same palette as the web app). */
+val ZoneColors = listOf(
+    Color(0xFF257DE0), Color(0xFFF47230), Color(0xFF00B894), Color(0xFFF2A600),
+    Color(0xFFEE7FAC), Color(0xFF008A17), Color(0xFF6A4CE2), Color(0xFFEC4647),
+)
+
+/** Concentric gauge: one ring per lawn zone, outermost = first zone. */
+@Composable
+fun MultiZoneGauge(fractions: List<Double>, colors: List<Color>, track: Color, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val n = fractions.size.coerceAtLeast(1)
+            val sw = (if (n <= 2) 13.dp else if (n <= 4) 9.dp else 6.dp).toPx()
+            val gap = 3.dp.toPx()
+            for (i in fractions.indices) {
+                val d = min(size.width, size.height) - sw - 2 * i * (sw + gap)
+                if (d <= sw) break
+                val tl = Offset((size.width - d) / 2, (size.height - d) / 2)
+                drawArc(track, 135f, 270f, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
+                val sweep = 270f * fractions[i].toFloat().coerceIn(0f, 1f)
+                if (sweep > 0) drawArc(colors[i], 135f, sweep, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
+            }
+        }
+        content()
+    }
+}
+
+/** Big circular gauge for the PGR cycle. */
 @Composable
 fun CycleGauge(fraction: Double, color: Color, track: Color, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val anim by androidx.compose.animation.core.animateFloatAsState(

@@ -19,7 +19,7 @@ export function PrimoDialog({ initial, all, settings, lastRate, onSave, onClose 
   const [photos, setPhotos] = useState(initial ? initial.photos || [] : []);
   const r = parseNum(rate), a = parseNum(area);
   const ok = r != null && r > 0 && a != null && a > 0;
-  return html`<${EntryDialog} title=${initial ? 'Edit application' : 'Log Primo Maxx'} canSave=${ok} onClose=${onClose}
+  return html`<${EntryDialog} title=${initial ? 'Edit application' : 'Log PGR'} canSave=${ok} onClose=${onClose}
     onSave=${() => onSave({ id: initial ? initial.id : newId(), date, rateMlPer100m2: r, areaM2: a, notes: notes.trim(), zoneId, photos })}>
     <${DateField} label="Date applied" value=${date} onInput=${setDate} />
     <${ZoneField} all=${all} zoneId=${zoneId} onChange=${z => { setZone(z); setArea(num(areaFor(all, z))); }} />

@@ -142,7 +142,7 @@ export const latest = arr => maxBy(arr, x => x.date);
 // ---------------- GDD engine ----------------
 export const Src = { ACTUAL: 'ACTUAL', FORECAST: 'FORECAST', NORMAL: 'NORMAL' };
 export const ZONES = {
-  NONE: { label: 'No application logged', detail: 'Log your first Primo Maxx application to start tracking.', color: '#9E9E9E' },
+  NONE: { label: 'No application logged', detail: 'Log your first PGR application to start tracking.', color: '#9E9E9E' },
   BUILDING: { label: 'Taking effect', detail: 'Regulation is building after the application.', color: '#66BB6A' },
   PEAK: { label: 'Peak suppression', detail: 'Growth regulation is at or near its strongest.', color: '#2E7D32' },
   SOON: { label: 'Reapply soon', detail: 'Suppression is starting to wane. Plan your next application.', color: '#F9A825' },
@@ -480,9 +480,9 @@ export function checkReminders(all, wx, nowLocal) {
       if (c.last) {
         const pct = Math.trunc(c.fraction * 100);
         const predicted = c.predicted ? fmt.pretty(c.predicted) : 'soon';
-        if (c.fraction >= 1) once(`primo-due-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}Time to reapply Primo Maxx`,
+        if (c.fraction >= 1) once(`primo-due-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}Time to reapply PGR`,
           `${Math.trunc(c.gddSince)} of ${Math.trunc(c.threshold)} GDD since ${fmt.pretty(c.last.date)}. Reapply now to avoid rebound growth.`);
-        else if (pct >= s.warnPercent) once(`primo-warn-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}Primo Maxx reapply coming up`,
+        else if (pct >= s.warnPercent) once(`primo-warn-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}PGR reapply coming up`,
           `${pct}% of the interval used (${Math.trunc(c.gddSince)}/${Math.trunc(c.threshold)} GDD). Predicted reapply: ${predicted}.`);
         if (c.predicted && c.predicted <= addDays(today, 3)) primoSoonAny = true;
       }
@@ -503,7 +503,7 @@ export function checkReminders(all, wx, nowLocal) {
     if (t.src !== Src.NORMAL) {
       if (t.tMin != null && t.tMin <= 1) once(`frost-${t.date}`, 'Frost likely tomorrow', `Forecast low of ${Math.trunc(t.tMin)}°C. Keep foot and mower traffic off frosted couch until it thaws.`);
       if (t.tMax != null && t.tMax >= 38) once(`heat-${t.date}`, 'Heat stress day tomorrow', `Forecast high of ${Math.trunc(t.tMax)}°C. Check irrigation and avoid spraying in the heat of the day.`);
-      if (t.rain != null && t.rain >= 10 && primoSoonAny) once(`rain-${t.date}`, 'Heavy rain forecast tomorrow', `${Math.trunc(t.rain)} mm forecast. Your Primo Maxx reapplication is due within 3 days, so consider timing it around the rain.`);
+      if (t.rain != null && t.rain >= 10 && primoSoonAny) once(`rain-${t.date}`, 'Heavy rain forecast tomorrow', `${Math.trunc(t.rain)} mm forecast. Your PGR reapplication is due within 3 days, so consider timing it around the rain.`);
     }
   }
   if (s.soilAlerts && engine.hasWeather) {
@@ -513,7 +513,7 @@ export function checkReminders(all, wx, nowLocal) {
   if (s.sprayAlerts && (primoSoonAny || liquidSoonAny)) {
     const good = nextGood(sprayWindows(wx, s, 2, nowLocal));
     if (good) {
-      const what = primoSoonAny ? 'Primo Maxx' : 'your liquid application';
+      const what = primoSoonAny ? 'PGR' : 'your liquid application';
       const day = good.date === today ? 'Today' : 'Tomorrow';
       once(`spray-${good.date}-${good.morning}`, `Good spray window: ${day} ${good.label}`,
         `Light wind (${good.maxWind != null ? Math.trunc(good.maxWind) : '?'} km/h) and no rain expected. A good time for ${what}.`);

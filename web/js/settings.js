@@ -40,9 +40,9 @@ function PushCard({ s }) {
       </div>
       ${run && html`<p class="tiny muted">${run.last_date ? `Last daily check: ${fmt.pretty(run.last_date)}` : ''}${run.last_error ? ` · Last error: ${run.last_error}` : ''}</p>`}`}
     <hr />
-    <${Switch} title="Primo Maxx reapply" sub="Early warning and when the interval is reached" checked=${s.primoNotify} onChange=${v => setS(x => ({ ...x, primoNotify: v }))} />
+    <${Switch} title="PGR reapply" sub="Early warning and when the interval is reached" checked=${s.primoNotify} onChange=${v => setS(x => ({ ...x, primoNotify: v }))} />
     <${Switch} title="Fertiliser & amendments" sub="When an input with a reminder is due" checked=${s.inputNotify} onChange=${v => setS(x => ({ ...x, inputNotify: v }))} />
-    <${Switch} title="Weather alerts" sub="Frost, heat (38°C+), heavy rain near a Primo due date" checked=${s.weatherAlerts} onChange=${v => setS(x => ({ ...x, weatherAlerts: v }))} />
+    <${Switch} title="Weather alerts" sub="Frost, heat (38°C+), heavy rain near a PGR due date" checked=${s.weatherAlerts} onChange=${v => setS(x => ({ ...x, weatherAlerts: v }))} />
     <${Switch} title="Seasonal timing alerts" sub="Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window" checked=${s.soilAlerts} onChange=${v => setS(x => ({ ...x, soilAlerts: v }))} />
     <div class="row top mt"><${SettingNumber} label="Mow reminder after" value=${s.mowReminderDays} suffix="days" supporting="0 = off" min=${0} max=${60} decimal=${false} onSet=${v => setS(x => ({ ...x, mowReminderDays: Math.round(v) }))} />
       <${Select} label="Daily check time" options=${[...Array(17).keys()].map(i => i + 5)} value=${s.notifyHour} display=${hourLabel} onChange=${h => setS(x => ({ ...x, notifyHour: h }))} /></div>
@@ -85,7 +85,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
       <p class="tiny muted">Daily GDD = max(0, (max temp + min temp) ÷ 2 − base). Summed from the day of application.</p>
     <//>
     <${Card} title="Lawn zones" icon="layers" action=${html`<button class="btn text" onClick=${() => setZone({ id: 0, name: '', areaM2: 50 })}>Add</button>`}>
-      <p class="small muted">Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, Primo cycle and logs. Entries logged to "All zones" count for every zone.</p>
+      <p class="small muted">Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, PGR cycle and logs. Entries logged to "All zones" count for every zone.</p>
       ${zoneList(data).map(z => html`<div class="list-item"><div class="grow"><div>${z.name}</div><div class="small muted">${num(z.areaM2)} m²</div></div>
         <button class="iconbtn" onClick=${() => setZone(z)}><${Icon} name="pencil" /></button>
         ${zoneList(data).length > 1 && html`<button class="iconbtn" onClick=${() => update(d => {
@@ -102,9 +102,9 @@ export function SettingsScreen({ data, onLocationChanged }) {
       <div class="mt"><${Select} label="Season starts" options=${[...Array(12).keys()].map(i => i + 1)} value=${s.nSeasonStartMonth} display=${fmt.month} onChange=${v => setS(x => ({ ...x, nSeasonStartMonth: v }))} /></div>
     <//>
     <${Card} title="Lawn & product" icon="sprout"><div class="col">
-      <${SettingNumber} label="Usual Primo Maxx rate" value=${s.defaultRateMl} suffix="mL/100 m²" supporting="Pre-fills new applications. 0 = use last rate" min=${0} onSet=${v => setS(x => ({ ...x, defaultRateMl: v }))} />
+      <${SettingNumber} label="Usual PGR rate" value=${s.defaultRateMl} suffix="mL/100 m²" supporting="Pre-fills new applications. 0 = use last rate" min=${0} onSet=${v => setS(x => ({ ...x, defaultRateMl: v }))} />
       <${SettingNumber} label="Product concentration" value=${s.primoConcGPerL} suffix="g/L TE" min=${1} onSet=${v => setS(x => ({ ...x, primoConcGPerL: v }))} />
-      <${SettingNumber} label="Primo Maxx price" value=${s.primoPricePerL} suffix="$ per litre" supporting="Optional, for season cost. 0 = off" min=${0} onSet=${v => setS(x => ({ ...x, primoPricePerL: v }))} />
+      <${SettingNumber} label="PGR price" value=${s.primoPricePerL} suffix="$ per litre" supporting="Optional, for season cost. 0 = off" min=${0} onSet=${v => setS(x => ({ ...x, primoPricePerL: v }))} />
       <${SettingNumber} label="Usual mowing height" value=${s.defaultMowHeightMm} suffix="mm" min=${1} onSet=${v => setS(x => ({ ...x, defaultMowHeightMm: v }))} />
     </div><//>
     <${Card} title="Spray windows" icon="wind">
@@ -114,7 +114,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
       <div class="row top mt"><${Select} label="Evening from" options=${times} value=${s.pmStartMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, pmStartMin: v }))} />
         <${Select} label="to" options=${times} value=${s.pmEndMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, pmEndMin: v }))} /></div>
       <div class="mt"><${SettingNumber} label="Max wind speed" value=${s.maxWindKmh} suffix="km/h" supporting="Red above this; amber above 75% of it, or when gusty" min=${5} max=${60} onSet=${v => setS(x => ({ ...x, maxWindKmh: v }))} /></div>
-      <${Switch} title="Good spray window alerts" sub="When Primo or a liquid input is due within 3 days and a green window is coming up" checked=${s.sprayAlerts} onChange=${v => setS(x => ({ ...x, sprayAlerts: v }))} />
+      <${Switch} title="Good spray window alerts" sub="When PGR or a liquid input is due within 3 days and a green window is coming up" checked=${s.sprayAlerts} onChange=${v => setS(x => ({ ...x, sprayAlerts: v }))} />
     <//>
     <${Card} title="Trends & appearance" icon="palette">
       <${Select} label="Default trend range" options=${TREND_RANGES.map(r => r[0])} value=${s.defaultTrendDays} display=${d => (TREND_RANGES.find(r => r[0] === d) || [0, `${d} d`])[1]} onChange=${v => setS(x => ({ ...x, defaultTrendDays: v }))} />
@@ -127,7 +127,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
         <label class="btn outline"><${Icon} name="download" />Restore<input type="file" accept="application/json,.json" style="display:none" onChange=${importJson} /></label></div>
     <//>
     <${Card} title="About the model" icon="info">
-      <p class="small">Turf Pilot tracks growing degree days (GDD) since each Primo Maxx (trinexapac-ethyl) application and predicts when regulation wears off, using research from Auburn University and the University of Wisconsin (Kreuser & Soldat).</p>
+      <p class="small">Turf Pilot tracks growing degree days (GDD) since each plant growth regulator (PGR) application, such as trinexapac-ethyl (Primo Maxx), and predicts when regulation wears off, using research from Auburn University and the University of Wisconsin (Kreuser & Soldat).</p>
       <div class="col small"><a href="https://etd.auburn.edu/handle/10415/6777" target="_blank" rel="noopener">Auburn University GDD study</a>
         <a href="https://issuu.com/leadingedgepubs/docs/ms-turfgrass-2019-winter/s/10319291" target="_blank" rel="noopener">Parkes & Reasor article</a>
         <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com (CC BY 4.0)</a></div>

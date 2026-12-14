@@ -1,5 +1,5 @@
 import { html, useState, Card, Icon, Badge, Bar, Modal } from './ui.js';
-import { ZONES, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01 } from './engine.js';
+import { ZONES, forZone, zoneList, multiZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01 } from './engine.js';
 
 export const COLORS = { warn: '#F9A825', danger: '#D32F2F', rain: '#1E88E5', irrigation: '#00897B', hot: '#E53935', cold: '#1E88E5', soil: '#8D6E63', forecast: '#2E7D32', normal: '#9E9E9E', actual: '#6A1B9A' };
 
@@ -10,12 +10,17 @@ export function SourceBadge({ src }) {
   return null;
 }
 
-function Gauge({ fraction, color, children }) {
-  const r = 64, c = 2 * Math.PI * r, f = Math.min(1, fraction);
+// Fixed colour per lawn zone, in zone order (validated categorical palette). Colour follows the zone, not its rank.
+export const ZONE_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+
+function Gauge({ rings, children }) {
+  const n = rings.length, sw = n <= 1 ? 12 : n <= 2 ? 11 : n <= 4 ? 8 : 6, gap = n <= 1 ? 0 : 3;
   return html`<div class="gauge"><svg viewBox="0 0 150 150" width="150" height="150">
-    <circle cx="75" cy="75" r=${r} fill="none" stroke="var(--surface-high)" stroke-width="12" />
-    <circle cx="75" cy="75" r=${r} fill="none" stroke=${color} stroke-width="12" stroke-linecap="round"
-      stroke-dasharray=${`${c * f} ${c}`} transform="rotate(-90 75 75)" /></svg><div class="in">${children}</div></div>`;
+    ${rings.map((g, i) => { const r = 69 - i * (sw + gap) - (12 - sw) / 2, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, g.fraction));
+      return html`<circle cx="75" cy="75" r=${r} fill="none" stroke="var(--surface-high)" stroke-width=${sw} />
+        ${f > 0 && html`<circle cx="75" cy="75" r=${r} fill="none" stroke=${g.color} stroke-width=${sw} stroke-linecap="round"
+          stroke-dasharray=${`${c * f} ${c}`} transform="rotate(-90 75 75)"><title>${g.title || ''}</title></circle>`}`; })}
+    </svg><div class="in">${children}</div></div>`;
 }
 
 const dayName = (d, today) => d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : `${fmt.dowShort(d)} ${+d.slice(8)}`;
@@ -63,31 +68,43 @@ function Stat({ title, value, sub, icon, color }) {
     <div class="v">${value}</div>${sub && html`<div class="small muted">${sub}</div>`}<//>`;
 }
 
-export function HomeScreen({ data, wx, engine, go, edit }) {
+export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
   const s = data.settings;
   const today = engine.today;
   const cycle = engine.cycle(data);
   const z = ZONES[cycle.zone];
+  const multi = all && multiZone(all);
+  const zones = multi ? zoneList(all).map((zn, i) => ({ zn, color: ZONE_COLORS[i % ZONE_COLORS.length], c: engine.cycle(forZone(all, zn)) })) : [];
+  const selId = data.settings.selectedZoneId;
+  const rings = multi ? zones.map(x => ({ fraction: x.c.fraction, color: x.color, title: `${x.zn.name}: ${x.c.last ? Math.trunc(x.c.gddSince) : 0} of ${Math.trunc(x.c.threshold)} GDD` }))
+    : [{ fraction: cycle.fraction, color: z.color }];
+  const key = multi && html`<div class="zone-key mt">${zones.map(x => html`<button class=${'zk' + (x.zn.id === selId ? ' on' : '')} title="Show this zone"
+      onClick=${() => onSelectZone && onSelectZone(x.zn.id)}>
+      <span class="dot" style=${{ background: x.color }}></span>
+      <span class="grow nm">${x.zn.name}</span>
+      <span class="small nowrap">${x.c.last ? `${Math.trunc(x.c.gddSince)} / ${Math.trunc(x.c.threshold)} GDD` : 'No PGR logged'}</span>
+      ${x.c.last && html`<span class="small nowrap muted pct">${Math.trunc(x.c.fraction * 100)}%</span>`}</button>`)}</div>`;
   const hero = html`<${Card} cls="c">
     <div class="hero">
-      <${Gauge} fraction=${cycle.fraction} color=${z.color}>
+      <${Gauge} rings=${rings}>
         <div class="big">${cycle.last ? Math.trunc(cycle.gddSince) : '–'}</div>
         <div class="tiny muted">of ${Math.trunc(cycle.threshold)} GDD</div>
         ${cycle.last && html`<div class="label" style=${{ color: z.color }}>${Math.trunc(cycle.fraction * 100)}%</div>`}
       <//>
       <div class="grow">
-        <div class="label" style="color:var(--primary)">Primo Maxx</div>
+        <div class="label" style="color:var(--primary)">Plant growth regulator (PGR)${multi ? ` · ${(zones.find(x => x.zn.id === selId) || zones[0]).zn.name}` : ''}</div>
         <div class="title" style=${{ color: z.color }}>${z.label}</div>
         ${cycle.last ? html`<div class="small mt">Applied ${fmt.pretty(cycle.last.date)} (${relDays(cycle.last.date, today)})</div>
           <div class="small muted">${num(cycle.last.rateMlPer100m2)} mL/100 m²</div>` : html`<div class="small mt">${z.detail}</div>`}
       </div>
     </div>
+    ${key}
     ${cycle.last && html`<div class="subbox mt"><${Icon} name="calendar-clock" style=${{ color: z.color }} />
       <div class="grow"><div class="label muted">Predicted reapply</div>
       <div class="strong">${cycle.predicted ? `${fmt.pretty(cycle.predicted)} (${relDays(cycle.predicted, today)})` : 'Waiting for weather data'}</div></div>
       <${SourceBadge} src=${cycle.predictedSrc} /></div>
       <p class="small muted">${z.detail}</p>`}
-    <div class="row mt"><button class="btn grow" onClick=${() => edit(0, null)}><${Icon} name="plus" />Log Primo</button>
+    <div class="row mt"><button class="btn grow" onClick=${() => edit(0, null)}><${Icon} name="plus" />Log PGR</button>
       <button class="btn outline grow" onClick=${() => go('trends')}><${Icon} name="chart-line" />Trends</button></div>
   <//>`;
 

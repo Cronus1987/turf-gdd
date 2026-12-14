@@ -1,5 +1,6 @@
 package com.turfgdd.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -12,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -41,6 +43,7 @@ fun zoneColor(z: Zone): Color = when (z) {
 @Composable
 fun HomeScreen(
     data: AppData,
+    allData: AppData,
     wx: WeatherCache?,
     engine: Engine,
     onLogPrimo: () -> Unit,
@@ -49,24 +52,26 @@ fun HomeScreen(
     onLogWater: () -> Unit,
     onOpenCharts: () -> Unit,
     onOpenInputs: () -> Unit,
+    onSelectZone: (Long) -> Unit = {},
 ) {
     val s = data.settings
     val today = engine.today
     val cycle = remember(data, wx) { engine.cycle(data) }
+    val multi = allData.multiZone
+    val zoneCycles = remember(allData, wx) {
+        if (!multi) emptyList() else allData.zoneList().mapIndexed { i, z -> Triple(z, ZoneColors[i % ZoneColors.size], engine.cycle(allData.forZone(z))) }
+    }
+    val selId = allData.currentZone().id
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Spacer(Modifier.height(4.dp))
-        // ---------- Primo cycle hero ----------
+        // ---------- PGR cycle hero ----------
         val zc = zoneColor(cycle.zone)
         SectionCard(container = MaterialTheme.colorScheme.surfaceContainer) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CycleGauge(
-                    fraction = cycle.fraction, color = zc,
-                    track = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(150.dp),
-                ) {
+                val centre: @Composable BoxScope.() -> Unit = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             if (cycle.last == null) "–" else "${cycle.gddSince.toInt()}",
@@ -77,9 +82,17 @@ fun HomeScreen(
                         if (cycle.last != null) Text("${(cycle.fraction * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = zc)
                     }
                 }
+                if (multi) MultiZoneGauge(
+                    fractions = zoneCycles.map { it.third.fraction }, colors = zoneCycles.map { it.second },
+                    track = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.size(150.dp), content = centre,
+                ) else CycleGauge(
+                    fraction = cycle.fraction, color = zc,
+                    track = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.size(150.dp), content = centre,
+                )
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Primo Maxx", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text("Plant growth regulator (PGR)" + (if (multi) " · ${allData.currentZone().name}" else ""), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     Text(cycle.zone.label, style = MaterialTheme.typography.titleLarge, color = zc)
                     Spacer(Modifier.height(4.dp))
                     if (cycle.last != null) {
@@ -89,6 +102,27 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         Text(cycle.zone.detail, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            if (multi) {
+                Spacer(Modifier.height(8.dp))
+                zoneCycles.forEach { (z, color, c) ->
+                    val on = z.id == selId
+                    Surface(
+                        onClick = { onSelectZone(z.id) }, shape = RoundedCornerShape(10.dp),
+                        color = if (on) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(12.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
+                            Spacer(Modifier.width(8.dp))
+                            Text(z.name, style = MaterialTheme.typography.bodyMedium, fontWeight = if (on) FontWeight.SemiBold else null,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(if (c.last == null) "No PGR logged" else "${c.gddSince.toInt()} / ${c.threshold.toInt()} GDD",
+                                style = MaterialTheme.typography.bodySmall)
+                            if (c.last != null) Text("${(c.fraction * 100).toInt()}%", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, modifier = Modifier.width(44.dp))
+                        }
                     }
                 }
             }
@@ -121,7 +155,7 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onLogPrimo, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Log Primo")
+                    Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Log PGR")
                 }
                 OutlinedButton(onClick = onOpenCharts, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.ShowChart, null); Spacer(Modifier.width(6.dp)); Text("Trends")

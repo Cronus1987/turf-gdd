@@ -72,7 +72,7 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
 
     SectionCard(title = "Growth regulation outlook", icon = Icons.Filled.Spa) {
         Text(
-            "GDD since your last Primo Maxx application, assuming you reapply each time you hit ${num(s.reapplyGdd)} GDD.",
+            "GDD since your last PGR application, assuming you reapply each time you hit ${num(s.reapplyGdd)} GDD.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
@@ -178,7 +178,7 @@ private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
 
     SectionCard(title = "Actual growth regulation", icon = Icons.Filled.Spa) {
         if (data.primo.isEmpty()) {
-            Text("Log a Primo Maxx application to see your actual regulation cycles here.",
+            Text("Log a PGR application to see your actual regulation cycles here.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Text("Measured GDD since each application. Peaks above the red line mean the interval was exceeded.",
