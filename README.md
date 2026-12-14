@@ -10,6 +10,8 @@ Current version: **2.7** (see [CHANGELOG.md](CHANGELOG.md)).
 3. New versions install over the old one and keep your data.
 
 ## iPad (web app) and sync
+**Open the web app: [turf-pilot-dlg.netlify.app](https://turf-pilot-dlg.netlify.app)** (in Safari, tap Share > Add to Home Screen).
+
 Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`), with the same features apart from the widget. A login backed by Supabase keeps the phone and the iPad in sync, and the iPad gets its reminders as push notifications from a scheduled Supabase function (`supabase/`). One-time setup: [docs/IPAD-SETUP.md](docs/IPAD-SETUP.md).
 
 ## Features
