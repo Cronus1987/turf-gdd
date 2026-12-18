@@ -52,8 +52,9 @@ if(wf){
 if(document.getElementById('rvmap')){
   const map=L.map('rvmap',{zoomSnap:0.1,attributionControl:true,zoomControl:false});
   L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{subdomains:'abcd',maxZoom:12,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
-  const ring=L.circle(DUBBO,{radius:250000,color:'#2e6b30',weight:1.5,dashArray:'5 5',fill:false}).addTo(map);
-  map.fitBounds(ring.getBounds(),{padding:[4,4]});
+  const dLat=250/111.32, dLon=250/(111.32*Math.cos(DUBBO[0]*Math.PI/180));
+  map.fitBounds([[DUBBO[0]-dLat,DUBBO[1]-dLon],[DUBBO[0]+dLat,DUBBO[1]+dLon]],{padding:[4,4]});
+  L.circle(DUBBO,{radius:250000,color:'#2e6b30',weight:1.5,dashArray:'5 5',fill:false}).addTo(map);
   L.marker(DUBBO,{icon:L.divIcon({className:'dubbo',iconSize:[12,12]})}).addTo(map).bindTooltip('Dubbo',{permanent:true,direction:'right',offset:[6,0]});
   map.attributionControl.addAttribution('Radar © RainViewer');
   let frames=[],layers=[],i=0,timer=null;
