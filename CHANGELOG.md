@@ -2,6 +2,8 @@
 
 ## 2.9.1
 - **Rain radar fix (phone app).** The Windy map could show as plain grey on Android, with only Windy's buttons and timeline visible. The radar now loads the same way as on the iPad (embedded in a small page, with the rounded corners drawn there), so the map, towns and rain should show again.
+- If the radar still can't draw, a short "Radar check" line under the map lists what went wrong (WebGL support and any failed loads) so it can be fixed. It shows nothing when the map loads fine.
+- The full-screen radar no longer runs under the phone's navigation bar.
 
 ## 2.9
 - **Live rain radar.** A Windy radar map now sits at the very bottom of Home. It's centred on your location and zoomed to show about 250 km each way. Drag or pinch to move around, press play to see the last few hours, or tap the full-screen button for a bigger map. Free, no account needed. Same on the phone app and the iPad/iPhone web app.
