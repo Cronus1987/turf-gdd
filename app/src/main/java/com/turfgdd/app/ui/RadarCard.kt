@@ -116,7 +116,7 @@ private fun WindyWebView(url: String, modifier: Modifier, cornerPx: Int = 16, di
     )
 }
 
-/** Temporary check (2.9.1) to find out why the Windy map shows grey on Android. Shows nothing when all is well. */
+/** Temporary check (2.9.1) to find out why the Windy map shows grey on Android. Remove once the radar is confirmed working. */
 class RadarDiag {
     val webgl = mutableStateOf<String?>(null)
     val problems = mutableStateListOf<String>()
