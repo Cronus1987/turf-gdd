@@ -20,6 +20,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system
 .hint{font-size:12px;color:var(--muted);margin-top:6px}
 body.full{padding:0}body.full .card{max-width:none;border-radius:0;margin:0;height:100vh;display:flex;flex-direction:column}
 body.full .map{flex:1;height:auto}
+.leaflet-control-attribution{font-size:10px!important}
 .dubbo{background:#d32f2f;border:2px solid #fff;border-radius:50%;width:12px;height:12px;box-shadow:0 0 0 1px rgba(0,0,0,.3)}
 </style>
 </head>
@@ -51,7 +52,7 @@ if(wf){
 
 if(document.getElementById('rvmap')){
   const map=L.map('rvmap',{zoomSnap:0.1,attributionControl:true,zoomControl:false});
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{subdomains:'abcd',maxZoom:12,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:12,attribution:'© OpenStreetMap'}).addTo(map);
   const dLat=250/111.32, dLon=250/(111.32*Math.cos(DUBBO[0]*Math.PI/180));
   map.fitBounds([[DUBBO[0]-dLat,DUBBO[1]-dLon],[DUBBO[0]+dLat,DUBBO[1]+dLon]],{padding:[4,4]});
   L.circle(DUBBO,{radius:250000,color:'#2e6b30',weight:1.5,dashArray:'5 5',fill:false}).addTo(map);
