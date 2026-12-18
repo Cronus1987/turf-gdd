@@ -6,6 +6,9 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: 'Australia/Sydney', locale: 'en-AU' });
 async function shot(name, qs, sel, wait) {
   const p = await ctx.newPage();
+  p.on('console', m => console.log(name, 'console:', m.text()));
+  p.on('requestfailed', r => console.log(name, 'failed:', r.url().slice(0,120), r.failure()?.errorText));
+  p.on('response', r => { if (r.status() >= 400) console.log(name, 'http', r.status(), r.url().slice(0,120)); });
   await p.goto(base + '?' + qs, { waitUntil: 'networkidle', timeout: 60000 }).catch(() => {});
   await p.waitForTimeout(wait);
   if (sel) await p.locator(sel).screenshot({ path: `${out}/${name}.png` });

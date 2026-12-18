@@ -17,6 +17,11 @@ jobs:
         run: |
           mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null
           npx playwright install --with-deps chromium
+      - name: Check hosts
+        run: |
+          curl -sS -m 20 -o /dev/null -w 'rainviewer api %{http_code}\n' https://api.rainviewer.com/public/weather-maps.json || true
+          curl -sS -m 20 https://api.rainviewer.com/public/weather-maps.json | head -c 400; echo
+          curl -sS -m 20 -o /dev/null -w 'carto %{http_code}\n' https://a.basemaps.cartocdn.com/rastertiles/voyager/6/58/38.png || true
       - name: Take screenshots
         run: |
           (cd tools/radar-preview && python3 -m http.server 8123 &) ; sleep 2
