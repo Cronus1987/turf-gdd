@@ -3,7 +3,7 @@ set -x
 OUT=tools/radar-emu/shots; rm -rf $OUT; mkdir -p $OUT
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell dumpsys package com.google.android.webview | grep versionName | head -2 > $OUT/webview-version.txt
-for v in plain soft compose card cardhw; do
+for v in compose composepre cardpre; do
   adb shell am start -S -n com.turfgdd.app/.RadarTestActivity --es v $v
   sleep 25
   adb exec-out screencap -p > $OUT/test-$v.png

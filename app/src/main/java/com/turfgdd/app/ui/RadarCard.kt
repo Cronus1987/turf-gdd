@@ -71,6 +71,9 @@ private fun WindyWebView(url: String, modifier: Modifier, cornerPx: Int = 16, di
             WebView(ctx).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                // Compose hosts this WebView in a way that makes it think it is off screen, so it
+                // skipped drawing Windy's map layers (grey map). Pre-raster draws them regardless.
+                settings.offscreenPreRaster = true
                 android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webChromeClient = object : WebChromeClient() {
                     override fun onConsoleMessage(m: ConsoleMessage): Boolean {
@@ -105,13 +108,13 @@ private fun WindyWebView(url: String, modifier: Modifier, cornerPx: Int = 16, di
                 setOnTouchListener { v, _ -> v.parent?.requestDisallowInterceptTouchEvent(true); false }
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 tag = key
-                loadDataWithBaseURL(WRAPPER_BASE, wrapperHtml(url, cornerPx), "text/html", "utf-8", null)
+                loadUrl(url)
             }
         },
         update = {
             if (it.tag != key) {
                 it.tag = key
-                it.loadDataWithBaseURL(WRAPPER_BASE, wrapperHtml(url, cornerPx), "text/html", "utf-8", null)
+                it.loadUrl(url)
             }
         },
     )

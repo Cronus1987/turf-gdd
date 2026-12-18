@@ -20,8 +20,9 @@ class RadarTestActivity : ComponentActivity() {
     private val radarUrl = "https://embed.windy.com/embed.html?type=map&location=coordinates&zoom=6&overlay=radar&product=radar&level=surface&lat=-32.25&lon=148.6&marker=true"
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun web(hw: Boolean = false, soft: Boolean = false) = WebView(this).apply {
+    private fun web(hw: Boolean = false, soft: Boolean = false, pre: Boolean = false) = WebView(this).apply {
         settings.javaScriptEnabled = true
+        if (pre) settings.offscreenPreRaster = true
         settings.domStorageEnabled = true
         webViewClient = WebViewClient()
         if (hw) setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -38,6 +39,12 @@ class RadarTestActivity : ComponentActivity() {
             "card" -> setContent {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                     Card { Box(Modifier.fillMaxWidth().height(300.dp)) { AndroidView({ web() }, Modifier.fillMaxSize()) } }
+                }
+            }
+            "composepre" -> setContent { AndroidView({ web(pre = true) }, Modifier.fillMaxSize()) }
+            "cardpre" -> setContent {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    Card { Box(Modifier.fillMaxWidth().height(300.dp)) { AndroidView({ web(pre = true) }, Modifier.fillMaxSize()) } }
                 }
             }
             "cardhw" -> setContent {
