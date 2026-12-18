@@ -7,7 +7,9 @@ import android.widget.FrameLayout
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fullscreen
@@ -87,10 +89,20 @@ private fun WindyWebView(url: String, modifier: Modifier) {
 fun RadarCard(lat: Double, lon: Double, place: String) {
     var full by remember { mutableStateOf(false) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    SectionCard(
-        title = "Rain radar", icon = Icons.Filled.Radar,
-        action = { IconButton(onClick = { full = true }) { Icon(Icons.Filled.Fullscreen, "Full screen") } },
+    // Not a SectionCard: a Card clips its content on a graphics layer, which hides the WebView's
+    // map layers again. A shaped background looks the same without clipping.
+    Column(
+        Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(24.dp))
+            .padding(16.dp),
     ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Radar, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Rain radar", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = { full = true }) { Icon(Icons.Filled.Fullscreen, "Full screen") }
+        }
+        Spacer(Modifier.height(12.dp))
         BoxWithConstraints(Modifier.fillMaxWidth().height(300.dp)) {
             val zoom = radarZoom(lat, minOf(maxWidth.value, maxHeight.value))
             WindyWebView(windyRadarUrl(lat, lon, zoom), Modifier.fillMaxSize())

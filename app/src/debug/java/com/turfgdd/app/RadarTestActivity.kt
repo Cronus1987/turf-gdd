@@ -7,6 +7,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +44,22 @@ class RadarTestActivity : ComponentActivity() {
             }
             "framewrap" -> setContent {
                 AndroidView({ c -> android.widget.FrameLayout(c).apply { addView(web(), android.view.ViewGroup.LayoutParams(-1, -1)) } }, Modifier.fillMaxSize())
+            }
+            "cardframe" -> setContent {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    Card { Box(Modifier.fillMaxWidth().height(300.dp)) {
+                        AndroidView({ c -> android.widget.FrameLayout(c).apply { addView(web(), android.view.ViewGroup.LayoutParams(-1, -1)) } }, Modifier.fillMaxSize())
+                    } }
+                }
+            }
+            "bgframe" -> setContent {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    Column(Modifier.background(androidx.compose.ui.graphics.Color(0xFFEEF2E8), androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).padding(16.dp)) {
+                        Box(Modifier.fillMaxWidth().height(300.dp)) {
+                            AndroidView({ c -> android.widget.FrameLayout(c).apply { addView(web(), android.view.ViewGroup.LayoutParams(-1, -1)) } }, Modifier.fillMaxSize())
+                        }
+                    }
+                }
             }
             "overlay" -> {
                 setContent { Text("compose underneath") }
