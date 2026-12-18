@@ -163,8 +163,6 @@ fun HomeScreen(
             }
         }
 
-        SprayCard(wx, s)
-
         if (!engine.hasWeather) {
             SectionCard {
                 Text("No weather data yet. Pull down or tap refresh when you have internet.",
@@ -241,6 +239,9 @@ fun HomeScreen(
             // ---------- forecast table ----------
             ForecastCard(engine, wx, data.settings)
         }
+
+        // Spray windows sit right under the forecast.
+        SprayCard(wx, s)
 
         // ---------- reminders ----------
         val dues = remember(data, wx) { engine.activeDues(data) }
