@@ -163,6 +163,13 @@ fun HomeScreen(
             }
         }
 
+        // ---------- quick actions ----------
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickAction("Mow", Icons.Filled.ContentCut, onLogMow, Modifier.weight(1f))
+            QuickAction("Input", Icons.Filled.Science, onLogInput, Modifier.weight(1f))
+            QuickAction("Irrigation", Icons.Filled.WaterDrop, onLogWater, Modifier.weight(1f))
+        }
+
         if (!engine.hasWeather) {
             SectionCard {
                 Text("No weather data yet. Pull down or tap refresh when you have internet.",
@@ -204,44 +211,14 @@ fun HomeScreen(
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 }
             }
-
-            // ---------- seasonal timing ----------
-            engine.soilTiming(s.latitude)?.let { t ->
-                SectionCard(title = t.title, icon = Icons.Filled.Thermostat,
-                    container = if (t.active) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Text(t.body, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-
-            // ---------- nitrogen ----------
-            val nb = engine.nBudget(data)
-            SectionCard(title = "Nitrogen this season", icon = Icons.Filled.Eco) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(num(nb.applied, 2), style = MaterialTheme.typography.headlineMedium)
-                    Text(" of ${num(nb.target, 2)} kg N/100 m²", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
-                    Spacer(Modifier.weight(1f))
-                    Text(nb.status, style = MaterialTheme.typography.labelLarge,
-                        color = if (nb.status == "On track") MaterialTheme.colorScheme.primary else Palette.warn)
-                }
-                Spacer(Modifier.height(8.dp))
-                Box(Modifier.fillMaxWidth()) {
-                    LinearProgressIndicator(progress = { com.turfgdd.app.gdd.clamp01(nb.fraction).toFloat() },
-                        modifier = Modifier.fillMaxWidth().height(10.dp), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
-                }
-                Spacer(Modifier.height(6.dp))
-                Text("Expected by now: ${num(nb.expectedByNow, 2)} kg (paced to the season's growth). Season started ${nb.seasonStart.pretty()}." +
-                    (if (nb.defaultTarget) " Target is the default TifTuf maximum; set your own in Settings." else "") +
-                    (if (nb.missingNpk > 0) " ${nb.missingNpk} fertiliser log(s) have no NPK." else ""),
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-
-            // ---------- forecast table ----------
-            ForecastCard(engine, wx, data.settings)
         }
 
-        // Spray windows sit right under the forecast.
+        // ---------- spray conditions (today's go / no-go), then the forecast ----------
         SprayCard(wx, s)
+
+        if (engine.hasWeather) {
+            ForecastCard(engine, wx, data.settings)
+        }
 
         // ---------- reminders ----------
         val dues = remember(data, wx) { engine.activeDues(data) }
@@ -287,12 +264,42 @@ fun HomeScreen(
             }
         }
 
-        // ---------- quick actions ----------
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickAction("Mow", Icons.Filled.ContentCut, onLogMow, Modifier.weight(1f))
-            QuickAction("Input", Icons.Filled.Science, onLogInput, Modifier.weight(1f))
-            QuickAction("Irrigation", Icons.Filled.WaterDrop, onLogWater, Modifier.weight(1f))
+        // ---------- seasonal: nitrogen and soil timing ----------
+        if (engine.hasWeather) {
+            // ---------- nitrogen ----------
+            val nb = engine.nBudget(data)
+            SectionCard(title = "Nitrogen this season", icon = Icons.Filled.Eco) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(num(nb.applied, 2), style = MaterialTheme.typography.headlineMedium)
+                    Text(" of ${num(nb.target, 2)} kg N/100 m²", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text(nb.status, style = MaterialTheme.typography.labelLarge,
+                        color = if (nb.status == "On track") MaterialTheme.colorScheme.primary else Palette.warn)
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth()) {
+                    LinearProgressIndicator(progress = { com.turfgdd.app.gdd.clamp01(nb.fraction).toFloat() },
+                        modifier = Modifier.fillMaxWidth().height(10.dp), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Expected by now: ${num(nb.expectedByNow, 2)} kg (paced to the season's growth). Season started ${nb.seasonStart.pretty()}." +
+                    (if (nb.defaultTarget) " Target is the default TifTuf maximum; set your own in Settings." else "") +
+                    (if (nb.missingNpk > 0) " ${nb.missingNpk} fertiliser log(s) have no NPK." else ""),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            // ---------- seasonal timing ----------
+            engine.soilTiming(s.latitude)?.let { t ->
+                SectionCard(title = t.title, icon = Icons.Filled.Thermostat,
+                    container = if (t.active) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Text(t.body, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
+
+        // ---------- rain radar (Windy), right at the bottom ----------
+        RadarCard(s.latitude, s.longitude, s.locationName)
         Text(
             "${s.locationName} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD" +
                 (wx?.recentFetched?.takeIf { it > 0 }?.let {

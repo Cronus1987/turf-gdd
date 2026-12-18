@@ -215,3 +215,17 @@ a { color: var(--primary); }
 .fc .ic .icon svg { width: 20px; height: 20px; }
 .fc .warrow { width: 11px; height: 11px; fill: var(--irrigation); vertical-align: -1px; margin-right: 2px; }
 .fc .dot { width: 10px; height: 10px; }
+
+/* Rain radar (Windy embed) */
+.radar-map { height: 300px; border-radius: 14px; overflow: hidden; background: var(--surface-high); }
+.radar-map iframe { border: 0; width: 100%; height: 100%; display: block; }
+.radar-full { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.radar-full-hd { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 16px; }
+.radar-full .radar-map { flex: 1; height: auto; border-radius: 0; }
+
+/* Two columns: PGR card and today's tiles side by side, then the log buttons under both */
+@media (min-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  .home > * { order: 2; }
+  .home > .home-hero, .home > .home-stats { order: 1; }
+}
