@@ -1,0 +1,29 @@
+name: Radar preview screenshots
+on:
+  push:
+    branches: [ 'claude/**' ]
+    paths: [ 'tools/radar-preview/*.html', 'tools/radar-preview/*.mjs', '.github/workflows/radar-preview.yml' ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  shoot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Install Playwright
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null
+          npx playwright install --with-deps chromium
+      - name: Take screenshots
+        run: |
+          (cd tools/radar-preview && python3 -m http.server 8123 &) ; sleep 2
+          cp tools/radar-preview/shoot.mjs /tmp/pw/
+          node /tmp/pw/shoot.mjs http://localhost:8123/preview.html "$GITHUB_WORKSPACE/tools/radar-preview/shots"
+      - name: Commit screenshots
+        run: |
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add tools/radar-preview/shots
+          git commit -m "Radar preview screenshots [skip ci]" && git push || echo nothing to commit

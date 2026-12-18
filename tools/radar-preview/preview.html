@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rain radar previews</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--primary:#2e6b30;--bg:#f7fbf1;--surface:#f1f5eb;--text:#191d17;--muted:#42493f;--line:#c2c9bd;--rain:#1e88e5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,system-ui,Roboto,sans-serif;padding:12px}
+.card{background:var(--surface);border-radius:22px;padding:14px;margin:0 auto 16px;max-width:700px}
+.card h3{margin:0 0 10px;font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+.card h3 small{margin-left:auto;font-weight:400;color:var(--muted);font-size:13px}
+.map{height:300px;border-radius:14px;overflow:hidden;position:relative;background:#dfe6dc}
+.map iframe{border:0;width:100%;height:100%}
+.bar{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;color:var(--muted)}
+.bar button{border:0;background:var(--primary);color:#fff;border-radius:999px;width:34px;height:34px;font-size:14px}
+.bar input{flex:1}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+body.full{padding:0}body.full .card{max-width:none;border-radius:0;margin:0;height:100vh;display:flex;flex-direction:column}
+body.full .map{flex:1;height:auto}
+.dubbo{background:#d32f2f;border:2px solid #fff;border-radius:50%;width:12px;height:12px;box-shadow:0 0 0 1px rgba(0,0,0,.3)}
+</style>
+</head>
+<body>
+<div class="card" id="rv">
+  <h3>Rain radar <small>RainViewer</small></h3>
+  <div class="map" id="rvmap"></div>
+  <div class="bar"><button id="play" aria-label="Play">❚❚</button><input type="range" id="slider" min="0" max="0" value="0"><span id="time">loading…</span></div>
+  <div class="hint">Last 2 hours, 10-minute steps. Ring = 250 km from Dubbo. Tap map to enlarge.</div>
+</div>
+<div class="card" id="wy">
+  <h3>Rain radar <small>Windy</small></h3>
+  <div class="map"><iframe id="wyframe" title="Windy radar" loading="eager"></iframe></div>
+  <div class="hint">Windy radar layer, zoom 6 (fixed steps). Tap map to enlarge.</div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const q=new URLSearchParams(location.search), only=q.get('only'), DUBBO=[-32.2569,148.6011];
+if(q.get('full'))document.body.classList.add('full');
+if(only==='windy')document.getElementById('rv').remove();
+if(only==='rainviewer')document.getElementById('wy').remove();
+
+const wf=document.getElementById('wyframe');
+if(wf){
+  const z=q.get('wz')||6;
+  wf.src='https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=km%2Fh&zoom='+z+'&overlay=radar&product=radar&level=surface&lat='+DUBBO[0]+'&lon='+DUBBO[1]+'&detailLat='+DUBBO[0]+'&detailLon='+DUBBO[1]+'&marker=true&message=true';
+}
+
+if(document.getElementById('rvmap')){
+  const map=L.map('rvmap',{zoomSnap:0.1,attributionControl:true,zoomControl:false});
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{subdomains:'abcd',maxZoom:12,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+  const ring=L.circle(DUBBO,{radius:250000,color:'#2e6b30',weight:1.5,dashArray:'5 5',fill:false}).addTo(map);
+  map.fitBounds(ring.getBounds(),{padding:[4,4]});
+  L.marker(DUBBO,{icon:L.divIcon({className:'dubbo',iconSize:[12,12]})}).addTo(map).bindTooltip('Dubbo',{permanent:true,direction:'right',offset:[6,0]});
+  map.attributionControl.addAttribution('Radar © RainViewer');
+  let frames=[],layers=[],i=0,timer=null;
+  const slider=document.getElementById('slider'),tl=document.getElementById('time'),btn=document.getElementById('play');
+  function show(n){
+    i=(n+frames.length)%frames.length;
+    layers.forEach((l,k)=>l.setOpacity(k===i?0.8:0));
+    slider.value=i;
+    tl.textContent=new Date(frames[i].time*1000).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Sydney'})+(i===frames.length-1?' (latest)':'');
+  }
+  function play(on){clearInterval(timer);timer=on?setInterval(()=>show(i+1),600):null;btn.textContent=on?'❚❚':'▶';}
+  fetch('https://api.rainviewer.com/public/weather-maps.json').then(r=>r.json()).then(d=>{
+    frames=d.radar.past;
+    layers=frames.map(f=>L.tileLayer(d.host+f.path+'/256/{z}/{x}/{y}/2/1_1.png',{opacity:0,maxNativeZoom:7,maxZoom:12}).addTo(map));
+    slider.max=frames.length-1;
+    const still=q.get('still');
+    if(still){show(frames.length-1);play(false);document.body.dataset.ready=1;}
+    else{show(0);play(true);}
+    setTimeout(()=>document.body.dataset.ready=1,4000);
+  }).catch(e=>{tl.textContent='radar unavailable';document.body.dataset.ready=1;});
+  slider.oninput=()=>{play(false);show(+slider.value)};
+  btn.onclick=()=>play(!timer);
+}
+}
+</script>
+</body>
+</html>
