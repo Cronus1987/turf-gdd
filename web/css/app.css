@@ -223,3 +223,9 @@ a { color: var(--primary); }
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .radar-full-hd { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 16px; }
 .radar-full .radar-map { flex: 1; height: auto; border-radius: 0; }
+
+/* Two columns: PGR card and today's tiles side by side, then the log buttons under both */
+@media (min-width: 700px), (max-height: 500px) and (orientation: landscape) {
+  .home > * { order: 2; }
+  .home > .home-hero, .home > .home-stats { order: 1; }
+}

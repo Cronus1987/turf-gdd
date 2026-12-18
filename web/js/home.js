@@ -212,8 +212,8 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
         <${Stat} title="Growth potential (7 d)" value=${`${num(gp7, 0)}%`} sub=${gpLabel(gp7)} icon="sprout" color="var(--primary)" />
         <${Stat} title="Water balance 7 d" value=${`${bal >= 0 ? '+' : ''}${num(bal, 0)} mm`} sub=${`Rain ${num(rain7, 0)} + irrig ${num(irr7, 0)} − use ${num(use7, 0)}`} icon="droplets" color=${bal < -10 ? COLORS.danger : COLORS.rain} />
       </div>`;
-    W.advice = html`${bal < -15 && html`<${Card} cls="ter"><p>Your couch has used about ${num(-bal, 0)} mm more water than it received in the last week. Consider a deep irrigation of ~${num(-bal * 0.7, 0)} mm.</p><//>`}
-      ${timing && html`<${Card} title=${timing.title} icon="thermometer" cls=${timing.active ? 'ter' : ''}><p>${timing.body}</p><//>`}`;
+    if (bal < -15) W.water = html`<${Card} cls="ter"><p>Your couch has used about ${num(-bal, 0)} mm more water than it received in the last week. Consider a deep irrigation of ~${num(-bal * 0.7, 0)} mm.</p><//>`;
+    if (timing) W.timing = html`<${Card} title=${timing.title} icon="thermometer" cls=${timing.active ? 'ter' : ''}><p>${timing.body}</p><//>`;
     W.nitrogen = html`<${Card} title="Nitrogen this season" icon="leaf">
         <div class="row wrap"><span class="big">${num(nb.applied, 2)}</span><span class="muted grow">of ${num(nb.target, 2)} kg N/100 m²</span>
           <span class="label nowrap" style=${{ color: nb.status === 'On track' ? 'var(--primary)' : COLORS.warn }}>${nb.status}</span></div>
@@ -239,15 +239,18 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
   const quick = html`<div class="quick"><button class="btn" onClick=${() => edit(1, null)}><${Icon} name="scissors" />Log mow</button>
     <button class="btn" onClick=${() => edit(2, null)}><${Icon} name="flask-conical" />Log input</button>
     <button class="btn" onClick=${() => edit(3, null)}><${Icon} name="droplets" />Log irrigation</button></div>`;
+  // Order: PGR, log buttons, today, spray, forecast, reminders, seasonal, radar (same as the Android app).
+  // On wide screens the PGR card and today's tiles sit side by side, with the log buttons under them.
   return html`<div class="home">
     <div class="home-hero">${hero}</div>
+    <div class="span2 home-quick">${quick}</div>
     <div class="home-stats">${W.stats || html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`}</div>
-    ${W.advice && html`<div class="span2 col">${W.advice}</div>`}
+    ${W.water && html`<div class="span2 col">${W.water}</div>`}
+    <div class="span2"><${SprayCard} wx=${wx} s=${s} /></div>
+    ${W.days && html`<div class="span2">${W.days}</div>`}
     <div>${upcoming}</div>
     ${W.nitrogen && html`<div>${W.nitrogen}</div>`}
-    ${W.days && html`<div class="span2">${W.days}</div>`}
-    <div class="span2"><${SprayCard} wx=${wx} s=${s} /></div>
-    <div class="span2">${quick}</div>
+    ${W.timing && html`<div class="span2 col">${W.timing}</div>`}
     <div class="span2"><${RadarCard} s=${s} /></div>
     <p class="tiny muted center span2">${s.locationName} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD${wx && wx.recentFetched ? ' · updated ' + new Date(wx.recentFetched).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</p>
   </div>`;

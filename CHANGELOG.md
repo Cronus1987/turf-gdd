@@ -1,7 +1,8 @@
 # Changelog
 
 ## 2.9
-- **Live rain radar.** A Windy radar map now sits at the very bottom of Home, below the Log mow / input / irrigation buttons. It's centred on your location and zoomed to show about 250 km each way. Drag or pinch to move around, press play to see the last few hours, or tap the full-screen button for a bigger map. Free, no account needed. Same on the phone app and the iPad/iPhone web app.
+- **Live rain radar.** A Windy radar map now sits at the very bottom of Home. It's centred on your location and zoomed to show about 250 km each way. Drag or pinch to move around, press play to see the last few hours, or tap the full-screen button for a bigger map. Free, no account needed. Same on the phone app and the iPad/iPhone web app.
+- **Home reordered.** Home now runs: PGR gauge, the Log mow / input / irrigation buttons (moved up so all logging is together), today's tiles, spray conditions, 14-day forecast, Upcoming, Nitrogen, seasonal soil timing, then the rain radar at the very bottom. The phone and iPad now use the same order.
 
 ## 2.8.1
 - **Spray conditions moved.** The spray conditions card now sits right below the 14-day forecast on Home.
