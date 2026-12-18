@@ -191,7 +191,8 @@ class Engine {
     if (v) return v;
     const w = this.byDate.get(d);
     if (w && w.tMax != null && w.tMin != null) {
-      v = { date: d, tMax: w.tMax, tMin: w.tMin, gdd: dailyGdd(w.tMax, w.tMin, this.base), src: d < this.today ? Src.ACTUAL : Src.FORECAST, rain: w.rain ?? null, et0: w.et0 ?? null, soil: w.soil ?? null };
+      v = { date: d, tMax: w.tMax, tMin: w.tMin, gdd: dailyGdd(w.tMax, w.tMin, this.base), src: d < this.today ? Src.ACTUAL : Src.FORECAST, rain: w.rain ?? null, et0: w.et0 ?? null, soil: w.soil ?? null,
+        code: w.code ?? null, rainProb: w.rainProb ?? null, wind: w.wind ?? null, gust: w.gust ?? null, windDir: w.windDir ?? null };
     } else {
       const i = leapIdx(d);
       v = this.hasNormals ? { date: d, tMax: this.nMax[i], tMin: this.nMin[i], gdd: this.nGdd[i], src: Src.NORMAL, rain: this.nRain[i], et0: null, soil: null }
@@ -531,8 +532,16 @@ const DAILY = 'temperature_2m_max,temperature_2m_min,precipitation_sum,et0_fao_e
 const f4 = v => Number(v).toFixed(4);
 function parseDaily(j) {
   const d = j.daily; if (!d) return [];
-  return d.time.map((t, i) => ({ date: t, tMax: d.temperature_2m_max[i], tMin: d.temperature_2m_min[i], rain: d.precipitation_sum[i], et0: d.et0_fao_evapotranspiration[i] }));
+  const at = (k, i) => (d[k] ? d[k][i] ?? null : undefined);
+  return d.time.map((t, i) => {
+    const r = { date: t, tMax: d.temperature_2m_max[i], tMin: d.temperature_2m_min[i], rain: d.precipitation_sum[i], et0: d.et0_fao_evapotranspiration[i] };
+    if (d.weather_code) Object.assign(r, { code: at('weather_code', i), rainProb: at('precipitation_probability_max', i),
+      wind: at('wind_speed_10m_max', i), gust: at('wind_gusts_10m_max', i), windDir: at('wind_direction_10m_dominant', i) });
+    return r;
+  });
 }
+/** Extra daily fields for the forecast table (forecast API only; the archive API has no rain probability). */
+const FC_DAILY = 'weather_code,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant';
 async function getJson(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`Weather service error ${r.status}`);
@@ -541,14 +550,14 @@ async function getJson(url) {
 /** Past 92 days + 16-day forecast, hourly spray data, daily mean soil temp at 6 cm. */
 async function fetchRecent(lat, lon) {
   const j = await getJson(`https://api.open-meteo.com/v1/forecast?latitude=${f4(lat)}&longitude=${f4(lon)}` +
-    `&daily=${DAILY}&hourly=soil_temperature_6cm,temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,precipitation_probability,precipitation&wind_speed_unit=kmh&current=temperature_2m` +
+    `&daily=${DAILY},${FC_DAILY}&hourly=soil_temperature_6cm,temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,precipitation_probability,precipitation&wind_speed_unit=kmh&current=temperature_2m` +
     '&past_days=92&forecast_days=16&timezone=auto');
   const days = parseDaily(j);
   const soil = new Map(); const hours = [];
   const h = j.hourly || { time: [] };
   const nowLocal = j.current && j.current.time ? j.current.time : localNow(j.timezone);
   const today = nowLocal.slice(0, 10);
-  const lo = addDays(today, -1), hi = addDays(today, 8);
+  const lo = addDays(today, -1), hi = addDays(today, 15);
   h.time.forEach((t, i) => {
     const v = h.soil_temperature_6cm[i];
     if (v != null) { const k = t.slice(0, 10); if (!soil.has(k)) soil.set(k, []); soil.get(k).push(v); }

@@ -63,6 +63,50 @@ export function SprayCard({ wx, s }) {
   <//>`;
 }
 
+const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const compass = deg => COMPASS[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+/** WMO weather code to icon name and words. */
+export function wxIcon(code) {
+  if (code == null) return null;
+  if (code === 0) return ['sun', 'Clear'];
+  if (code <= 2) return ['cloud-sun', 'Partly cloudy'];
+  if (code === 3) return ['cloud', 'Cloudy'];
+  if (code === 45 || code === 48) return ['cloud-fog', 'Fog'];
+  if (code >= 51 && code <= 57) return ['cloud-drizzle', 'Drizzle'];
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return ['cloud-rain', 'Rain'];
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return ['snowflake', 'Snow'];
+  if (code >= 95) return ['cloud-lightning', 'Storm'];
+  return ['cloud', ''];
+}
+/** Arrow pointing the way the wind blows (so a southerly points up). */
+const WindArrow = ({ deg }) => html`<svg class="warrow" viewBox="0 0 24 24" style=${{ transform: `rotate(${deg + 180}deg)` }}><path d="M12 2 19 21 12 17 5 21Z" /></svg>`;
+
+function ForecastCard({ engine, wx, s }) {
+  const today = engine.today;
+  const end = engine.forecastEnd ? (addDays(today, 13) < engine.forecastEnd ? addDays(today, 13) : engine.forecastEnd) : addDays(today, 6);
+  const days = engine.range(today, end).filter(d => d.src !== Src.NORMAL);
+  const ws = sprayWindows(wx, s, days.length, localNow(''));
+  const spray = date => [ws.find(w => w.date === date && w.morning), ws.find(w => w.date === date && !w.morning)];
+  const dot = w => html`<span class="dot" title=${w ? `${w.morning ? 'Morning' : 'Evening'}: ${w.passed ? 'passed' : w.light.label}` : ''}
+    style=${{ background: w && w.light !== Light.NONE ? w.light.color : 'var(--outline)', opacity: !w || w.passed ? 0.3 : 1 }}></span>`;
+  const rows = [
+    ['', d => html`<div class="strong">${d.date === today ? 'Today' : fmt.dowShort(d.date)}</div><div class="tiny muted">${+d.date.slice(8)} ${fmt.pretty(d.date).split(' ').pop()}</div>`, 'hd'],
+    ['', d => { const w = wxIcon(d.code); return w ? html`<span title=${w[1]}><${Icon} name=${w[0]} style=${{ color: w[0] === 'sun' || w[0] === 'cloud-sun' ? COLORS.warn : 'var(--muted)' }} /></span>` : '–'; }, 'ic'],
+    ['High °C', d => html`<span class="strong" style=${{ color: COLORS.hot }}>${d.tMax != null ? num(d.tMax, 0) + '°' : '–'}</span>`],
+    ['Low °C', d => html`<span class="strong" style=${{ color: COLORS.cold }}>${d.tMin != null ? num(d.tMin, 0) + '°' : '–'}</span>`],
+    ['Rain', d => html`<div>${d.rain != null ? num(d.rain, d.rain > 0 && d.rain < 1 ? 1 : 0) : '–'}<span class="tiny"> mm</span></div><div class="tiny muted">${d.rainProb != null ? Math.round(d.rainProb) + '%' : ''}</div>`, 'two'],
+    ['Wind km/h', d => d.wind == null ? '–' : html`<div class="nowrap">${d.windDir != null && html`<${WindArrow} deg=${d.windDir} />`}${Math.round(d.wind)}</div><div class="tiny muted">${d.windDir != null ? compass(d.windDir) : ''}</div>`, 'two'],
+    ['GDD', d => html`<span style="color:var(--primary)">${num(d.gdd, 1)}</span>`],
+    ['Spray', d => { const [a, p] = spray(d.date); return a || p ? html`<span class="row" style="gap:3px;justify-content:center">${dot(a)}${dot(p)}</span>` : html`<span class="muted">–</span>`; }],
+  ];
+  return html`<${Card} title=${`${days.length}-day forecast`} icon="calendar-days">
+    <div class="fc-wrap"><div class="fc" style=${{ gridTemplateColumns: `auto repeat(${days.length}, minmax(50px, 1fr))` }}>
+      ${rows.map(([label, cell, cls], ri) => html`<div class=${'fl ' + (cls || '')}>${label}</div>${days.map(d => html`<div class=${'fv ' + (cls || '') + (d.date === today ? ' now' : '') + (ri === rows.length - 1 ? ' end' : '')}>${cell(d)}</div>`)}`)}
+    </div></div>
+    <p class="tiny muted mt">Rain: mm and chance. Wind: max km/h, arrow shows where it blows. Spray: ${fmtMin(s.amStartMin)} and ${fmtMin(s.pmStartMin)} windows.</p>
+  <//>`;
+}
+
 function Stat({ title, value, sub, icon, color }) {
   return html`<${Card} cls="stat"><div class="row"><${Icon} name=${icon} style=${{ color }} /><span class="label muted">${title}</span></div>
     <div class="v">${value}</div>${sub && html`<div class="small muted">${sub}</div>`}<//>`;
@@ -121,7 +165,6 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
     const gp7 = engine.avgGp(7);
     const timing = engine.soilTiming(s.latitude);
     const nb = engine.nBudget(data);
-    const days = engine.range(today, addDays(today, 6));
     W.stats = html`<div class="stats">
         <${Stat} title="Today's min / max" value=${`${t.tMin != null ? num(t.tMin, 0) : '–'}° / ${t.tMax != null ? num(t.tMax, 0) : '–'}°`} sub=${`${num(t.gdd, 1)} GDD today`} icon="sun" color=${COLORS.warn} />
         <${Stat} title="Soil temp 6 cm" value=${soil != null ? `${num(soil, 1)}°C` : '–'} sub=${soil == null ? null : soil < 10 ? 'Too cool for growth' : soil < 18 ? 'Slow growth' : 'Active'} icon="thermometer" color=${COLORS.soil} />
@@ -136,12 +179,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
         <div class="mt"><${Bar} frac=${nb.fraction} /></div>
         <p class="tiny muted">Expected by now: ${num(nb.expectedByNow, 2)} kg (paced to the season's growth). Season started ${fmt.pretty(nb.seasonStart)}.${nb.defaultTarget ? ' Target is the default TifTuf maximum; set your own in Settings.' : ''}${nb.missingNpk > 0 ? ` ${nb.missingNpk} fertiliser log(s) have no NPK.` : ''}</p>
       <//>`;
-    W.days = html`<${Card} title="Next 7 days" icon="calendar-days"><div class="days">${days.map(d => html`<div class="d">
-        <div class="label">${d.date === today ? 'Today' : fmt.dowShort(d.date)}</div>
-        <div class="strong" style=${{ color: COLORS.hot, fontSize: '17px' }}>${d.tMax != null ? num(d.tMax, 0) : '–'}°</div>
-        <div class="small" style=${{ color: COLORS.cold }}>${d.tMin != null ? num(d.tMin, 0) : '–'}°</div>
-        <div class="tiny mt" style="color:var(--primary)">${num(d.gdd, 0)} GDD</div>
-        <div class="tiny" style=${{ color: COLORS.rain }}>${(d.rain || 0) >= 0.5 ? `${num(d.rain, 0)} mm` : ' '}</div></div>`)}</div><//>`;
+    W.days = html`<${ForecastCard} engine=${engine} wx=${wx} s=${s} />`;
   }
 
   const dues = engine.activeDues(data);

@@ -204,3 +204,14 @@ a { color: var(--primary); }
 .zone-key .zk .nm { min-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .zone-key .zk .pct { min-width: 34px; text-align: right; }
 .zone-key .zk.on { background: var(--surface-high); } .zone-key .zk.on .nm { font-weight: 600; }
+/* 14-day forecast table: sticky row labels, days scroll sideways */
+.fc-wrap { overflow-x: auto; margin: 4px -4px 0; -webkit-overflow-scrolling: touch; }
+.fc { display: grid; font-size: 14px; text-align: center; align-items: center; }
+.fc .fl { position: sticky; left: 0; z-index: 1; background: var(--surface-low); text-align: left; font-size: 12px; color: var(--muted); padding: 0 8px 0 4px; white-space: nowrap; align-self: stretch; display: flex; align-items: center; }
+.fc .fv { padding: 3px 2px; line-height: 1.15; }
+.fc .fv.now { background: var(--surface-high); }
+.fc .hd { padding-top: 6px; } .fc .fv.hd.now { border-radius: 10px 10px 0 0; }
+.fc .fv.end { padding-bottom: 6px; } .fc .fv.end.now { border-radius: 0 0 10px 10px; }
+.fc .ic .icon svg { width: 20px; height: 20px; }
+.fc .warrow { width: 11px; height: 11px; fill: var(--irrigation); vertical-align: -1px; margin-right: 2px; }
+.fc .dot { width: 10px; height: 10px; }
