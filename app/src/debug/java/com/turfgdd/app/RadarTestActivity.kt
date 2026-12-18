@@ -17,7 +17,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 
 /** Debug-only harness: which way of hosting the Windy WebView actually draws the map? */
 class RadarTestActivity : ComponentActivity() {
-    private val url = "https://embed.windy.com/embed.html?type=map&location=coordinates&zoom=6&overlay=radar&product=radar&level=surface&lat=-32.25&lon=148.6&marker=true"
+    private val radarUrl = "https://embed.windy.com/embed.html?type=map&location=coordinates&zoom=6&overlay=radar&product=radar&level=surface&lat=-32.25&lon=148.6&marker=true"
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun web(hw: Boolean = false, soft: Boolean = false) = WebView(this).apply {
@@ -26,7 +26,7 @@ class RadarTestActivity : ComponentActivity() {
         webViewClient = WebViewClient()
         if (hw) setLayerType(View.LAYER_TYPE_HARDWARE, null)
         if (soft) setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        loadUrl(url)
+        loadUrl(radarUrl)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
