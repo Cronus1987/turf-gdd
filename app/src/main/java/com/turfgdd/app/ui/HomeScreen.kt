@@ -293,6 +293,9 @@ fun HomeScreen(
             QuickAction("Input", Icons.Filled.Science, onLogInput, Modifier.weight(1f))
             QuickAction("Irrigation", Icons.Filled.WaterDrop, onLogWater, Modifier.weight(1f))
         }
+
+        // ---------- rain radar (Windy), right at the bottom ----------
+        RadarCard(s.latitude, s.longitude, s.locationName)
         Text(
             "${s.locationName} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD" +
                 (wx?.recentFetched?.takeIf { it > 0 }?.let {

@@ -1,4 +1,4 @@
-import { html, useState, Card, Icon, Badge, Bar, Modal } from './ui.js';
+import { html, useState, useEffect, useRef, Card, Icon, Badge, Bar, Modal } from './ui.js';
 import { ZONES, forZone, zoneList, multiZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01 } from './engine.js';
 
 export const COLORS = { warn: '#F9A825', danger: '#D32F2F', rain: '#1E88E5', irrigation: '#00897B', hot: '#E53935', cold: '#1E88E5', soil: '#8D6E63', forecast: '#2E7D32', normal: '#9E9E9E', actual: '#6A1B9A' };
@@ -107,6 +107,47 @@ function ForecastCard({ engine, wx, s }) {
   <//>`;
 }
 
+// Live rain radar from Windy (free embed). Shows about 250 km each way from the location.
+const RADAR_KM = 250;
+function radarZoom(lat, minPx) {
+  const z = Math.log2(156543.03 * Math.cos(lat * Math.PI / 180) * minPx / (RADAR_KM * 2000));
+  return Math.max(3, Math.min(11, Math.floor(z)));
+}
+const windyUrl = (lat, lon, zoom) => 'https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C' +
+  `&metricWind=km%2Fh&zoom=${zoom}&overlay=radar&product=radar&level=surface&lat=${lat}&lon=${lon}&detailLat=${lat}&detailLon=${lon}&marker=true&message=true`;
+
+function WindyFrame({ lat, lon }) {
+  const ref = useRef(null);
+  const [zoom, setZoom] = useState(null);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const fit = () => { const r = el.getBoundingClientRect(); if (r.width && r.height) setZoom(radarZoom(lat, Math.min(r.width, r.height))); };
+    fit();
+    const ro = new ResizeObserver(fit); ro.observe(el);
+    return () => ro.disconnect();
+  }, [lat]);
+  return html`<div class="radar-map" ref=${ref}>${zoom != null && html`<iframe title="Windy rain radar" src=${windyUrl(lat, lon, zoom)} allowfullscreen></iframe>`}</div>`;
+}
+
+function RadarCard({ s }) {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!full) return;
+    document.body.style.overflow = 'hidden';
+    const esc = e => { if (e.key === 'Escape') setFull(false); };
+    addEventListener('keydown', esc);
+    return () => { document.body.style.overflow = ''; removeEventListener('keydown', esc); };
+  }, [full]);
+  return html`<${Card} title="Rain radar" icon="radar" action=${html`<button class="btn text" aria-label="Full screen" onClick=${() => setFull(true)}><${Icon} name="maximize" /></button>`}>
+    <${WindyFrame} lat=${s.latitude} lon=${s.longitude} />
+    <p class="tiny muted mt">Live radar from Windy, centred on ${s.locationName} (about ${RADAR_KM} km each way). Press play to see the last few hours.</p>
+    ${full && html`<div class="radar-full" role="dialog" aria-label="Rain radar">
+      <div class="radar-full-hd"><strong>Rain radar</strong><button class="btn text" aria-label="Close" onClick=${() => setFull(false)}><${Icon} name="x" /></button></div>
+      <${WindyFrame} lat=${s.latitude} lon=${s.longitude} />
+    </div>`}
+  <//>`;
+}
+
 function Stat({ title, value, sub, icon, color }) {
   return html`<${Card} cls="stat"><div class="row"><${Icon} name=${icon} style=${{ color }} /><span class="label muted">${title}</span></div>
     <div class="v">${value}</div>${sub && html`<div class="small muted">${sub}</div>`}<//>`;
@@ -207,6 +248,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
     ${W.days && html`<div class="span2">${W.days}</div>`}
     <div class="span2"><${SprayCard} wx=${wx} s=${s} /></div>
     <div class="span2">${quick}</div>
+    <div class="span2"><${RadarCard} s=${s} /></div>
     <p class="tiny muted center span2">${s.locationName} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD${wx && wx.recentFetched ? ' · updated ' + new Date(wx.recentFetched).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</p>
   </div>`;
 }

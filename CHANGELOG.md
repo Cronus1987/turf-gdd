@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.9
+- **Live rain radar.** A Windy radar map now sits at the very bottom of Home, below the Log mow / input / irrigation buttons. It's centred on your location and zoomed to show about 250 km each way. Drag or pinch to move around, press play to see the last few hours, or tap the full-screen button for a bigger map. Free, no account needed. Same on the phone app and the iPad/iPhone web app.
+
 ## 2.8.1
 - **Spray conditions moved.** The spray conditions card now sits right below the 14-day forecast on Home.
 
