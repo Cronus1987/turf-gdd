@@ -6,7 +6,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fullscreen
@@ -15,7 +14,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -43,18 +41,36 @@ fun windyRadarUrl(lat: Double, lon: Double, zoom: Int): String =
         "&metricWind=km%2Fh&zoom=$zoom&overlay=radar&product=radar&level=surface" +
         "&lat=$lat&lon=$lon&detailLat=$lat&detailLon=$lon&marker=true&message=true"
 
+/**
+ * The Windy embed is loaded inside an iframe on a tiny local page (like the iPad web app does),
+ * and the rounded corners are done in that page. In 2.9 the WebView loaded Windy directly and was
+ * clipped from Compose, and on Keith's phone the map layer stayed grey while Windy's buttons showed.
+ */
+private fun wrapperHtml(url: String, cornerPx: Int): String =
+    "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+        "<style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}" +
+        "div{height:100%;border-radius:${cornerPx}px;overflow:hidden;background:#888}" +
+        "iframe{border:0;width:100%;height:100%;display:block}</style></head>" +
+        "<body><div><iframe src=\"${url.replace("&", "&amp;")}\" allow=\"fullscreen\" title=\"Windy rain radar\"></iframe></div></body></html>"
+
+/** Same origin the iPad web app embeds Windy from. */
+private const val WRAPPER_BASE = "https://turf-pilot-dlg.netlify.app/"
+
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
-private fun WindyWebView(url: String, modifier: Modifier) {
+private fun WindyWebView(url: String, modifier: Modifier, cornerPx: Int = 16) {
+    val key = "$cornerPx|$url"
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
             WebView(ctx).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         // Keep the map in the card; open any other link in the browser.
+                        if (!request.isForMainFrame) return false
                         val host = request.url.host ?: return false
                         if (host == "windy.com" || host.endsWith(".windy.com")) return false
                         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
@@ -63,11 +79,17 @@ private fun WindyWebView(url: String, modifier: Modifier) {
                 }
                 // Let drags and pinches move the map instead of scrolling Home.
                 setOnTouchListener { v, _ -> v.parent?.requestDisallowInterceptTouchEvent(true); false }
-                tag = url
-                loadUrl(url)
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                tag = key
+                loadDataWithBaseURL(WRAPPER_BASE, wrapperHtml(url, cornerPx), "text/html", "utf-8", null)
             }
         },
-        update = { if (it.tag != url) { it.tag = url; it.loadUrl(url) } },
+        update = {
+            if (it.tag != key) {
+                it.tag = key
+                it.loadDataWithBaseURL(WRAPPER_BASE, wrapperHtml(url, cornerPx), "text/html", "utf-8", null)
+            }
+        },
     )
 }
 
@@ -78,7 +100,7 @@ fun RadarCard(lat: Double, lon: Double, place: String) {
         title = "Rain radar", icon = Icons.Filled.Radar,
         action = { IconButton(onClick = { full = true }) { Icon(Icons.Filled.Fullscreen, "Full screen") } },
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(16.dp))) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(300.dp)) {
             val zoom = radarZoom(lat, minOf(maxWidth.value, maxHeight.value))
             WindyWebView(windyRadarUrl(lat, lon, zoom), Modifier.fillMaxSize())
         }
@@ -96,7 +118,7 @@ fun RadarCard(lat: Double, lon: Double, place: String) {
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                         val zoom = radarZoom(lat, minOf(maxWidth.value, maxHeight.value))
-                        WindyWebView(windyRadarUrl(lat, lon, zoom), Modifier.fillMaxSize())
+                        WindyWebView(windyRadarUrl(lat, lon, zoom), Modifier.fillMaxSize(), cornerPx = 0)
                     }
                 }
             }
