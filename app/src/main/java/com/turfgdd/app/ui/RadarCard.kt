@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -141,6 +142,7 @@ private fun RadarDiagText(d: RadarDiag) {
 fun RadarCard(lat: Double, lon: Double, place: String) {
     var full by remember { mutableStateOf(false) }
     val diag = remember { RadarDiag() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     SectionCard(
         title = "Rain radar", icon = Icons.Filled.Radar,
         action = { IconButton(onClick = { full = true }) { Icon(Icons.Filled.Fullscreen, "Full screen") } },
@@ -160,6 +162,11 @@ fun RadarCard(lat: Double, lon: Double, place: String) {
                 Column(Modifier.fillMaxSize().systemBarsPadding()) {
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Rain radar", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        IconButton(onClick = {
+                            // Fallback: the same radar in the phone's browser, which draws Windy's map fine.
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://www.windy.com/-Weather-radar-radar?radar,$lat,$lon,7"))) }
+                        }) { Icon(Icons.Filled.OpenInBrowser, "Open in browser") }
                         IconButton(onClick = { full = false }) { Icon(Icons.Filled.Close, "Close") }
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
