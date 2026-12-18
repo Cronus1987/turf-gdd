@@ -41,6 +41,13 @@ class RadarTestActivity : ComponentActivity() {
                     Card { Box(Modifier.fillMaxWidth().height(300.dp)) { AndroidView({ web() }, Modifier.fillMaxSize()) } }
                 }
             }
+            "framewrap" -> setContent {
+                AndroidView({ c -> android.widget.FrameLayout(c).apply { addView(web(), android.view.ViewGroup.LayoutParams(-1, -1)) } }, Modifier.fillMaxSize())
+            }
+            "overlay" -> {
+                setContent { Text("compose underneath") }
+                addContentView(web(), android.view.ViewGroup.LayoutParams(-1, 900))
+            }
             "composepre" -> setContent { AndroidView({ web(pre = true) }, Modifier.fillMaxSize()) }
             "cardpre" -> setContent {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
