@@ -202,10 +202,10 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
     <div class="home-hero">${hero}</div>
     <div class="home-stats">${W.stats || html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`}</div>
     ${W.advice && html`<div class="span2 col">${W.advice}</div>`}
-    <div class="span2"><${SprayCard} wx=${wx} s=${s} /></div>
     <div>${upcoming}</div>
     ${W.nitrogen && html`<div>${W.nitrogen}</div>`}
     ${W.days && html`<div class="span2">${W.days}</div>`}
+    <div class="span2"><${SprayCard} wx=${wx} s=${s} /></div>
     <div class="span2">${quick}</div>
     <p class="tiny muted center span2">${s.locationName} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD${wx && wx.recentFetched ? ' · updated ' + new Date(wx.recentFetched).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</p>
   </div>`;

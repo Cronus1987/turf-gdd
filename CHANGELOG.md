@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.8.1
+- **Spray conditions moved.** The spray conditions card now sits right below the 14-day forecast on Home.
+
 ## 2.8
 - **14-day forecast table.** The "Next 7 days" strip on Home is now a compact 14-day forecast: weather icon, high and low, rain (mm and chance), wind (speed, direction and an arrow), GDD, and spray dots for your morning and evening windows. Labels stay on the left and the days scroll sideways, so the card stays small. Same on the phone app and the iPad/iPhone web app.
 - Spray windows now use 15 days of hourly forecast (was 8) so the dots cover the whole table.
