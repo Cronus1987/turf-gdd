@@ -10,7 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Foggy
 import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Thunderstorm
@@ -43,12 +42,11 @@ private val COMPASS = listOf("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "
 private fun compass(deg: Double) = COMPASS[(((deg % 360) + 360) % 360 / 22.5).roundToInt() % 16]
 
 /** WMO weather code to an icon and a tint. */
-private fun wxIcon(code: Int?): Pair<ImageVector, Color>? = when {
-    code == null -> null
+private fun wxIcon(code: Int?): Pair<ImageVector, Color>? = if (code == null) null else when {
     code == 0 -> Icons.Filled.WbSunny to Palette.warn
     code <= 2 -> Icons.Filled.WbCloudy to Palette.warn
     code == 3 -> Icons.Filled.Cloud to Color(0xFF90A4AE)
-    code == 45 || code == 48 -> Icons.Filled.Foggy to Color(0xFF90A4AE)
+    code == 45 || code == 48 -> Icons.Filled.Cloud to Color(0xFF90A4AE)
     code in 51..57 -> Icons.Filled.Grain to Palette.rain
     code in 61..67 || code in 80..82 -> Icons.Filled.Umbrella to Palette.rain
     code in 71..77 || code == 85 || code == 86 -> Icons.Filled.AcUnit to Palette.cold
