@@ -238,26 +238,8 @@ fun HomeScreen(
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            // ---------- 7-day strip ----------
-            SectionCard(title = "Next 7 days", icon = Icons.Filled.CalendarMonth) {
-                val days = engine.range(today, today.plusDays(6))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(days) { d ->
-                        Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(16.dp)) {
-                            Column(Modifier.width(64.dp).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(if (d.date == today) "Today" else d.date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
-                                    style = MaterialTheme.typography.labelMedium)
-                                Text("${d.tMax?.let { num(it, 0) } ?: "–"}°", style = MaterialTheme.typography.titleMedium, color = Palette.hot)
-                                Text("${d.tMin?.let { num(it, 0) } ?: "–"}°", style = MaterialTheme.typography.bodySmall, color = Palette.cold)
-                                Spacer(Modifier.height(4.dp))
-                                Text("${num(d.gdd, 0)} GDD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                val r = d.rain ?: 0.0
-                                Text(if (r >= 0.5) "${num(r, 0)} mm" else " ", style = MaterialTheme.typography.labelSmall, color = Palette.rain)
-                            }
-                        }
-                    }
-                }
-            }
+            // ---------- forecast table ----------
+            ForecastCard(engine, wx, data.settings)
         }
 
         // ---------- reminders ----------

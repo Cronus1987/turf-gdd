@@ -220,6 +220,12 @@ data class WeatherDay(
     val rain: Double? = null,
     val et0: Double? = null,
     val soil: Double? = null,
+    /** Forecast-only extras for the 14-day table (WMO weather code, max rain chance %, max wind/gust km/h, dominant direction °). */
+    val code: Int? = null,
+    val rainProb: Double? = null,
+    val wind: Double? = null,
+    val gust: Double? = null,
+    val windDir: Double? = null,
 )
 
 @Serializable

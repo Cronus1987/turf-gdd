@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8
+- **14-day forecast table.** The "Next 7 days" strip on Home is now a compact 14-day forecast: weather icon, high and low, rain (mm and chance), wind (speed, direction and an arrow), GDD, and spray dots for your morning and evening windows. Labels stay on the left and the days scroll sideways, so the card stays small. Same on the phone app and the iPad/iPhone web app.
+- Spray windows now use 15 days of hourly forecast (was 8) so the dots cover the whole table.
+
 ## 2.7
 - **Cleaner Home.** The zone picker under the title is gone from Home. Tap a zone in the PGR key on the gauge card to switch zones instead. Trends and Logs still have the picker.
 - **Today's temperatures up front.** The first Home tile now shows today's min / max as the big number, with today's GDD underneath.
