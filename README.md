@@ -14,6 +14,9 @@ Current version: **2.9** (see [CHANGELOG.md](CHANGELOG.md)).
 
 Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`), with the same features apart from the widget. A login backed by Supabase keeps the phone and the iPad in sync, and the iPad gets its reminders as push notifications from a scheduled Supabase function (`supabase/`). One-time setup: [docs/IPAD-SETUP.md](docs/IPAD-SETUP.md).
 
+## Home screen
+Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and Trends, the Log mow / input / irrigation buttons, today's tiles (min/max, soil temp, growth potential, 7-day water balance), spray conditions, the 14-day forecast, Upcoming reminders, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
+
 ## Features
 
 ### Plant growth regulator (PGR)
