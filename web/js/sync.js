@@ -1,9 +1,16 @@
 // Login and two-way sync with Supabase. Same record format as the Android app (Cloud.kt).
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { state, set, kvGet, kvSet, replaceData, photoGet, photoKeys, setPhotoDownloader, onLocalChange } from './store.js';
+import { state, set, kvGet, kvSet, replaceData, photoGet, photoKeys, photoClear, setPhotoDownloader, onLocalChange } from './store.js';
+import { emptyData } from './engine.js';
 import { toRecords, applyRecord, stable, isDefaultSettings, sharedSettings } from './records.js';
 
 export const configured = !!SUPABASE_URL && !SUPABASE_URL.includes('__');
+// Read before the Supabase client consumes the link: a password reset link opens the app with type=recovery,
+// and an expired link comes back with an error in the address.
+const linkParams = new URLSearchParams(location.hash.slice(1));
+export const recoveryLink = linkParams.get('type') === 'recovery';
+export const linkError = linkParams.get('error_description');
+const appUrl = () => location.origin + location.pathname;
 export const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
 
 const blankMeta = uid => ({ uid, cursor: null, snap: {}, uploaded: [] });
@@ -20,8 +27,12 @@ export async function initAuth() {
   if (!sb) return;
   const { data } = await sb.auth.getSession();
   set({ session: data.session });
-  sb.auth.onAuthStateChange((_e, session) => {
+  if (recoveryLink) set({ recovery: true });
+  if (linkError) set({ authMessage: `${linkError.replace(/\+/g, ' ')}. Please try again.` });
+  if (recoveryLink || linkError) history.replaceState(null, '', appUrl());
+  sb.auth.onAuthStateChange((e, session) => {
     const was = state.session && state.session.user.id;
+    if (e === 'PASSWORD_RECOVERY') set({ recovery: true });
     set({ session });
     if (session && session.user.id !== was) syncSoon(0);
   });
@@ -42,11 +53,61 @@ export async function signIn(email, password) {
   if (error) throw error;
 }
 export async function signUp(email, password) {
-  const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
+  const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: appUrl() } });
   if (error) throw error;
   return !!data.session; // false = confirmation email sent
 }
-export async function signOut() { await sb.auth.signOut(); set({ session: null }); }
+export async function signOut() { await sb.auth.signOut(); set({ session: null, recovery: false }); }
+
+/** Emails a password reset link. The link opens this web app, which asks for a new password. */
+export async function sendPasswordReset(email) {
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: appUrl() });
+  if (error) throw error;
+}
+
+export async function setNewPassword(password) {
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) throw error;
+  set({ recovery: false });
+}
+
+/** Sends a confirmation link to the new address (and a notice to the old one). The change applies once confirmed. */
+export async function changeEmail(email) {
+  const { error } = await sb.auth.updateUser({ email }, { emailRedirectTo: appUrl() });
+  if (error) throw error;
+}
+
+/** Checks the password by signing in again, so a borrowed, unlocked iPad can't delete the account. */
+export async function confirmPassword(password) {
+  const { error } = await sb.auth.signInWithPassword({ email: state.session.user.email, password });
+  if (error) throw new Error(error.message === 'Invalid login credentials' ? 'That password is not right.' : error.message);
+}
+
+/**
+ * Deletes the account and everything stored with it: photos first (Supabase won't delete a user who still
+ * owns files), then the user, which removes their synced records and reminder settings.
+ */
+export async function deleteAccount() {
+  const uid = state.session.user.id;
+  for (;;) {
+    const { data: files, error } = await sb.storage.from('photos').list(uid, { limit: 1000 });
+    if (error) throw error;
+    if (!files.length) break;
+    const { error: e2 } = await sb.storage.from('photos').remove(files.map(f => `${uid}/${f.name}`));
+    if (e2) throw e2;
+    if (files.length < 1000) break;
+  }
+  const { error } = await sb.rpc('delete_my_account');
+  if (error) throw error;
+  clearTimeout(timer);
+  meta = null;
+  // The account is gone, so this device forgets its logs too (otherwise they would upload to the next account).
+  await kvSet('syncmeta', null);
+  await replaceData(emptyData());
+  await photoClear().catch(() => {});
+  await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+  set({ session: null, recovery: false });
+}
 
 let timer = null, running = null, again = false;
 export function syncSoon(ms = 1500) {

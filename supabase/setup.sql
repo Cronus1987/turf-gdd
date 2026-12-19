@@ -57,6 +57,11 @@ alter table public.push_subs enable row level security;
 drop policy if exists "own subs" on public.push_subs;
 create policy "own subs" on public.push_subs for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
+-- Only real push services (Apple, Google, Mozilla, Microsoft). The reminder function checks this too.
+alter table public.push_subs drop constraint if exists push_subs_endpoint_ok;
+alter table public.push_subs add constraint push_subs_endpoint_ok check (
+  endpoint ~ '^https://(fcm\.googleapis\.com|android\.googleapis\.com|web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)/'
+) not valid;
 
 create table if not exists public.push_requests (
   id bigserial primary key,
@@ -171,6 +176,23 @@ begin
   delete from push_subs where endpoint = ep;
 end $$;
 
+-- ---------- account deletion ----------
+-- Deletes the signed-in user. Their records, push subscriptions, requests and reminder history go with it
+-- (on delete cascade). The apps delete the user's photos from storage first, because Supabase won't delete
+-- a user who still owns stored files.
+create or replace function public.delete_my_account() returns void
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid();
+begin
+  if uid is null then raise exception 'Not signed in'; end if;
+  if exists (select 1 from storage.objects where bucket_id = 'photos' and (storage.foldername(name))[1] = uid::text) then
+    raise exception 'Some photos are still stored for this account. Try again.';
+  end if;
+  delete from auth.users where id = uid;
+end $$;
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
+
 -- ---------- API access (explicit, in case new tables aren't exposed automatically) ----------
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.records, public.push_subs, public.push_requests to authenticated;
@@ -180,15 +202,13 @@ grant execute on function public.cron_vapid(text, text, text), public.cron_jobs(
   public.cron_done(text, uuid, text[], date, bigint[], text), public.cron_drop_sub(text, text) to anon, authenticated;
 
 -- ---------- run the reminder function every 2 minutes ----------
+-- Only the secret cron key is sent. The function takes the project address from Supabase itself.
 select cron.schedule('turf-pilot-reminders', '*/2 * * * *', $job$
   select net.http_post(
     url := (select value from public.app_config where key = 'project_url') || '/functions/v1/send-reminders',
     headers := jsonb_build_object('Content-Type', 'application/json',
                                   'apikey', (select value from public.app_config where key = 'publishable_key')),
-    body := jsonb_build_object(
-      'key', (select value from public.app_config where key = 'cron_key'),
-      'url', (select value from public.app_config where key = 'project_url'),
-      'apikey', (select value from public.app_config where key = 'publishable_key')),
+    body := jsonb_build_object('key', (select value from public.app_config where key = 'cron_key')),
     timeout_milliseconds := 60000)
 $job$);
 

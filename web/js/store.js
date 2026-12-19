@@ -27,6 +27,7 @@ export const kvDel = k => tx('kv', 'readwrite', s => s.delete(k));
 export const photoGet = k => tx('photos', 'readonly', s => s.get(k));
 export const photoSet = (k, v) => tx('photos', 'readwrite', s => s.put(v, k));
 export const photoKeys = () => tx('photos', 'readonly', s => s.getAllKeys());
+export const photoClear = () => tx('photos', 'readwrite', s => s.clear());
 
 // ---------- store ----------
 export const state = { data: emptyData(), wx: null, loading: false, error: null, ready: false, session: null, sync: { status: 'idle', at: 0, error: null } };

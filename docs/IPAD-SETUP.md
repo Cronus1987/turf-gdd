@@ -20,6 +20,14 @@ This sets up the free cloud account that keeps the phone and iPad in sync, the f
 
 Netlify redeploys by itself whenever the app changes on GitHub.
 
+## 2b. Account emails (password reset, change email)
+1. In Supabase, go to **Authentication**, then **URL Configuration**.
+   - Set **Site URL** to your Netlify address, for example `https://turf-pilot-dlg.netlify.app`.
+   - Under **Redirect URLs**, add the same address with `/**` on the end, for example `https://turf-pilot-dlg.netlify.app/**`, and save.
+2. Supabase's built-in email only sends to members of your Supabase team, and only a few an hour. That's fine for your own account. **Before other people use the app**, connect a free email service so their reset links arrive:
+   - Sign up for a free sender such as [Resend](https://resend.com) or [Brevo](https://www.brevo.com) and get its SMTP details (host, port, username, password).
+   - In Supabase, go to **Authentication**, then **Emails**, then **SMTP Settings**, turn on **Enable custom SMTP**, fill in those details, and save.
+
 ## 3. Phone first
 1. Install Turf Pilot 2.2 from the latest GitHub release.
 2. Open **Settings**, then **Account & sync**, then **Create account** with your email and a password. Your existing logs upload.
@@ -30,8 +38,17 @@ Netlify redeploys by itself whenever the app changes on GitHub.
 3. Open Turf Pilot from the Home Screen and **Sign in** with the same email and password. Your logs appear.
 4. Go to **Settings**, then **Notifications on this device**, then **Turn on notifications**, and allow them. Tap **Test**: a notification should arrive within 2 minutes.
 
+## Updating to 2.10 (safer reminders and account options)
+Do these once, in this order. Your data and notifications carry on as before.
+1. **SQL Editor**: paste the whole of the new [`supabase/setup.sql`](../supabase/setup.sql) and press **Run**. It should finish with "Turf Pilot setup complete".
+2. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the three parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off.
+3. Do step 2b above (URL Configuration, and custom SMTP if other people will use the app).
+4. On the iPad, open Settings and tap **Test** under Notifications. A notification should arrive within 2 minutes.
+
 ## How it works
 - Each log entry, product, zone and the shared settings is one row in the `records` table. Row-level security means an account can only read and write its own rows. Photos go to a private `photos` storage bucket.
+- Accounts: the sign-in screens have "Forgot password?", and Settings > Account & sync has change password, change email and delete account. Deleting calls `delete_my_account()` after the app removes the user's photos, and everything else is removed by `on delete cascade`.
+- The reminder function only accepts the secret `cron_key` from the request. It takes the project address and key from Supabase's own environment, and only sends to real push services, so nobody can use it to send requests or notifications elsewhere.
 - The iPad's reminders come from the `send-reminders` function, which `pg_cron` calls every 2 minutes. Once a day, at the "Daily check time" from Settings (iPad time zone), it runs the same reminder rules as the Android app and pushes anything new. The phone keeps making its own reminders locally.
 - The web app's engine (`web/js/engine.js`) is a straight port of the Android engine. `node web/test/engine.test.mjs` runs the same checks as the Android unit tests.
 - After changing `web/js/engine.js`, `records.js`, `webpush.js` or `handler.js`, run `node tools/build-function.mjs` and redeploy the function by pasting the new `index.ts`.
@@ -39,4 +56,6 @@ Netlify redeploys by itself whenever the app changes on GitHub.
 ## Troubleshooting
 - **"The reminder service has not started yet"** when turning on notifications: the function has not run yet. Check step 1.3 (name `send-reminders`, Verify JWT off), wait 2 minutes, and try again.
 - **No test notification**: in Supabase, open **Edge Functions**, then `send-reminders`, then **Logs**. You can also run `select * from cron.job_run_details order by start_time desc limit 5;` in the SQL Editor.
+- **Reset or email-change link says "expired" or opens the wrong page**: check step 2b (Site URL and Redirect URLs). Links last an hour and work once.
+- **Reset email never arrives for someone else's account**: set up custom SMTP (step 2b). Without it Supabase only emails your own team.
 - **Notifications on iPad need iPadOS 16.4 or later**, and the app must be opened from the Home Screen icon, not from a Safari tab.
