@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10
+- **Forgot password.** The sign-in screen now has "Forgot password?" on the phone and the iPad. It emails a link that opens the Turf Pilot web app, where you choose a new password, then you sign in as normal.
+- **Change password, change email and delete account.** All three are under Settings > Account & sync, on both apps. Each one asks for your current password first. Deleting removes your account and everything stored in the cloud (synced logs, products, zones, settings, photos and iPad reminders). The phone keeps its own copy of your logs; the iPad is cleared.
+- **Safer reminder service.** The iPad reminder function now only talks to your own Supabase project and to real push services (Apple, Google, Mozilla, Microsoft). Before, anyone who found it could use it to send requests and notifications through your account. Needs the updated setup.sql and function pasted into Supabase (see the setup guide).
+
 ## 2.9.2
 - **Rain radar fixed on Android.** The Windy map now draws properly on Home and in full screen (base map, towns and rain), instead of plain grey or blank. Cause: the way the app embedded the map hid Windy's map layers. Checked on an Android emulator before release.
 - The temporary "Radar check" line under the map is gone.

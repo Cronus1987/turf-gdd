@@ -2,7 +2,7 @@ import { html, useState, useEffect, Icon, Toaster, PhotoViewer, TextField, toast
 import { render } from '../vendor/preact-htm.mjs';
 import { state, subscribe, init, update, refreshWeather, today } from './store.js';
 import { Engine, forZone, currentZone, zoneList, multiZone, latest, num } from './engine.js';
-import { configured, initAuth, signIn, signUp } from './sync.js';
+import { configured, initAuth, signIn, signUp, signOut, sendPasswordReset, setNewPassword } from './sync.js';
 import { HomeScreen } from './home.js';
 import { TrendsScreen } from './trends.js';
 import { LogsScreen } from './logs.js';
@@ -25,27 +25,68 @@ function Login() {
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState(null);
-  const go = async create => {
+  const [forgot, setForgot] = useState(false);
+  const [msg, setMsg] = useState(state.authMessage ? { err: true, text: state.authMessage } : null);
+  const run = async f => {
     setBusy(true); setMsg(null);
-    try {
-      if (create) { const live = await signUp(email.trim(), pw); if (!live) setMsg('Check your email and tap the confirmation link, then sign in here.'); }
-      else await signIn(email.trim(), pw);
-    } catch (e) { setMsg(e.message || String(e)); }
+    try { await f(); } catch (e) { setMsg({ err: true, text: e.message || String(e) }); }
+    setBusy(false);
+  };
+  const go = create => run(async () => {
+    if (create) { const live = await signUp(email.trim(), pw); if (!live) setMsg({ text: 'Check your email and tap the confirmation link, then sign in here.' }); }
+    else await signIn(email.trim(), pw);
+  });
+  const reset = () => run(async () => {
+    await sendPasswordReset(email.trim());
+    setMsg({ text: 'If that email has an account, a reset link is on its way. Open it on this device to choose a new password.' });
+  });
+  const note = msg && html`<div class="small" style=${{ color: msg.err ? 'var(--danger)' : 'var(--primary)' }}>${msg.text}</div>`;
+  return html`<div class="login">
+    <img class="logo" src="icons/icon-192.png" alt="" />
+    <h1 class="center" style="margin:0 0 4px">Turf Pilot</h1>
+    <p class="center muted">${forgot ? 'Enter your account email and we\'ll send you a link to set a new password.' : 'Sign in with the same account as the Android app so your logs stay in sync.'}</p>
+    ${!configured ? html`<div class="card ter mt2"><p>This copy isn't connected to Supabase yet. Fill in web/js/config.js (see docs/IPAD-SETUP.md).</p></div>`
+    : forgot ? html`
+    <div class="col mt2">
+      <${TextField} label="Email" type="email" value=${email} onInput=${setEmail} />
+      ${note}
+      <button class="btn block" disabled=${busy || !email.includes('@')} onClick=${reset}>Send reset link</button>
+      <button class="btn text block" onClick=${() => { setForgot(false); setMsg(null); }}>Back to sign in</button>
+    </div>` : html`
+    <div class="col mt2">
+      <${TextField} label="Email" type="email" value=${email} onInput=${setEmail} />
+      <${TextField} label="Password" type="password" value=${pw} onInput=${setPw} supporting="At least 6 characters" />
+      ${note}
+      <button class="btn block" disabled=${busy || !email || pw.length < 6} onClick=${() => go(false)}>Sign in</button>
+      <button class="btn outline block" disabled=${busy || !email || pw.length < 6} onClick=${() => go(true)}>Create account</button>
+      <button class="btn text block" onClick=${() => { setForgot(true); setMsg(null); }}>Forgot password?</button>
+    </div>`}
+  </div>`;
+}
+
+/** Shown after opening a password reset link: the link signs you in, then you choose a new password. */
+function NewPassword() {
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try { await setNewPassword(pw); toast('Password changed. Use it on your other devices too.'); } catch (e) { setErr(e.message || String(e)); }
     setBusy(false);
   };
   return html`<div class="login">
     <img class="logo" src="icons/icon-192.png" alt="" />
-    <h1 class="center" style="margin:0 0 4px">Turf Pilot</h1>
-    <p class="center muted">Sign in with the same account as the Android app so your logs stay in sync.</p>
-    ${!configured ? html`<div class="card ter mt2"><p>This copy isn't connected to Supabase yet. Fill in web/js/config.js (see docs/IPAD-SETUP.md).</p></div>` : html`
+    <h1 class="center" style="margin:0 0 4px">Choose a new password</h1>
+    <p class="center muted">For ${state.session ? state.session.user.email : 'your account'}.</p>
     <div class="col mt2">
-      <${TextField} label="Email" type="email" value=${email} onInput=${setEmail} />
-      <${TextField} label="Password" type="password" value=${pw} onInput=${setPw} supporting="At least 6 characters" />
-      ${msg && html`<div class="small" style="color:var(--danger)">${msg}</div>`}
-      <button class="btn block" disabled=${busy || !email || pw.length < 6} onClick=${() => go(false)}>Sign in</button>
-      <button class="btn outline block" disabled=${busy || !email || pw.length < 6} onClick=${() => go(true)}>Create account</button>
-    </div>`}
+      <${TextField} label="New password" type="password" value=${pw} onInput=${setPw} supporting="At least 6 characters" />
+      <${TextField} label="New password again" type="password" value=${pw2} onInput=${setPw2} />
+      ${pw2 && pw !== pw2 && html`<div class="small" style="color:var(--danger)">The passwords don't match.</div>`}
+      ${err && html`<div class="small" style="color:var(--danger)">${err}</div>`}
+      <button class="btn block" disabled=${busy || pw.length < 6 || pw !== pw2} onClick=${save}>Save password</button>
+      <button class="btn text block" onClick=${() => signOut()}>Cancel and sign out</button>
+    </div>
   </div>`;
 }
 
@@ -73,6 +114,7 @@ function App() {
   }, []);
   if (!st.ready) return null;
   if (configured && !st.session) return html`<${Login} /><${Toaster} />`;
+  if (configured && st.recovery) return html`<${NewPassword} /><${Toaster} />`;
 
   const zone = currentZone(all);
   const data = forZone(all, zone);

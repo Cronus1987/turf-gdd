@@ -16,9 +16,26 @@ async function loadWeather(s) {
   return wx;
 }
 
-async function handle(body) {
-  const { key, url, apikey } = body || {};
-  if (!key || !url || !apikey) return jsonResponse({ error: 'missing key/url/apikey' }, 400);
+// Only real push services are contacted, so a bad row in push_subs can't make the job call other servers.
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^(web\.push|[a-z0-9-]+\.push)\.apple\.com$/, /^updates\.push\.services\.mozilla\.com$/,
+  /^[a-z0-9.-]+\.notify\.windows\.com$/, /^android\.googleapis\.com$/];
+function isPushEndpoint(ep) {
+  try { const u = new URL(ep); return u.protocol === 'https:' && PUSH_HOSTS.some(re => re.test(u.hostname)); } catch (_) { return false; }
+}
+
+// The project address and key come from Supabase itself, never from the request, so callers can't point the
+// job at another server. The cron key in the body is checked by the database before anything else happens.
+function projectKey(req) {
+  try { const k = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') || '{}'); if (k.default) return k.default; } catch (_) { /* fall through */ }
+  return Deno.env.get('SUPABASE_ANON_KEY') || req.headers.get('apikey') || '';
+}
+
+async function handle(body, req) {
+  const { key } = body || {};
+  const url = (Deno.env.get('SUPABASE_URL') || '').replace(/\/$/, '');
+  const apikey = projectKey(req);
+  if (typeof key !== 'string' || key.length < 32) return jsonResponse({ error: 'forbidden' }, 403);
+  if (!url || !apikey) return jsonResponse({ error: 'function is missing SUPABASE_URL or its API key' }, 500);
   const headers = { apikey, 'Content-Type': 'application/json' };
   if (!apikey.startsWith('sb_')) headers.Authorization = `Bearer ${apikey}`; // legacy anon JWT
   const rpc = async (fn, args = {}) => {
@@ -28,7 +45,11 @@ async function handle(body) {
     return t ? JSON.parse(t) : null;
   };
 
-  let vapid = await rpc('cron_vapid');
+  let vapid;
+  try { vapid = await rpc('cron_vapid'); } catch (e) {
+    if (/forbidden/.test(e.message)) return jsonResponse({ error: 'forbidden' }, 403);
+    throw e;
+  }
   if (!vapid || !vapid.publicKey || !vapid.privateJwk) {
     const g = await generateVapidKeys();
     vapid = await rpc('cron_vapid', { pub: g.publicKey, priv: g.privateJwk });
@@ -51,6 +72,7 @@ async function handle(body) {
     const pushAll = async (payload) => {
       let ok = 0;
       for (const s of subs) {
+        if (!isPushEndpoint(s.endpoint)) { await rpc('cron_drop_sub', { ep: s.endpoint }); log.push('dropped non-push endpoint'); continue; }
         try {
           const st = await sendPush(s, payload, vapid, s.origin || 'mailto:turf-pilot@example.invalid');
           if (st === 404 || st === 410) await rpc('cron_drop_sub', { ep: s.endpoint });
@@ -87,7 +109,8 @@ async function handle(body) {
 }
 
 Deno.serve(async (req) => {
+  if (req.method !== 'POST') return jsonResponse({ error: 'POST only' }, 405);
   let body = {};
   try { body = await req.json(); } catch (_) { /* empty */ }
-  try { return await handle(body); } catch (e) { return jsonResponse({ error: String(e.message || e) }, 500); }
+  try { return await handle(body, req); } catch (e) { return jsonResponse({ error: String(e.message || e) }, 500); }
 });

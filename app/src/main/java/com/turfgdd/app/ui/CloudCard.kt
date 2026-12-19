@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -52,6 +53,17 @@ fun CloudCard() {
                 FilledTonalButton(onClick = { scope.launch { Cloud.sync() } }, enabled = !busy) { Text("Sync now") }
                 OutlinedButton(onClick = { Cloud.signOut() }) { Text("Sign out") }
             }
+            var dialog by remember { mutableStateOf<String?>(null) }
+            Row {
+                TextButton(onClick = { dialog = "password" }) { Text("Change password") }
+                TextButton(onClick = { dialog = "email" }) { Text("Change email") }
+            }
+            TextButton(onClick = { dialog = "delete" }) { Text("Delete account", color = MaterialTheme.colorScheme.error) }
+            when (dialog) {
+                "password" -> ChangePasswordDialog { dialog = null }
+                "email" -> ChangeEmailDialog { dialog = null }
+                "delete" -> DeleteAccountDialog { dialog = null }
+            }
         } else {
             var email by remember { mutableStateOf(st.email) }
             var pw by remember { mutableStateOf("") }
@@ -89,6 +101,98 @@ fun CloudCard() {
                     }
                 }) { Text("Create account") }
             }
+            TextButton(enabled = !working && email.contains('@'), onClick = {
+                working = true; msg = null
+                scope.launch {
+                    Cloud.sendPasswordReset(email.trim())
+                        .onSuccess { msg = "If that email has an account, a reset link is on its way. Open it, choose a new password, then sign in here." }
+                        .onFailure { msg = it.message }
+                    working = false
+                }
+            }) { Text("Forgot password?") }
         }
+    }
+}
+
+/** Shared shell for the account dialogs: shows errors and a busy state, and closes on success. */
+@Composable
+private fun AccountDialog(
+    title: String, okText: String, canOk: Boolean, onClose: () -> Unit, danger: Boolean = false,
+    onOk: suspend () -> Result<Unit>, content: @Composable ColumnScope.() -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                content()
+                err?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = canOk && !busy, onClick = {
+                busy = true; err = null
+                scope.launch {
+                    onOk().onSuccess { onClose() }.onFailure { err = it.message }
+                    busy = false
+                }
+            }) { Text(if (busy) "Working…" else okText, color = if (danger && canOk && !busy) MaterialTheme.colorScheme.error else Color.Unspecified) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun PasswordField(label: String, value: String, onChange: (String) -> Unit, supporting: String? = null) {
+    OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        supportingText = supporting?.let { { Text(it) } })
+}
+
+@Composable
+private fun ChangePasswordDialog(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var cur by remember { mutableStateOf("") }
+    var pw by remember { mutableStateOf("") }
+    var pw2 by remember { mutableStateOf("") }
+    AccountDialog("Change password", "Save", cur.isNotEmpty() && pw.length >= 6 && pw == pw2, onClose,
+        onOk = { Cloud.changePassword(cur, pw).onSuccess { Toast.makeText(ctx, "Password changed. Use it on your iPad too.", Toast.LENGTH_LONG).show() } }) {
+        PasswordField("Current password", cur, { cur = it })
+        PasswordField("New password", pw, { pw = it }, "At least 6 characters")
+        PasswordField("New password again", pw2, { pw2 = it }, if (pw2.isNotEmpty() && pw != pw2) "The passwords don't match" else null)
+    }
+}
+
+@Composable
+private fun ChangeEmailDialog(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var email by remember { mutableStateOf("") }
+    var cur by remember { mutableStateOf("") }
+    AccountDialog("Change email", "Send link", email.contains('@') && cur.isNotEmpty(), onClose,
+        onOk = { Cloud.changeEmail(cur, email.trim()).onSuccess { Toast.makeText(ctx, "Check your new inbox (and the old one) for a confirmation link.", Toast.LENGTH_LONG).show() } }) {
+        Text("We'll email a link to the new address. The change happens once you open it. Sign in with the new address afterwards.",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(email, { email = it }, label = { Text("New email") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+        PasswordField("Current password", cur, { cur = it })
+    }
+}
+
+@Composable
+private fun DeleteAccountDialog(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var cur by remember { mutableStateOf("") }
+    var word by remember { mutableStateOf("") }
+    AccountDialog("Delete account?", "Delete forever", cur.isNotEmpty() && word.trim().equals("DELETE", ignoreCase = true), onClose, danger = true,
+        onOk = { Cloud.deleteAccount(cur).onSuccess { Toast.makeText(ctx, "Your cloud account is deleted. Your logs are still on this phone.", Toast.LENGTH_LONG).show() } }) {
+        Text("This permanently deletes your account and everything stored in the cloud: synced logs, products, zones, settings, photos and iPad reminders. It can't be undone.",
+            style = MaterialTheme.typography.bodySmall)
+        Text("Your logs stay on this phone. Make a backup first if you want a copy.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PasswordField("Password", cur, { cur = it })
+        OutlinedTextField(word, { word = it }, label = { Text("Type DELETE to confirm") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     }
 }

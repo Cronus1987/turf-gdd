@@ -44,6 +44,8 @@ import java.security.MessageDigest
 object CloudConfig {
     const val URL = "https://hrzlvzqbbakltzvexzlu.supabase.co"
     const val KEY = "sb_publishable_jcWJQTljJZSruf4wX7_-ew_CKyfLj1_"
+    /** The iPad web app. Password reset and email change links open here (it must be in Supabase's redirect URLs). */
+    const val WEB_APP_URL = "https://turf-pilot-dlg.netlify.app/"
     val configured: Boolean get() = !URL.startsWith("__") && !KEY.startsWith("__")
 }
 
@@ -194,6 +196,74 @@ object Cloud {
         pending?.cancel()
         // Keep userId/snapshot so signing back in to the same account doesn't re-upload everything.
         save(_state.value.copy(accessToken = "", refreshToken = "", expiresAt = 0, lastError = null))
+    }
+
+    /** Emails a reset link. The link opens the web app, where the new password is chosen; then sign in here. */
+    suspend fun sendPasswordReset(email: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = buildJsonObject { put("email", email) }.toString().toByteArray()
+            val r = http("POST", "/auth/v1/recover?redirect_to=" + URLEncoder.encode(CloudConfig.WEB_APP_URL, "UTF-8"), body)
+            if (r.code !in 200..299) error(errorText(r))
+        }
+    }
+
+    /** Checks the current password by signing in again, and refreshes the session with the result. */
+    private fun confirmPassword(password: String) {
+        val email = _state.value.email
+        val body = buildJsonObject { put("email", email); put("password", password) }.toString().toByteArray()
+        val r = http("POST", "/auth/v1/token?grant_type=password", body)
+        if (r.code == 400) error("That password is not right.")
+        if (r.code !in 200..299) error(errorText(r))
+        startSession(sessionFrom(json.parseToJsonElement(r.text).jsonObject, email) ?: error("Unexpected sign-in reply"))
+    }
+
+    suspend fun changePassword(current: String, newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            confirmPassword(current)
+            val body = buildJsonObject { put("password", newPassword) }.toString().toByteArray()
+            val r = http("PUT", "/auth/v1/user", body, token = token())
+            if (r.code !in 200..299) error(errorText(r))
+        }
+    }
+
+    /** Sends a confirmation link to the new address. The change applies once that link is opened. */
+    suspend fun changeEmail(current: String, newEmail: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            confirmPassword(current)
+            val body = buildJsonObject { put("email", newEmail) }.toString().toByteArray()
+            val r = http("PUT", "/auth/v1/user?redirect_to=" + URLEncoder.encode(CloudConfig.WEB_APP_URL, "UTF-8"), body, token = token())
+            if (r.code !in 200..299) error(errorText(r))
+        }
+    }
+
+    /**
+     * Deletes the cloud account: photos first (Supabase won't delete a user who still owns files), then the user,
+     * which removes their synced records and iPad reminder settings. Logs on this phone are kept.
+     */
+    suspend fun deleteAccount(current: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            pending?.cancel()
+            mutex.withLock {
+                confirmPassword(current)
+                val uid = _state.value.userId
+                var rounds = 0
+                while (rounds++ < 50) {
+                    val list = buildJsonObject { put("prefix", uid); put("limit", 1000); put("offset", 0) }.toString().toByteArray()
+                    val r = http("POST", "/storage/v1/object/list/photos", list, token = token())
+                    if (r.code !in 200..299) error(errorText(r))
+                    val names = (json.parseToJsonElement(r.text) as? JsonArray).orEmpty()
+                        .mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }
+                    if (names.isEmpty()) break
+                    for (n in names) {
+                        val d = http("DELETE", "/storage/v1/object/photos/$uid/${URLEncoder.encode(n, "UTF-8")}", token = token())
+                        if (d.code !in 200..299 && d.code != 404) error(errorText(d))
+                    }
+                }
+                val r = http("POST", "/rest/v1/rpc/delete_my_account", "{}".toByteArray(), token = token())
+                if (r.code !in 200..299) error(errorText(r))
+                save(CloudState())
+            }
+        }
     }
 
     private fun token(): String {

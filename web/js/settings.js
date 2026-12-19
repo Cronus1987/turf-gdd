@@ -1,7 +1,7 @@
-import { html, useState, useEffect, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, toast } from './ui.js';
+import { html, useState, useEffect, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, Modal, toast } from './ui.js';
 import { num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise } from './engine.js';
 import { state, update, replaceData } from './store.js';
-import { signOut, syncNow } from './sync.js';
+import { signOut, syncNow, changeEmail, setNewPassword, confirmPassword, deleteAccount } from './sync.js';
 import { pushSupported, enablePush, disablePush, currentSubscription, requestServer, lastRun, isIos, isStandalone } from './push.js';
 import { ZoneDialog } from './dialogs.js';
 import { TREND_RANGES } from './trends.js';
@@ -11,13 +11,73 @@ const hourLabel = h => `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? 'am' : 'pm'}
 
 function SyncCard() {
   const { session, sync } = state;
+  const [dlg, setDlg] = useState(null);
+  const close = () => setDlg(null);
   return html`<${Card} title="Account & sync" icon="cloud">
     <div class="row"><div class="grow"><div>${session.user.email}</div>
       <div class="small muted">${sync.status === 'syncing' ? 'Syncing…' : sync.status === 'error' ? `Sync problem: ${sync.error}` : sync.at ? `Synced ${new Date(sync.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'}</div></div>
       ${sync.status === 'syncing' ? html`<div class="spin"></div>` : html`<${Icon} name=${sync.status === 'error' ? 'cloud-off' : 'check'} style=${{ color: sync.status === 'error' ? 'var(--danger)' : 'var(--primary)' }} />`}</div>
+    ${session.user.new_email && html`<p class="small">Waiting for you to confirm the change to ${session.user.new_email}. Check that inbox.</p>`}
     <p class="small muted">Your logs, products, zones, settings and photos sync with the Android app when both are signed in to this account.</p>
     <div class="row wrap"><button class="btn tonal" onClick=${() => syncNow()}><${Icon} name="refresh-cw" />Sync now</button>
       <button class="btn outline" onClick=${() => signOut()}><${Icon} name="log-out" />Sign out</button></div>
+    <div class="row wrap" style="margin-top:4px">
+      <button class="btn text" onClick=${() => setDlg('password')}>Change password</button>
+      <button class="btn text" onClick=${() => setDlg('email')}>Change email</button>
+      <button class="btn text" style="color:var(--danger)" onClick=${() => setDlg('delete')}>Delete account</button></div>
+    ${dlg === 'password' && html`<${PasswordDialog} onClose=${close} />`}
+    ${dlg === 'email' && html`<${EmailDialog} onClose=${close} />`}
+    ${dlg === 'delete' && html`<${DeleteAccountDialog} onClose=${close} />`}
+  <//>`;
+}
+
+function AccountDialog({ title, okText, danger, canOk, onOk, onClose, children }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const ok = async () => {
+    setBusy(true); setErr(null);
+    try { await onOk(); onClose(); } catch (e) { setErr(e.message || String(e)); setBusy(false); }
+  };
+  return html`<${Modal} title=${title} onClose=${() => { if (!busy) onClose(); }} actions=${html`
+    <button class="btn text" disabled=${busy} onClick=${onClose}>Cancel</button>
+    <button class="btn text" style=${danger ? 'color:var(--danger)' : ''} disabled=${busy || !canOk} onClick=${ok}>${busy ? 'Working…' : okText}</button>`}>
+    <div class="col">${children}${err && html`<div class="small" style="color:var(--danger)">${err}</div>`}</div><//>`;
+}
+
+function PasswordDialog({ onClose }) {
+  const [cur, setCur] = useState(''); const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('');
+  return html`<${AccountDialog} title="Change password" okText="Save" onClose=${onClose} canOk=${cur && pw.length >= 6 && pw === pw2}
+    onOk=${async () => { await confirmPassword(cur); await setNewPassword(pw); toast('Password changed. Use it on your phone too.'); }}>
+    <${TextField} label="Current password" type="password" value=${cur} onInput=${setCur} />
+    <${TextField} label="New password" type="password" value=${pw} onInput=${setPw} supporting="At least 6 characters" />
+    <${TextField} label="New password again" type="password" value=${pw2} onInput=${setPw2} />
+    ${pw2 && pw !== pw2 && html`<div class="small" style="color:var(--danger)">The passwords don't match.</div>`}
+  <//>`;
+}
+
+function EmailDialog({ onClose }) {
+  const [email, setEmail] = useState(''); const [cur, setCur] = useState('');
+  return html`<${AccountDialog} title="Change email" okText="Send link" onClose=${onClose} canOk=${email.includes('@') && cur}
+    onOk=${async () => { await confirmPassword(cur); await changeEmail(email.trim()); toast('Check your new inbox (and the old one) for a confirmation link.'); }}>
+    <p class="small muted">We'll email a link to the new address. The change happens once you open it. Your logs stay as they are.</p>
+    <${TextField} label="New email" type="email" value=${email} onInput=${setEmail} />
+    <${TextField} label="Current password" type="password" value=${cur} onInput=${setCur} />
+  <//>`;
+}
+
+function DeleteAccountDialog({ onClose }) {
+  const [cur, setCur] = useState(''); const [word, setWord] = useState('');
+  return html`<${AccountDialog} title="Delete account?" okText="Delete forever" danger onClose=${onClose} canOk=${cur && word.trim().toUpperCase() === 'DELETE'}
+    onOk=${async () => {
+      await confirmPassword(cur);
+      await disablePush().catch(() => {});
+      await deleteAccount();
+      toast('Your account and its cloud data are deleted.');
+    }}>
+    <p class="small">This permanently deletes your account and everything stored in the cloud: logs, products, zones, settings, photos and iPad reminders. It also clears Turf Pilot on this device. It can't be undone.</p>
+    <p class="small muted">The Android app keeps its own copy of your logs on the phone until you remove them there. Make a backup first if you want one.</p>
+    <${TextField} label="Password" type="password" value=${cur} onInput=${setCur} />
+    <${TextField} label="Type DELETE to confirm" value=${word} onInput=${setWord} />
   <//>`;
 }
 
