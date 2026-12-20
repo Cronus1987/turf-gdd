@@ -25,8 +25,12 @@ export function Empty({ icon, title, text }) {
   return html`<div class="empty"><${Icon} name=${icon} /><div class="title" style="margin-top:8px;color:var(--text)">${title}</div><p>${text}</p></div>`;
 }
 
-export function Bar({ frac, color, thin }) {
-  return html`<div class=${'bar' + (thin ? ' thin' : '')}><div style=${{ width: `${Math.max(0, Math.min(1, frac)) * 100}%`, background: color || 'var(--primary)' }}></div></div>`;
+export function Bar({ frac, color, thin, mark, markColor }) {
+  const pct = f => `${Math.max(0, Math.min(1, f)) * 100}%`;
+  const bar = html`<div class=${'bar' + (thin ? ' thin' : '')}><div style=${{ width: pct(frac), background: color || 'var(--primary)' }}></div></div>`;
+  if (mark == null) return bar;
+  // Highlighted target tick (e.g. where you should be by now), drawn over the bar.
+  return html`<div class="barwrap">${bar}<span class="barmark" style=${{ left: pct(mark), background: markColor || '#F9A825' }}></span></div>`;
 }
 
 let toastSet = null;

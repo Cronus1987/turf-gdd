@@ -5,6 +5,7 @@
 - **Each zone's own PGR cycle in All areas.** On Trends, the growth regulation outlook, growth regulation % and actual growth regulation charts show one line per zone, in the same colours as the Home gauge, each following that zone's own applications. Application markers and the projected application list are coloured and named by zone, and the average interval is shown per zone.
 - Picking a zone in Trends or Logs no longer changes the zone shown on Home. Home still switches zones from the gauge key.
 - In All areas, the nitrogen figure on the Inputs tab is per 100 m² of the whole lawn: an input on one zone counts for that zone's share of the total area.
+- **Where you should be on nitrogen.** The bar in Home's "Nitrogen this season" card now has a highlighted amber marker at the "Expected by now" amount, so you can see at a glance whether you're ahead of or behind pace. The "Expected by now" figure under it is in the same amber.
 - New logs started from Logs while All areas is showing default to "All zones". From a single zone, they default to that zone.
 - Same on the phone and the iPad.
 

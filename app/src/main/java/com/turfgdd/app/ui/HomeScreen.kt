@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.AppData
@@ -278,15 +279,23 @@ fun HomeScreen(
                         color = if (nb.status == "On track") MaterialTheme.colorScheme.primary else Palette.warn)
                 }
                 Spacer(Modifier.height(8.dp))
-                Box(Modifier.fillMaxWidth()) {
+                BoxWithConstraints(Modifier.fillMaxWidth().height(18.dp)) {
                     LinearProgressIndicator(progress = { com.turfgdd.app.gdd.clamp01(nb.fraction).toFloat() },
-                        modifier = Modifier.fillMaxWidth().height(10.dp), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        modifier = Modifier.fillMaxWidth().height(10.dp).align(Alignment.Center), strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    // Highlighted marker: where you should be by now.
+                    if (nb.target > 0) {
+                        val f = com.turfgdd.app.gdd.clamp01(nb.expectedByNow / nb.target).toFloat()
+                        Box(Modifier.offset(x = (maxWidth * f - 2.dp).coerceIn(0.dp, maxWidth - 4.dp)).width(4.dp).fillMaxHeight()
+                            .clip(RoundedCornerShape(2.dp)).background(Palette.warn))
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("Expected by now: ${num(nb.expectedByNow, 2)} kg (paced to the season's growth). Season started ${nb.seasonStart.pretty()}." +
+                Text(androidx.compose.ui.text.buildAnnotatedString {
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.warn, fontWeight = FontWeight.Bold)) { append("▮ Expected by now: ${num(nb.expectedByNow, 2)} kg") }
+                    append(" (the amber marker, paced to the season's growth). Season started ${nb.seasonStart.pretty()}." +
                     (if (nb.defaultTarget) " Target is the default TifTuf maximum; set your own in Settings." else "") +
-                    (if (nb.missingNpk > 0) " ${nb.missingNpk} fertiliser log(s) have no NPK." else ""),
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    (if (nb.missingNpk > 0) " ${nb.missingNpk} fertiliser log(s) have no NPK." else ""))
+                }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             // ---------- seasonal timing ----------
