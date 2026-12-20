@@ -18,12 +18,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.AppData
 import com.turfgdd.app.data.WeatherCache
+import com.turfgdd.app.data.coolSeason
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.Src
 import com.turfgdd.app.gdd.gp
 
 @Composable
-fun ChartsScreen(data: AppData, wx: WeatherCache?, engine: Engine) {
+fun ChartsScreen(data: AppData, wx: WeatherCache?, homeEngine: Engine) {
+    // GDD and growth potential for the grass of the zone being viewed (All areas: the lawn default).
+    val engine = homeEngine.forSettings(data.settings)
     var mode by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -68,6 +71,25 @@ private class ZoneSet(val name: String, val color: Color, val data: AppData)
 private fun zoneSets(data: AppData): List<ZoneSet>? =
     if (!data.allAreas) null else data.zoneList().mapIndexed { i, z -> ZoneSet(z.name, ZoneColors[i % ZoneColors.size], data.forZone(z)) }
 
+/** Reapply lines: one red line when every zone shares an interval, otherwise one per zone in its colour. */
+private fun reapplyLines(zs: List<ZoneSet>): List<HLine> {
+    val ints = zs.map { it.data.settings.reapplyGdd }
+    return if (ints.distinct().size <= 1) ints.firstOrNull()?.let { listOf(HLine(it, Palette.danger, "Reapply ${num(it)}")) } ?: emptyList()
+    else zs.distinctBy { it.data.settings.reapplyGdd }.map { HLine(it.data.settings.reapplyGdd, it.color, "${it.name} ${num(it.data.settings.reapplyGdd)}") }
+}
+
+/** "each time you hit 220 GDD" or, when zones differ, "at each zone's interval (Front 220, Back 200 GDD)". */
+private fun intervalText(zs: List<ZoneSet>): String {
+    val ints = zs.map { it.data.settings.reapplyGdd }
+    return if (ints.distinct().size <= 1) "each time you hit ${num(ints.firstOrNull() ?: 0.0)} GDD"
+    else "at each zone's interval (" + zs.joinToString(", ") { "${it.name} ${num(it.data.settings.reapplyGdd)}" } + " GDD)"
+}
+
+/** Growth potential note for the grass being viewed. */
+private fun gpNote(s: com.turfgdd.app.data.Settings): String =
+    if (s.coolSeason()) "How close each day is to ideal cool-season growing temperature (${num(com.turfgdd.app.gdd.GP_COOL_OPT, 0)}°C mean). It drops on hot days, unlike GDD."
+    else "How close each day is to ideal warm-season growing temperature (${num(com.turfgdd.app.gdd.GP_WARM_OPT, 0)}°C mean). It drops on very hot days, unlike GDD."
+
 /** Forecast part solid, climate-average part dashed, one legend entry per zone. */
 private fun zoneLines(zs: List<ZoneSet>, values: (ZoneSet) -> List<Double?>, srcs: List<Src>, unit: String) = zs.flatMap { z ->
     val (f, n) = split(values(z), srcs)
@@ -96,13 +118,13 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
 
     if (zs != null) SectionCard(title = "Growth regulation outlook", icon = Icons.Filled.Spa) {
         Text(
-            "GDD since each zone's last PGR application, assuming you reapply each time you hit ${num(s.reapplyGdd)} GDD. One line per zone.",
+            "GDD since each zone's last PGR application, assuming you reapply ${intervalText(zs)}. One line per zone.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
         TimeChart(
             dates, zoneLines(zs, { z -> zProj!![zs.indexOf(z)].map { it.cum } }, srcs, " GDD"),
-            hLines = listOf(HLine(s.reapplyGdd, Palette.danger, "Reapply ${num(s.reapplyGdd)}")),
+            hLines = reapplyLines(zs),
             markers = zApps!!.map { it.first }, markerColors = zMarkers, height = 240.dp,
         )
         Spacer(Modifier.height(12.dp))
@@ -162,7 +184,7 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
             Text(
                 if (data.primo.isEmpty()) "Log an application to see the regulation estimate." else
                     "About " + zs.indices.joinToString(", ") { k -> "${zs[k].name} ${num(zReg!![k].firstOrNull()?.second ?: 0.0, 0)}%" } +
-                        " of peak regulation today. Assumes you reapply at ${num(s.reapplyGdd)} GDD each time.",
+                        " of peak regulation today. Assumes you reapply ${intervalText(zs)}.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
@@ -185,8 +207,9 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
         ), hLines = listOf(HLine(100.0, MaterialTheme.colorScheme.outline, "Peak")), markers = reIdx, height = 200.dp)
         }
         Text(
-            "Estimated from GDD since each application. Regulation peaks at about ${num(s.reapplyGdd / 1.3, 0)} GDD " +
-                "(your interval ÷ 1.3), fades after that, and can turn negative (rebound growth) if you don't reapply. " +
+            "Estimated from GDD since each application. Regulation peaks at about " +
+                (if (zs != null && zs.map { it.data.settings.reapplyGdd }.distinct().size > 1) "your interval ÷ 1.3" else "${num((zs?.firstOrNull()?.data?.settings ?: s).reapplyGdd / 1.3, 0)} GDD (your interval ÷ 1.3)") +
+                ", fades after that, and can turn negative (rebound growth) if you don't reapply. " +
                 "It shows the pattern, not a measured % cut in clippings.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -199,7 +222,7 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
             ChartSeries("Forecast", pf, Palette.forecast, fill = true, unit = "%"),
             ChartSeries("Climate average", pn, Palette.normal, dashed = true, fill = true, unit = "%"),
         ), hLines = listOf(HLine(100.0, MaterialTheme.colorScheme.outline, "Optimal")), height = 180.dp)
-        Text("How close each day is to ideal couch growing temperature (31°C mean). It drops on very hot days, unlike GDD.",
+        Text(gpNote(s),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
@@ -254,11 +277,12 @@ private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
             Spacer(Modifier.height(8.dp))
             val marks = zs.flatMap { z -> z.data.primo.mapNotNull { p -> dates.indexOf(p.date.toDate()).takeIf { it >= 0 }?.let { it to z.color } } }
             TimeChart(dates, zs.indices.map { k -> ChartSeries(zs[k].name, zHist!![k], zs[k].color, unit = " GDD") },
-                hLines = listOf(HLine(s.reapplyGdd, Palette.danger, "Reapply ${num(s.reapplyGdd)}")),
+                hLines = reapplyLines(zs),
                 markers = marks.map { it.first }, markerColors = marks.toMap(), height = 220.dp)
             val ints = zs.mapNotNull { z ->
                 val own = z.data.primo.filter { it.date.toDate().let { d -> !d.isBefore(from) && !d.isAfter(to) } }.sortedBy { it.date }
-                own.zipWithNext { a, b -> engine.gddBetween(a.date.toDate(), b.date.toDate().minusDays(1)) }
+                val ze = engine.forSettings(z.data.settings)
+                own.zipWithNext { a, b -> ze.gddBetween(a.date.toDate(), b.date.toDate().minusDays(1)) }
                     .takeIf { it.isNotEmpty() }?.let { "${z.name} ${num(it.average(), 0)} GDD" }
             }
             if (ints.isNotEmpty()) Text("Average interval between applications: " + ints.joinToString(" · "), style = MaterialTheme.typography.bodySmall)

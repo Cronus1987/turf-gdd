@@ -52,8 +52,34 @@ const val ALL_ZONES = 0L
 /** Default yearly N target: Lawn Solutions Australia's maximum for TifTuf (1.4 kg actual N per 100 m² per year). */
 const val DEFAULT_N_TARGET = 1.4
 
+/**
+ * A lawn zone. [modelPreset] blank = use the lawn's default GDD model (Settings). Otherwise the zone has its own grass
+ * type, with its own base temperature and reapply interval.
+ */
 @Serializable
-data class Zone(val id: Long, val name: String, val areaM2: Double)
+data class Zone(
+    val id: Long,
+    val name: String,
+    val areaM2: Double,
+    val modelPreset: String = "",
+    val baseTempC: Double? = null,
+    val reapplyGdd: Double? = null,
+) {
+    val ownModel: Boolean get() = modelPreset.isNotBlank()
+
+    /** Lawn settings with this zone's grass model applied. */
+    fun applyTo(s: Settings): Settings {
+        if (!ownModel) return s
+        val p = ModelPreset.of(modelPreset)
+        return s.copy(modelPreset = p.id, baseTempC = baseTempC ?: p.base, reapplyGdd = reapplyGdd ?: p.threshold)
+    }
+}
+
+/** Cool-season grass (uses the cool-season growth potential curve). Custom models count as cool-season below a 5°C base. */
+fun Settings.coolSeason(): Boolean = ModelPreset.of(modelPreset).let { if (it == ModelPreset.CUSTOM) baseTempC < 5.0 else it.cool }
+
+/** Short name of the grass / model, e.g. "Kikuyu" or "Custom". */
+fun Settings.grassName(): String = ModelPreset.of(modelPreset).short
 
 @Serializable
 data class Product(
@@ -114,19 +140,37 @@ fun searchProducts(list: List<Product>, q: String): List<Product> {
     }
 }
 
-enum class ModelPreset(val id: String, val label: String, val base: Double, val threshold: Double, val note: String) {
+enum class ModelPreset(val id: String, val label: String, val short: String, val base: Double, val threshold: Double, val cool: Boolean, val note: String) {
     COUCH_PARKES(
-        "couch_220", "Couch / bermuda (recommended)", 10.0, 220.0,
+        "couch_220", "Couch / bermuda, e.g. TifTuf", "Couch", 10.0, 220.0, false,
         "Base 10°C, reapply at 220 GDD. Peak suppression on hybrid bermudagrass occurs at about 166–177 GDD (base 10°C) " +
             "(Reasor et al. 2018). Reapplying at 1.3× the peak (Kreuser & Soldat 2011) gives ~216–230 GDD, used by Parkes & Reasor."
     ),
-    COUCH_TIGHT("couch_180", "Couch – tighter control", 10.0, 180.0,
+    COUCH_TIGHT("couch_180", "Couch – tighter control", "Couch (tight)", 10.0, 180.0, false,
         "Base 10°C, reapply at 180 GDD, i.e. right after peak suppression. More applications, more even regulation."),
-    COUCH_RELAXED("couch_260", "Couch – relaxed (home lawn)", 10.0, 260.0,
+    COUCH_RELAXED("couch_260", "Couch – relaxed (home lawn)", "Couch (relaxed)", 10.0, 260.0, false,
         "Base 10°C, reapply at 260 GDD. Bermudagrass showed little rebound growth, so longer intervals can work on lawns."),
-    BENTGRASS("bent_200", "Bentgrass (cool-season, Kreuser)", 0.0, 200.0,
+    BUFFALO("buffalo_220", "Buffalo (St Augustine)", "Buffalo", 10.0, 220.0, false,
+        "Base 10°C, reapply at 220 GDD. No GDD study exists for buffalo, so this uses the couch model. Trinexapac-ethyl " +
+            "suppression on St Augustine lasts about 4 weeks (McCarty et al. 2004), similar to couch. Fine-tune against your clippings."),
+    ZOYSIA("zoysia_220", "Zoysia", "Zoysia", 10.0, 220.0, false,
+        "Base 10°C, reapply at 220 GDD. No GDD study exists for zoysia, so this uses the couch model. Suppression lasted " +
+            "4–6 weeks in trials (Qian & Engelke 1999), so you may be able to stretch the interval."),
+    KIKUYU("kikuyu_220", "Kikuyu", "Kikuyu", 10.0, 220.0, false,
+        "Base 10°C, reapply at 220 GDD. No PGR timing study exists for kikuyu, so this uses the couch model. Kikuyu grows " +
+            "hard and rebounds quickly, so watch for regrowth near the end of each interval."),
+    RYEGRASS("rye_200", "Perennial ryegrass", "Ryegrass", 0.0, 200.0, true,
+        "Base 0°C, reapply every 200 GDD. No ryegrass study exists, so this uses the cool-season model for bentgrass " +
+            "and Poa (Kreuser & Soldat 2011)."),
+    KBG("kbg_200", "Kentucky bluegrass", "Kentucky blue", 0.0, 200.0, true,
+        "Base 0°C, reapply every 200 GDD. PGRs suppress Kentucky bluegrass less than bentgrass, and intervals stretch " +
+            "at high rates (Henke, Soldat & Kreuser 2017). 200 GDD is the safe start at lawn rates."),
+    TALL_FESCUE("fescue_200", "Tall fescue", "Tall fescue", 0.0, 200.0, true,
+        "Base 0°C, reapply every 200 GDD. No GDD study exists for tall fescue, so this uses the cool-season model " +
+            "(Kreuser & Soldat 2011). High-rate trials held suppression for 4–6 weeks."),
+    BENTGRASS("bent_200", "Bentgrass (cool-season, Kreuser)", "Bentgrass", 0.0, 200.0, true,
         "Base 0°C, reapply every 200 GDD (Kreuser & Soldat 2011). For cool-season grasses only."),
-    CUSTOM("custom", "Custom", 10.0, 220.0, "Your own base temperature and interval.");
+    CUSTOM("custom", "Custom", "Custom", 10.0, 220.0, false, "Your own base temperature and interval.");
 
     companion object { fun of(id: String) = entries.firstOrNull { it.id == id } ?: CUSTOM }
 }
@@ -237,7 +281,8 @@ data class AppData(
     fun forZone(z: Zone): AppData {
         fun ok(id: Long) = id == ALL_ZONES || id == z.id || !multiZone
         return copy(
-            settings = settings.copy(lawnAreaM2 = z.areaM2),
+            // A zone's own grass only counts with 2+ zones; a single lawn uses the GDD model in Settings.
+            settings = (if (multiZone) z.applyTo(settings) else settings).copy(lawnAreaM2 = z.areaM2),
             primo = primo.filter { ok(it.zoneId) }, mows = mows.filter { ok(it.zoneId) },
             inputs = inputs.filter { ok(it.zoneId) }, water = water.filter { ok(it.zoneId) },
         )

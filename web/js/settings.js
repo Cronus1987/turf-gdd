@@ -1,5 +1,5 @@
 import { html, useState, useEffect, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, Modal, toast } from './ui.js';
-import { num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise } from './engine.js';
+import { num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel } from './engine.js';
 import { state, update, replaceData } from './store.js';
 import { signOut, syncNow, changeEmail, setNewPassword, confirmPassword, deleteAccount, sb, reloadLibrary } from './sync.js';
 import { publishLibrary } from './library.js';
@@ -182,6 +182,9 @@ function LocationCard({ s, onLocationChanged }) {
   <//>`;
 }
 
+const zoneGrassLabel = (z, lawn) => (!z.modelPreset ? `Lawn default (${presetOf(lawn.modelPreset).short})`
+  : (m => `${presetOf(z.modelPreset).short} · base ${num(m.baseTempC)}°C, ${num(m.reapplyGdd)} GDD`)(zoneModel(lawn, z)));
+
 export function SettingsScreen({ data, onLocationChanged }) {
   const s = data.settings;
   const preset = presetOf(s.modelPreset);
@@ -202,7 +205,8 @@ export function SettingsScreen({ data, onLocationChanged }) {
     <${PushCard} s=${s} />
     <${LocationCard} s=${s} onLocationChanged=${onLocationChanged} />
     <${Card} title="GDD model" icon="flask-conical">
-      <${Select} label="Preset" options=${MODEL_PRESETS} value=${preset} display=${p => p.label}
+      ${multiZone(data) && html`<p class="small muted">This is the lawn default. Give a zone its own grass under Lawn zones.</p>`}
+      <${Select} label="Grass type" options=${MODEL_PRESETS} value=${preset} display=${p => p.label}
         onChange=${p => setS(x => (p.id === 'custom' ? { ...x, modelPreset: p.id } : { ...x, modelPreset: p.id, baseTempC: p.base, reapplyGdd: p.threshold }))} />
       <p class="small muted">${preset.note}</p>
       <div class="row top"><${SettingNumber} label="Base temp" value=${s.baseTempC} suffix="°C" min=${-5} max=${20} onSet=${v => setS(x => ({ ...x, baseTempC: v, modelPreset: 'custom' }))} />
@@ -211,8 +215,8 @@ export function SettingsScreen({ data, onLocationChanged }) {
       <p class="tiny muted">Daily GDD = max(0, (max temp + min temp) ÷ 2 − base). Summed from the day of application.</p>
     <//>
     <${Card} title="Lawn zones" icon="layers" action=${html`<button class="btn text" onClick=${() => setZone({ id: 0, name: '', areaM2: 50 })}>Add</button>`}>
-      <p class="small muted">Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, PGR cycle and logs. Entries logged to "All zones" count for every zone.</p>
-      ${zoneList(data).map(z => html`<div class="list-item"><div class="grow"><div>${z.name}</div><div class="small muted">${num(z.areaM2)} m²</div></div>
+      <p class="small muted">Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, grass type, PGR cycle and logs. Entries logged to "All zones" count for every zone.</p>
+      ${zoneList(data).map(z => html`<div class="list-item"><div class="grow"><div>${z.name}</div><div class="small muted">${num(z.areaM2)} m²${multiZone(data) ? ' · ' + zoneGrassLabel(z, s) : ''}</div></div>
         <button class="iconbtn" onClick=${() => setZone(z)}><${Icon} name="pencil" /></button>
         ${zoneList(data).length > 1 && html`<button class="iconbtn" onClick=${() => update(d => {
           const fix = id => (id === z.id ? ALL_ZONES : id);
@@ -254,11 +258,12 @@ export function SettingsScreen({ data, onLocationChanged }) {
     <//>
     <${Card} title="About the model" icon="info">
       <p class="small">Turf Pilot tracks growing degree days (GDD) since each plant growth regulator (PGR) application, such as trinexapac-ethyl (Primo Maxx), and predicts when regulation wears off, using research from Auburn University and the University of Wisconsin (Kreuser & Soldat).</p>
+      <p class="small">Published GDD models exist only for couch/bermuda and for cool-season greens grasses (bentgrass and Poa: base 0°C, 200 GDD). Buffalo, zoysia and kikuyu have no GDD study, so they use the couch model. Ryegrass and tall fescue use the cool-season model. Kentucky bluegrass has been studied but needs a different threshold, so 200 GDD is a starting point. Cool-season grasses also use a cool-season growth potential curve (best at 20°C).</p>
       <div class="col small"><a href="https://etd.auburn.edu/handle/10415/6777" target="_blank" rel="noopener">Auburn University GDD study</a>
         <a href="https://issuu.com/leadingedgepubs/docs/ms-turfgrass-2019-winter/s/10319291" target="_blank" rel="noopener">Parkes & Reasor article</a>
         <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com (CC BY 4.0)</a></div>
     <//>
-    ${zone && html`<${ZoneDialog} zone=${zone} onClose=${() => setZone(null)} onSave=${z => {
+    ${zone && html`<${ZoneDialog} zone=${zone} lawn=${s} showGrass=${multiZone(data) || !zone.id} onClose=${() => setZone(null)} onSave=${z => {
       update(d => {
         const list = d.zones.length ? d.zones : zoneList(d);
         if (z.id) return { ...d, zones: list.map(x => (x.id === z.id ? z : x)) };

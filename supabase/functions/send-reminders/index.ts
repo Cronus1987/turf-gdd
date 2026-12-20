@@ -75,17 +75,38 @@ const DEFAULT_SETTINGS = {
 const DEVICE_SETTINGS = ['themeMode', 'dynamicColor', 'autoBackup', 'backupTreeUri', 'lastAutoBackup', 'selectedZoneId'];
 
 const MODEL_PRESETS = [
-  { id: 'couch_220', label: 'Couch / bermuda (recommended)', base: 10, threshold: 220,
+  { id: 'couch_220', label: 'Couch / bermuda, e.g. TifTuf', short: 'Couch', base: 10, threshold: 220, cool: false,
     note: 'Base 10°C, reapply at 220 GDD. Peak suppression on hybrid bermudagrass occurs at about 166–177 GDD (base 10°C) (Reasor et al. 2018). Reapplying at 1.3× the peak (Kreuser & Soldat 2011) gives ~216–230 GDD, used by Parkes & Reasor.' },
-  { id: 'couch_180', label: 'Couch – tighter control', base: 10, threshold: 180,
+  { id: 'couch_180', label: 'Couch – tighter control', short: 'Couch (tight)', base: 10, threshold: 180, cool: false,
     note: 'Base 10°C, reapply at 180 GDD, i.e. right after peak suppression. More applications, more even regulation.' },
-  { id: 'couch_260', label: 'Couch – relaxed (home lawn)', base: 10, threshold: 260,
+  { id: 'couch_260', label: 'Couch – relaxed (home lawn)', short: 'Couch (relaxed)', base: 10, threshold: 260, cool: false,
     note: 'Base 10°C, reapply at 260 GDD. Bermudagrass showed little rebound growth, so longer intervals can work on lawns.' },
-  { id: 'bent_200', label: 'Bentgrass (cool-season, Kreuser)', base: 0, threshold: 200,
+  { id: 'buffalo_220', label: 'Buffalo (St Augustine)', short: 'Buffalo', base: 10, threshold: 220, cool: false,
+    note: 'Base 10°C, reapply at 220 GDD. No GDD study exists for buffalo, so this uses the couch model. Trinexapac-ethyl suppression on St Augustine lasts about 4 weeks (McCarty et al. 2004), similar to couch. Fine-tune against your clippings.' },
+  { id: 'zoysia_220', label: 'Zoysia', short: 'Zoysia', base: 10, threshold: 220, cool: false,
+    note: 'Base 10°C, reapply at 220 GDD. No GDD study exists for zoysia, so this uses the couch model. Suppression lasted 4–6 weeks in trials (Qian & Engelke 1999), so you may be able to stretch the interval.' },
+  { id: 'kikuyu_220', label: 'Kikuyu', short: 'Kikuyu', base: 10, threshold: 220, cool: false,
+    note: 'Base 10°C, reapply at 220 GDD. No PGR timing study exists for kikuyu, so this uses the couch model. Kikuyu grows hard and rebounds quickly, so watch for regrowth near the end of each interval.' },
+  { id: 'rye_200', label: 'Perennial ryegrass', short: 'Ryegrass', base: 0, threshold: 200, cool: true,
+    note: 'Base 0°C, reapply every 200 GDD. No ryegrass study exists, so this uses the cool-season model for bentgrass and Poa (Kreuser & Soldat 2011).' },
+  { id: 'kbg_200', label: 'Kentucky bluegrass', short: 'Kentucky blue', base: 0, threshold: 200, cool: true,
+    note: 'Base 0°C, reapply every 200 GDD. PGRs suppress Kentucky bluegrass less than bentgrass, and intervals stretch at high rates (Henke, Soldat & Kreuser 2017). 200 GDD is the safe start at lawn rates.' },
+  { id: 'fescue_200', label: 'Tall fescue', short: 'Tall fescue', base: 0, threshold: 200, cool: true,
+    note: 'Base 0°C, reapply every 200 GDD. No GDD study exists for tall fescue, so this uses the cool-season model (Kreuser & Soldat 2011). High-rate trials held suppression for 4–6 weeks.' },
+  { id: 'bent_200', label: 'Bentgrass (cool-season, Kreuser)', short: 'Bentgrass', base: 0, threshold: 200, cool: true,
     note: 'Base 0°C, reapply every 200 GDD (Kreuser & Soldat 2011). For cool-season grasses only.' },
-  { id: 'custom', label: 'Custom', base: 10, threshold: 220, note: 'Your own base temperature and interval.' },
+  { id: 'custom', label: 'Custom', short: 'Custom', base: 10, threshold: 220, cool: false, note: 'Your own base temperature and interval.' },
 ];
-const presetOf = id => MODEL_PRESETS.find(p => p.id === id) || MODEL_PRESETS[4];
+const presetOf = id => MODEL_PRESETS.find(p => p.id === id) || MODEL_PRESETS[MODEL_PRESETS.length - 1];
+/** Cool-season grass (cool-season growth potential curve). Custom models count as cool-season below a 5°C base. */
+const coolSeason = s => { const p = presetOf(s.modelPreset); return p.id === 'custom' ? s.baseTempC < 5 : p.cool; };
+const grassName = s => presetOf(s.modelPreset).short;
+/** Lawn settings with a zone's own grass model applied (zone.modelPreset blank = lawn default). */
+function zoneModel(s, z) {
+  if (!z || !z.modelPreset) return s;
+  const p = presetOf(z.modelPreset);
+  return { ...s, modelPreset: p.id, baseTempC: z.baseTempC ?? p.base, reapplyGdd: z.reapplyGdd ?? p.threshold };
+}
 
 const InputForm = { GRANULAR: 'Granular', LIQUID: 'Liquid', all: ['Granular', 'Liquid'] };
 const ReminderMode = { NONE: 'NONE', MANUAL: 'MANUAL', AUTO: 'AUTO' };
@@ -136,9 +157,15 @@ function areaFor(d, zoneId) { return zoneId === ALL_ZONES ? totalArea(d) : ((zon
 function forZone(d, z) {
   const multi = multiZone(d);
   const ok = id => id === ALL_ZONES || id === z.id || !multi;
-  return { ...d, settings: { ...d.settings, lawnAreaM2: z.areaM2 },
+  // A zone's own grass only counts with 2+ zones; a single lawn uses the GDD model in Settings.
+  return { ...d, settings: { ...(multi ? zoneModel(d.settings, z) : d.settings), lawnAreaM2: z.areaM2 },
     primo: d.primo.filter(x => ok(x.zoneId ?? 0)), mows: d.mows.filter(x => ok(x.zoneId ?? 0)),
     inputs: d.inputs.filter(x => ok(x.zoneId ?? 0)), water: d.water.filter(x => ok(x.zoneId ?? 0)) };
+}
+// Trends/Logs view: ALL_ZONES = every entry across the whole lawn, otherwise one zone.
+function forView(d, id) {
+  if (id !== ALL_ZONES || !multiZone(d)) return forZone(d, zoneList(d).find(z => z.id === id) || currentZone(d));
+  return { ...d, allAreas: true, settings: { ...d.settings, lawnAreaM2: totalArea(d) } };
 }
 const maxBy = (arr, f) => arr.reduce((b, x) => (b == null || f(x) > f(b) ? x : b), null);
 const latest = arr => maxBy(arr, x => x.date);
@@ -156,9 +183,17 @@ const ZONES = {
 const dailyGdd = (tMax, tMin, base) => Math.max(0, (tMax + tMin) / 2 - base);
 const leapIdx = s => { const t = Date.UTC(2000, +s.slice(5, 7) - 1, +s.slice(8, 10)); return Math.round((t - Date.UTC(2000, 0, 1)) / DAY) + 1; };
 
+/**
+ * GDD maths for one base temperature. cool = cool-season grass (growth potential curve). Zones can use different grass
+ * models: forSettings() returns a sibling engine for another base, sharing the same weather, and cycle / projection /
+ * history / regulationOutlook switch to the right sibling automatically from the data's settings.
+ */
 class Engine {
-  constructor(wx, base, today) {
-    this.base = base; this.today = today;
+  constructor(wx, base, today, cool, siblings) {
+    if (base && typeof base === 'object') { cool = coolSeason(base); base = base.baseTempC; } // new Engine(wx, settings, today)
+    this.base = base; this.today = today; this.cool = cool ?? base < 5; this.wx = wx;
+    this.siblings = siblings || new Map();
+    this.siblings.set(`${this.base}|${this.cool}`, this);
     this.byDate = new Map();
     for (const d of (wx && wx.archive) || []) this.byDate.set(d.date, d);
     for (const d of (wx && wx.recent) || []) if (d.tMax != null && d.tMin != null) this.byDate.set(d.date, d);
@@ -186,17 +221,26 @@ class Engine {
     }
     this._cache = new Map();
   }
+  /** Engine for another grass model (same weather). */
+  forModel(base, cool) {
+    if (base === this.base && cool === this.cool) return this;
+    const k = `${base}|${cool}`;
+    let e = this.siblings.get(k);
+    if (!e) e = new Engine(this.wx, base, this.today, cool, this.siblings);
+    return e;
+  }
+  forSettings(s) { return this.forModel(s.baseTempC, coolSeason(s)); }
   day(d) {
     let v = this._cache.get(d);
     if (v) return v;
     const w = this.byDate.get(d);
     if (w && w.tMax != null && w.tMin != null) {
-      v = { date: d, tMax: w.tMax, tMin: w.tMin, gdd: dailyGdd(w.tMax, w.tMin, this.base), src: d < this.today ? Src.ACTUAL : Src.FORECAST, rain: w.rain ?? null, et0: w.et0 ?? null, soil: w.soil ?? null,
+      v = { date: d, tMax: w.tMax, tMin: w.tMin, gdd: dailyGdd(w.tMax, w.tMin, this.base), src: d < this.today ? Src.ACTUAL : Src.FORECAST, rain: w.rain ?? null, et0: w.et0 ?? null, soil: w.soil ?? null, cool: this.cool,
         code: w.code ?? null, rainProb: w.rainProb ?? null, wind: w.wind ?? null, gust: w.gust ?? null, windDir: w.windDir ?? null };
     } else {
       const i = leapIdx(d);
-      v = this.hasNormals ? { date: d, tMax: this.nMax[i], tMin: this.nMin[i], gdd: this.nGdd[i], src: Src.NORMAL, rain: this.nRain[i], et0: null, soil: null }
-        : { date: d, tMax: null, tMin: null, gdd: 0, src: Src.NORMAL, rain: null, et0: null, soil: null };
+      v = this.hasNormals ? { date: d, tMax: this.nMax[i], tMin: this.nMin[i], gdd: this.nGdd[i], src: Src.NORMAL, rain: this.nRain[i], et0: null, soil: null, cool: this.cool }
+        : { date: d, tMax: null, tMin: null, gdd: 0, src: Src.NORMAL, rain: null, et0: null, soil: null, cool: this.cool };
     }
     this._cache.set(d, v);
     return v;
@@ -210,6 +254,7 @@ class Engine {
     return null;
   }
   cycle(data) {
+    { const e = this.forSettings(data.settings); if (e !== this) return e.cycle(data); }
     const s = data.settings;
     const last = latest(data.primo);
     if (!last) return { last: null, gddSince: 0, threshold: s.reapplyGdd, predicted: null, predictedSrc: null, zone: 'NONE', fraction: 0 };
@@ -221,6 +266,7 @@ class Engine {
     return { last, gddSince: since, threshold: s.reapplyGdd, predicted: pred && pred.date, predictedSrc: pred && pred.src, zone, fraction: f };
   }
   projection(data, days) {
+    { const e = this.forSettings(data.settings); if (e !== this) return e.projection(data, days); }
     const s = data.settings;
     const last = latest(data.primo);
     let cum = last ? this.gddBetween(last.date, addDays(this.today, -1)) : 0;
@@ -235,6 +281,7 @@ class Engine {
     return out;
   }
   history(data, from, toIncl) {
+    { const e = this.forSettings(data.settings); if (e !== this) return e.history(data, from, toIncl); }
     const apps = data.primo.map(p => p.date).sort();
     let firstNeeded = null; for (const a of apps) if (a <= from) firstNeeded = a;
     let cum = firstNeeded ? this.gddBetween(firstNeeded, addDays(from, -1)) : null;
@@ -269,6 +316,7 @@ class Engine {
       .map(e => this.due(e)).filter(Boolean).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
   }
   regulationOutlook(data, days) {
+    { const e = this.forSettings(data.settings); if (e !== this) return e.regulationOutlook(data, days); }
     const s = data.settings;
     const proj = this.projection(data, days);
     const last = latest(data.primo);
@@ -303,7 +351,9 @@ class Engine {
     if (start > this.today) start = `${y - 1}-${String(m).padStart(2, '0')}-01`;
     const end = addDays(`${+start.slice(0, 4) + 1}${start.slice(4)}`, -1);
     const season = data.inputs.filter(e => e.date >= start && e.date <= this.today);
-    const applied = season.reduce((a, e) => a + (nPer100(e, areaFor(data, e.zoneId ?? 0)) || 0), 0);
+    // All areas: weight each entry by the share of the lawn it covered, so the figure is per 100 m² of the whole lawn.
+    const share = e => (data.allAreas ? areaFor(data, e.zoneId ?? 0) / totalArea(data) : 1);
+    const applied = season.reduce((a, e) => { const area = areaFor(data, e.zoneId ?? 0); return a + (nPer100(e, area) || 0) * share(e); }, 0);
     const missing = season.filter(e => isFertiliser(e) && parseN(e.npk) == null).length;
     const target = s.nTargetKgPer100m2 > 0 ? s.nTargetKgPer100m2 : DEFAULT_N_TARGET;
     const gpSum = arr => arr.reduce((a, v) => a + (gp(v) || 0), 0);
@@ -356,8 +406,11 @@ function growthLabel(avg) { return avg < 1 ? 'Dormant / no growth' : avg < 4 ? '
 const clamp01 = v => Math.min(1, Math.max(0, v));
 
 // ---------------- growth potential, N, cost ----------------
-const growthPotential = tMean => Math.exp(-0.5 * ((tMean - 31) / 7) ** 2) * 100;
-const gp = v => (v.tMax != null && v.tMin != null ? growthPotential((v.tMax + v.tMin) / 2) : null);
+/** Gelernter & Stowell 2005. Warm-season: best at 31°C mean (var 7). Cool-season: best at 20°C (var 5.5). */
+const GP_WARM_OPT = 31, GP_COOL_OPT = 20;
+const growthPotential = (tMean, cool = false) => (cool
+  ? Math.exp(-0.5 * ((tMean - GP_COOL_OPT) / 5.5) ** 2) : Math.exp(-0.5 * ((tMean - GP_WARM_OPT) / 7) ** 2)) * 100;
+const gp = v => (v.tMax != null && v.tMin != null ? growthPotential((v.tMax + v.tMin) / 2, !!v.cool) : null);
 function gpLabel(g) { return g < 10 ? 'Dormant' : g < 30 ? 'Slow growth' : g < 60 ? 'Moderate growth' : g < 85 ? 'Strong growth' : 'Optimal growth'; }
 /** Nitrogen % from an analysis: "32-0-5" -> 32, "6% Fe + 7.2% N" -> 7.2, "46" -> 46. Other text (e.g. "6.3% Fe", "MCPA 150 g/L") -> null. */
 function parseN(npk) {
@@ -378,6 +431,29 @@ function productKgPer100(rate, unit, area) {
     case 'kg/ha': case 'L/ha': return rate / 100;
     default: return null;
   }
+}
+/** "kg" or "L": what a rate unit measures. */
+function rateMeasure(unit) { return /^m?L/.test(unit) ? 'L' : 'kg'; }
+/** An amount in kg or L, shown in g or mL under 1. */
+function fmtAmount(qty, measure) {
+  if (qty < 1) return `${num(qty * 1000, qty < 0.01 ? 1 : 0)} ${measure === 'L' ? 'mL' : 'g'}`;
+  return `${num(qty, qty < 10 ? 2 : 1)} ${measure}`;
+}
+/**
+ * Product needed for each zone at a rate, plus the total. "kg total" / "L total" is split across the zones by area.
+ * zones: [{ name, areaM2 }]. product (optional) adds cost and packs from its price and pack size.
+ */
+function productNeeded(rate, unit, zones, product) {
+  const area = zones.reduce((a, z) => a + (z.areaM2 || 0), 0);
+  if (!(rate > 0) || !(area > 0)) return null;
+  const per = productKgPer100(rate, unit, area);
+  if (per == null) return null;
+  const measure = rateMeasure(unit);
+  const unitCost = product && product.price > 0 && product.packSize > 0 ? product.price / product.packSize : null;
+  const rows = zones.map(z => { const qty = per * (z.areaM2 || 0) / 100; return { name: z.name, areaM2: z.areaM2 || 0, qty, cost: unitCost != null ? qty * unitCost : null }; });
+  const qty = per * area / 100;
+  const packs = product && product.packSize > 0 && (product.packUnit || 'kg') === measure ? qty / product.packSize : null;
+  return { measure, rows, total: { areaM2: area, qty, cost: unitCost != null ? qty * unitCost : null }, packs, packSize: packs != null ? product.packSize : null };
 }
 function nPer100(e, area) { const n = parseN(e.npk); if (n == null) return null; const p = productKgPer100(e.rate, e.rateUnit, area); return p == null ? null : p * n / 100; }
 function isFertiliser(e) { const c = categoryOf(e.category).name; return c === 'FERT_GRANULAR' || c === 'FERT_LIQUID'; }
@@ -471,7 +547,7 @@ const nextGood = ws => ws.find(w => !w.passed && w.light === Light.GREEN) || nul
 function checkReminders(all, wx, nowLocal) {
   const s = all.settings;
   const today = nowLocal.slice(0, 10);
-  const engine = new Engine(wx, s.baseTempC, today);
+  const engine = new Engine(wx, s, today);
   const out = []; const seen = new Set();
   const once = (key, title, body) => { if (!seen.has(key)) { seen.add(key); out.push({ key, title, body }); } };
   let primoSoonAny = false, liquidSoonAny = false;
@@ -506,7 +582,7 @@ function checkReminders(all, wx, nowLocal) {
   if (s.weatherAlerts && engine.hasWeather) {
     const t = engine.day(addDays(today, 1));
     if (t.src !== Src.NORMAL) {
-      if (t.tMin != null && t.tMin <= 1) once(`frost-${t.date}`, 'Frost likely tomorrow', `Forecast low of ${Math.trunc(t.tMin)}°C. Keep foot and mower traffic off frosted couch until it thaws.`);
+      if (t.tMin != null && t.tMin <= 1) once(`frost-${t.date}`, 'Frost likely tomorrow', `Forecast low of ${Math.trunc(t.tMin)}°C. Keep foot and mower traffic off frosted turf until it thaws.`);
       if (t.tMax != null && t.tMax >= 38) once(`heat-${t.date}`, 'Heat stress day tomorrow', `Forecast high of ${Math.trunc(t.tMax)}°C. Check irrigation and avoid spraying in the heat of the day.`);
       if (t.rain != null && t.rain >= 10 && primoSoonAny) once(`rain-${t.date}`, 'Heavy rain forecast tomorrow', `${Math.trunc(t.rain)} mm forecast. Your PGR reapplication is due within 3 days, so consider timing it around the rain.`);
     }

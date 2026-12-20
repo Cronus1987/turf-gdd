@@ -206,7 +206,12 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         LocationCard(s, onLocationChanged)
 
         SectionCard(title = "GDD model", icon = Icons.Filled.Science) {
-            Dropdown("Preset", ModelPreset.entries.toList(), preset, { it.label }, { p ->
+            if (data.multiZone) {
+                Text("This is the lawn default. Give a zone its own grass under Lawn zones below.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+            }
+            Dropdown("Grass type", ModelPreset.entries.toList(), preset, { it.label }, { p ->
                 set { if (p == ModelPreset.CUSTOM) it.copy(modelPreset = p.id) else it.copy(modelPreset = p.id, baseTempC = p.base, reapplyGdd = p.threshold) }
             })
             Spacer(Modifier.height(6.dp))
@@ -231,14 +236,14 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         SectionCard(title = "Lawn zones", icon = Icons.Filled.Layers,
             action = { TextButton(onClick = { editZone = Zone(0, "", 50.0) }) { Text("Add") } }) {
             Text("Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, " +
-                "PGR cycle and logs. Entries logged to \"All zones\" count for every zone.",
+                "grass type, PGR cycle and logs. Entries logged to \"All zones\" count for every zone.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             data.zoneList().forEach { z ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(z.name, style = MaterialTheme.typography.bodyLarge)
-                        Text("${num(z.areaM2)} m²", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${num(z.areaM2)} m²" + (if (data.multiZone) " · " + zoneGrassLabel(z, s) else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { editZone = z }) { Icon(Icons.Filled.Edit, "Edit zone") }
                     if (data.zoneList().size > 1) IconButton(onClick = {
@@ -380,6 +385,14 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.height(6.dp))
+            Text(
+                "Published GDD models exist only for couch/bermuda and for cool-season greens grasses (bentgrass and Poa: base 0°C, " +
+                    "200 GDD). Buffalo, zoysia and kikuyu have no GDD study, so they use the couch model. Ryegrass and tall fescue " +
+                    "use the cool-season model. Kentucky bluegrass has been studied but needs a different threshold, so 200 GDD " +
+                    "is a starting point. Cool-season grasses also use a cool-season growth potential curve (best at 20°C).",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Spacer(Modifier.height(6.dp))
             TextButton(onClick = { uri.openUri("https://etd.auburn.edu/handle/10415/6777") }) { Text("Auburn University GDD study") }
             TextButton(onClick = { uri.openUri("https://issuu.com/leadingedgepubs/docs/ms-turfgrass-2019-winter/s/10319291") }) { Text("Parkes & Reasor article") }
             TextButton(onClick = { uri.openUri("https://open-meteo.com/") }) { Text("Weather data by Open-Meteo.com (CC BY 4.0)") }
@@ -391,6 +404,14 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         var name by remember(z) { mutableStateOf(z.name) }
         var area by remember(z) { mutableStateOf(num(z.areaM2)) }
         val a = area.toDoubleOrNull()
+        // null = lawn default
+        var grass by remember(z) { mutableStateOf(if (z.ownModel) ModelPreset.of(z.modelPreset) else null) }
+        val own = z.applyTo(s)
+        var zBase by remember(z) { mutableStateOf(num(own.baseTempC)) }
+        var zInt by remember(z) { mutableStateOf(num(own.reapplyGdd)) }
+        val zb = zBase.toDoubleOrNull()?.takeIf { it in -5.0..20.0 }
+        val zi = zInt.toDoubleOrNull()?.takeIf { it in 20.0..2000.0 }
+        val customOk = grass != ModelPreset.CUSTOM || (zb != null && zi != null)
         AlertDialog(
             onDismissRequest = { editZone = null },
             title = { Text(if (z.id == 0L) "Add zone" else "Edit zone") },
@@ -398,14 +419,28 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     NumberField("Area", area, { area = it }, suffix = "m²")
+                    // Grass per zone only matters once there are 2+ zones (a single lawn uses the GDD model card).
+                    if (data.multiZone || z.id == 0L) Dropdown("Grass type", listOf<ModelPreset?>(null) + ModelPreset.entries, grass,
+                        { it?.label ?: "Lawn default (${ModelPreset.of(s.modelPreset).short})" }, { grass = it })
+                    if (grass == ModelPreset.CUSTOM) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NumberField("Base temp", zBase, { zBase = it }, Modifier.weight(1f), suffix = "°C")
+                        NumberField("Reapply at", zInt, { zInt = it }, Modifier.weight(1f), suffix = "GDD")
+                    }
+                    if (data.multiZone || z.id == 0L) Text((grass ?: preset).note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank() && a != null && a > 0, onClick = {
+                TextButton(enabled = name.isNotBlank() && a != null && a > 0 && customOk, onClick = {
+                    val g = grass
+                    val model: (Zone) -> Zone = { it.copy(
+                        modelPreset = g?.id ?: "",
+                        baseTempC = when { g == null -> null; g == ModelPreset.CUSTOM -> zb; else -> g.base },
+                        reapplyGdd = when { g == null -> null; g == ModelPreset.CUSTOM -> zi; else -> g.threshold },
+                    ) }
                     Repo.update { d ->
                         val list = d.zoneList()
-                        val zones = if (z.id == 0L) list + Zone(newId(), name.trim(), a!!)
-                        else list.map { if (it.id == z.id) it.copy(name = name.trim(), areaM2 = a!!) else it }
+                        val zones = if (z.id == 0L) list + model(Zone(newId(), name.trim(), a!!))
+                        else list.map { if (it.id == z.id) model(it.copy(name = name.trim(), areaM2 = a!!)) else it }
                         d.copy(zones = zones, settings = d.settings.copy(lawnAreaM2 = zones.first().areaM2))
                     }
                     editZone = null
@@ -431,5 +466,9 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         )
     }
 }
+
+private fun zoneGrassLabel(z: Zone, lawn: com.turfgdd.app.data.Settings): String =
+    if (!z.ownModel) "Lawn default (${ModelPreset.of(lawn.modelPreset).short})"
+    else z.applyTo(lawn).let { m -> "${ModelPreset.of(z.modelPreset).short} · base ${num(m.baseTempC)}°C, ${num(m.reapplyGdd)} GDD" }
 
 private fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()

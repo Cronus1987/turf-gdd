@@ -1,5 +1,5 @@
 import { html, useState, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Segments, PhotoEditor, parseNum, Modal, Icon } from './ui.js';
-import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, sortProducts, productLabel, searchProducts, parseN, productKgPer100, inputCost, productNeeded, fmtAmount } from './engine.js';
+import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, sortProducts, productLabel, searchProducts, parseN, productKgPer100, inputCost, productNeeded, fmtAmount, MODEL_PRESETS, presetOf, zoneModel } from './engine.js';
 import { today } from './store.js';
 import { visibleLibrary, needsLabelCheck } from './library.js';
 
@@ -193,15 +193,31 @@ export function ProductDialog({ initial, onSave, onClose }) {
   <//>`;
 }
 
-export function ZoneDialog({ zone, onSave, onClose }) {
+/** lawn = lawn settings (the default grass); showGrass = false for the only zone (a single lawn uses the GDD model card). */
+export function ZoneDialog({ zone, lawn, showGrass = true, onSave, onClose }) {
   const [name, setName] = useState(zone.name);
   const [area, setArea] = useState(num(zone.areaM2));
+  // null = lawn default
+  const [grass, setGrass] = useState(zone.modelPreset ? presetOf(zone.modelPreset) : null);
+  const own = zoneModel(lawn, zone);
+  const [zBase, setZBase] = useState(num(own.baseTempC));
+  const [zInt, setZInt] = useState(num(own.reapplyGdd));
   const a = parseNum(area);
+  const zb = parseNum(zBase), zi = parseNum(zInt);
+  const custom = grass && grass.id === 'custom';
+  const customOk = !custom || (zb >= -5 && zb <= 20 && zi >= 20 && zi <= 2000);
+  const save = () => onSave({ ...zone, name: name.trim(), areaM2: a, modelPreset: grass ? grass.id : '',
+    baseTempC: !grass ? null : custom ? zb : grass.base, reapplyGdd: !grass ? null : custom ? zi : grass.threshold });
   return html`<${Modal} title=${zone.id ? 'Edit zone' : 'Add zone'} onClose=${onClose} actions=${html`
     <button class="btn text" onClick=${onClose}>Cancel</button>
-    <button class="btn text" disabled=${!name.trim() || !(a > 0)} onClick=${() => onSave({ ...zone, name: name.trim(), areaM2: a })}>Save</button>`}>
+    <button class="btn text" disabled=${!name.trim() || !(a > 0) || !customOk} onClick=${save}>Save</button>`}>
     <${TextField} label="Name" value=${name} onInput=${setName} />
     <${NumberField} label="Area" value=${area} onInput=${setArea} suffix="m²" />
+    ${showGrass && html`<${Select} label="Grass type" options=${[null, ...MODEL_PRESETS]} value=${grass}
+      display=${p => (p ? p.label : `Lawn default (${presetOf(lawn.modelPreset).short})`)} onChange=${setGrass} />
+    ${custom && html`<div class="row top"><${NumberField} label="Base temp" value=${zBase} onInput=${setZBase} suffix="°C" />
+      <${NumberField} label="Reapply at" value=${zInt} onInput=${setZInt} suffix="GDD" /></div>`}
+    <p class="tiny muted">${(grass || presetOf(lawn.modelPreset)).note}</p>`}
   <//>`;
 }
 

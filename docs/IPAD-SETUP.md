@@ -50,6 +50,10 @@ Do these once, in this order. Your data and notifications carry on as before.
 2. That run creates the library, makes the **first account ever created** its owner, and fills the library with that account's products. Check it on the phone or iPad: Settings > Shared product library should say "You manage this library".
 3. To hand the library to a different account later, open **Table Editor > app_config** and set `library_owner` to that user's id (Authentication > Users).
 
+## Updating to 2.16 (grass type per zone)
+1. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the three parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off. No SQL changes this time.
+2. Until you do this, iPad reminders keep using the lawn's default grass model for every zone.
+
 ## How it works
 - Each log entry, product, zone and the shared settings is one row in the `records` table. Row-level security means an account can only read and write its own rows. Photos go to a private `photos` storage bucket.
 - Shared product library: the `library_products` table. Every signed-in account can read it, and nobody can write to it directly. The owner (`library_owner` in `app_config`) replaces it with `publish_library()`, which the apps call from Settings. Users' copies of library products are ordinary rows in their own `records`.

@@ -13,12 +13,18 @@ import kotlin.math.pow
 // ---------------- Growth potential ----------------
 
 /**
- * Warm-season growth potential (Gelernter & Stowell 2005): GP = exp(-0.5 * ((T - 31) / 7)^2), T = daily mean air temp °C.
- * 100% = ideal growing temperature for couch. Unlike GDD it falls again on very hot days.
+ * Growth potential (Gelernter & Stowell 2005): GP = exp(-0.5 * ((T - opt) / var)^2), T = daily mean air temp °C.
+ * Warm-season grasses: opt 31°C, var 7. Cool-season grasses: opt 20°C, var 5.5.
+ * 100% = ideal growing temperature. Unlike GDD it falls again on very hot days.
  */
-fun growthPotential(tMean: Double): Double = exp(-0.5 * ((tMean - 31.0) / 7.0).pow(2)) * 100.0
+fun growthPotential(tMean: Double, cool: Boolean = false): Double =
+    if (cool) exp(-0.5 * ((tMean - GP_COOL_OPT) / 5.5).pow(2)) * 100.0
+    else exp(-0.5 * ((tMean - GP_WARM_OPT) / 7.0).pow(2)) * 100.0
 
-fun DayVal.gp(): Double? = if (tMax != null && tMin != null) growthPotential((tMax + tMin) / 2) else null
+const val GP_WARM_OPT = 31.0
+const val GP_COOL_OPT = 20.0
+
+fun DayVal.gp(): Double? = if (tMax != null && tMin != null) growthPotential((tMax + tMin) / 2, cool) else null
 
 fun gpLabel(gp: Double): String = when {
     gp < 10 -> "Dormant"

@@ -124,7 +124,7 @@ function App() {
   const data = forZone(all, zone);
   const vzId = zoneList(all).some(z => z.id === viewZone) ? viewZone : ALL_ZONES;
   const view = forView(all, vzId);
-  const engine = new Engine(st.wx, data.settings.baseTempC, today());
+  const engine = new Engine(st.wx, data.settings, today());
   const go = (sc, tab) => { if (tab != null) setLogTab(tab); setScreen(sc); window.scrollTo(0, 0); };
   const openEdit = (tab, id) => setEdit({ tab, id, zone: screen === 'logs' ? vzId : zone.id });
   const close = () => setEdit(null);

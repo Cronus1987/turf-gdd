@@ -116,7 +116,7 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
         fun check(ctx: Context) {
             val all = Repo.data.value
             val s = all.settings
-            val engine = Engine(Repo.weather.value, s.baseTempC)
+            val engine = Engine(Repo.weather.value, s)
             val today = engine.today
             val fired = mutableSetOf<String>()
             fun once(key: String, title: String, text: String) {
@@ -176,7 +176,7 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 val tmr = engine.day(today.plusDays(1))
                 if (tmr.src != com.turfgdd.app.gdd.Src.NORMAL) {
                     tmr.tMin?.let { if (it <= 1.0) once("frost-${tmr.date}", "Frost likely tomorrow",
-                        "Forecast low of ${it.toInt()}°C. Keep foot and mower traffic off frosted couch until it thaws.") }
+                        "Forecast low of ${it.toInt()}°C. Keep foot and mower traffic off frosted turf until it thaws.") }
                     tmr.tMax?.let { if (it >= 38.0) once("heat-${tmr.date}", "Heat stress day tomorrow",
                         "Forecast high of ${it.toInt()}°C. Check irrigation and avoid spraying in the heat of the day.") }
                     tmr.rain?.let { r ->

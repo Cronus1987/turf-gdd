@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
         var logTab by rememberSaveable { mutableIntStateOf(0) }
         var edit by remember { mutableStateOf<EditTarget?>(null) }
         val snackbar = remember { SnackbarHostState() }
-        val engine = remember(wx, data.settings.baseTempC) { Engine(wx, data.settings.baseTempC) }
+        val engine = remember(wx, data.settings.baseTempC, data.settings.modelPreset) { Engine(wx, data.settings) }
 
         // Ask for notification permission once (Android 13+)
         val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.16
+- **More grass types.** Settings > GDD model now has a Grass type list with buffalo (St Augustine), zoysia, kikuyu, perennial ryegrass, Kentucky bluegrass and tall fescue, alongside couch/bermuda (TifTuf) and bentgrass. Picking one sets the base temperature and reapply interval, and you can still change both.
+- **Each zone can have its own grass.** With two or more zones, edit a zone under Settings > Lawn zones and pick its grass type, or leave it on "Lawn default". The Home gauge rings, predicted reapply dates, reminders, calendar and Trends all use each zone's own grass.
+- Warm-season grasses use base 10°C and 220 GDD. Only couch has its own research; buffalo, zoysia and kikuyu use the couch numbers. Cool-season grasses use base 0°C and 200 GDD, from the bentgrass research. Each grass shows a note saying whether its numbers come from a study or are borrowed.
+- **Cool-season growth potential.** Ryegrass, Kentucky bluegrass, tall fescue and bentgrass zones use the cool-season growth potential curve (best at a 20°C daily mean) instead of the couch one (31°C).
+- In All areas on Trends, zones with different intervals each get their own reapply line in the zone's colour.
+- Your existing zones stay on the lawn default (TifTuf couch, 10°C, 220 GDD), so nothing changes until you pick a grass.
+- iPad reminders need the updated reminder function pasted into Supabase (see the setup guide). Same on the phone and the iPad.
+
 ## 2.15
 - **Zone on calendar entries.** In Logs > Calendar, each entry in the list for the day you tap now ends with a small tag showing which zone it was done on (for example "Front lawn"), with a dot in that zone's Home gauge colour. Entries logged to every zone say "All zones". The month grid itself is unchanged, so the screen stays as compact as before.
 - Due reminders and the predicted PGR reapply date are tagged too. In All areas, each zone gets its own predicted reapply date on the calendar.

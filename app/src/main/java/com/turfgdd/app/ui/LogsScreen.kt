@@ -65,7 +65,7 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                             items(list, key = { it.id }) { p ->
                                 val idx = list.indexOf(p)
                                 val prev = list.getOrNull(idx + 1)
-                                val interval = prev?.let { engine.gddBetween(it.date.toDate(), p.date.toDate().minusDays(1)) }
+                                val interval = prev?.let { engine.forSettings(data.settings).gddBetween(it.date.toDate(), p.date.toDate().minusDays(1)) }
                                 LogCard(
                                     Icons.Filled.Spa, p.date.toDate().pretty(),
                                     "${num(p.rateMlPer100m2)} mL/100 m² over ${num(p.areaM2)} m² · ${num(p.rateMlPer100m2 * p.areaM2 / 100, 1)} mL product",
@@ -205,7 +205,8 @@ private fun PrimoSummary(data: AppData, engine: Engine) {
     val year = engine.today.year
     val thisSeason = list.filter { it.date.toDate().isAfter(engine.today.minusDays(365)) }
     val totalMl = thisSeason.sumOf { it.rateMlPer100m2 * it.areaM2 / 100 }
-    val intervals = list.zipWithNext { a, b -> engine.gddBetween(a.date.toDate(), b.date.toDate().minusDays(1)) }
+    val ze = engine.forSettings(data.settings)
+    val intervals = list.zipWithNext { a, b -> ze.gddBetween(a.date.toDate(), b.date.toDate().minusDays(1)) }
     SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
         Text("Last 12 months", style = MaterialTheme.typography.labelLarge)
         Text("${thisSeason.size} applications · ${num(totalMl, 0)} mL product used", style = MaterialTheme.typography.titleMedium)

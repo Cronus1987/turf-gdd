@@ -81,6 +81,25 @@ t('product needed', () => {
   assert.equal(E.fmtAmount(0.1, 'L'), '100 mL'); assert.equal(E.fmtAmount(3, 'kg'), '3 kg'); assert.equal(E.fmtAmount(12.34, 'kg'), '12.3 kg');
   assert.equal(E.productNeeded(0, 'g/m²', zones), null);
 });
+t('zone grass models', () => {
+  const front = { id: 1, name: 'Front', areaM2: 50 };
+  const back = { id: 2, name: 'Back', areaM2: 50, modelPreset: 'rye_200', baseTempC: 0, reapplyGdd: 200 };
+  const all = data({ zones: [front, back], primo: [{ id: 1, date: E.addDays(today, -9), rateMlPer100m2: 1, areaM2: 100, zoneId: 0 }] });
+  const e = new E.Engine(wx(20), all.settings, today);
+  const cf = e.cycle(E.forZone(all, front)); near(cf.gddSince, 100); near(cf.threshold, 220);
+  const cb = e.cycle(E.forZone(all, back)); near(cb.gddSince, 200); near(cb.threshold, 200);
+  assert.ok(E.coolSeason(E.forZone(all, back).settings)); assert.ok(!E.coolSeason(E.forZone(all, front).settings));
+  const ce = e.forSettings(E.forZone(all, back).settings); assert.equal(ce, e.forSettings(E.forZone(all, back).settings));
+  near(E.gp(ce.day(today)), 100); assert.ok(E.gp(e.day(today)) < 50);
+  assert.equal(E.forZone(data({ zones: [back] }), back).settings.baseTempC, 10); // single zone: lawn default
+  for (const id of ['buffalo_220', 'zoysia_220', 'kikuyu_220']) { const p = E.presetOf(id); assert.equal(p.base, 10); assert.equal(p.threshold, 220); assert.ok(!p.cool); }
+  for (const id of ['rye_200', 'kbg_200', 'fescue_200']) { const p = E.presetOf(id); assert.equal(p.base, 0); assert.equal(p.threshold, 200); assert.ok(p.cool); }
+  assert.equal(E.presetOf('nope').id, 'custom');
+  // reminders use each zone's own model
+  const r = E.checkReminders({ ...all, primo: [{ id: 7, date: E.addDays(today, -10), rateMlPer100m2: 1, areaM2: 100, zoneId: 0 }] }, wx(20), `${today}T07:00`);
+  const due = r.filter(x => x.key.startsWith('primo-due-7')); // entry logged to All zones: only Back (ryegrass) is due
+  assert.equal(due.length, 1); assert.ok(due[0].title.startsWith('Back:'));
+});
 console.log(`${n} tests passed`);
 // Settings > Location labels (geo.js)
 const { placeLabel } = await import('../js/geo.js');

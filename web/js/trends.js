@@ -1,13 +1,26 @@
 import { html, useState, Card, Icon, Empty } from './ui.js';
 import { TimeChart } from './charts.js';
 import { COLORS, SourceBadge, ZONE_COLORS } from './home.js';
-import { Src, num, fmt, addDays, gp, zoneList, forZone } from './engine.js';
+import { Src, num, fmt, addDays, gp, zoneList, forZone, coolSeason, GP_WARM_OPT, GP_COOL_OPT } from './engine.js';
 
 // All areas: one PGR cycle per zone, in the same colours as the Home gauge.
 const zoneSets = data => (data.allAreas ? zoneList(data).map((z, i) => ({ name: z.name, color: ZONE_COLORS[i % ZONE_COLORS.length], d: forZone(data, z) })) : null);
 // Forecast part solid, climate-average part dashed, one legend entry per zone.
 const zoneLines = (zs, valuesOf, srcs, unit) => zs.flatMap(z => { const [f, n] = split(valuesOf(z), srcs);
   return [{ name: z.name, values: f, color: z.color, unit }, { name: `${z.name} (avg)`, values: n, color: z.color, dashed: true, unit, legend: false }]; });
+
+const sameInterval = zs => new Set(zs.map(z => z.d.settings.reapplyGdd)).size <= 1;
+// Reapply lines: one red line when every zone shares an interval, otherwise one per zone in its colour.
+const reapplyLines = zs => (sameInterval(zs)
+  ? [{ y: zs[0].d.settings.reapplyGdd, color: COLORS.danger, label: `Reapply ${num(zs[0].d.settings.reapplyGdd)}` }]
+  : zs.filter((z, i) => zs.findIndex(x => x.d.settings.reapplyGdd === z.d.settings.reapplyGdd) === i)
+    .map(z => ({ y: z.d.settings.reapplyGdd, color: z.color, label: `${z.name} ${num(z.d.settings.reapplyGdd)}` })));
+// "each time you hit 220 GDD" or, when zones differ, "at each zone's interval (Front 220, Back 200 GDD)".
+const intervalText = zs => (sameInterval(zs) ? `each time you hit ${num(zs[0].d.settings.reapplyGdd)} GDD`
+  : `at each zone's interval (${zs.map(z => `${z.name} ${num(z.d.settings.reapplyGdd)}`).join(', ')} GDD)`);
+const gpNote = s => (coolSeason(s)
+  ? `How close each day is to ideal cool-season growing temperature (${GP_COOL_OPT}°C mean). It drops on hot days, unlike GDD.`
+  : `How close each day is to ideal warm-season growing temperature (${GP_WARM_OPT}°C mean). It drops on very hot days, unlike GDD.`);
 
 export const TREND_RANGES = [[30, '30 d'], [60, '60 d'], [90, '90 d'], [180, '6 mo'], [365, '1 yr']];
 
@@ -47,16 +60,16 @@ function Outlook({ data, engine }) {
   }
   const zApps = zs ? zs.flatMap(z => z.re.map(i => ({ i, z }))).sort((a, b) => a.i - b.i) : [];
   const regCard = zs ? html`
-      <p class="small muted">GDD since each zone's last PGR application, assuming you reapply each time you hit ${num(s.reapplyGdd)} GDD. One line per zone.</p>
+      <p class="small muted">GDD since each zone's last PGR application, assuming you reapply ${intervalText(zs)}. One line per zone.</p>
       <${TimeChart} dates=${dates} height=${240} markers=${zApps.map(a => ({ i: a.i, color: a.z.color }))} series=${zoneLines(zs, z => z.proj.map(p => p.cum), srcs, ' GDD')}
-        hLines=${[{ y: s.reapplyGdd, color: COLORS.danger, label: `Reapply ${num(s.reapplyGdd)}` }]} />
+        hLines=${reapplyLines(zs)} />
       <div class="strong mt">${zApps.length} projected application${zApps.length === 1 ? '' : 's'} in the next ${h} days</div>
       ${zApps.slice(0, 12).map(({ i, z }) => html`<div class="row" style="padding:3px 0"><span class="dot" style=${{ background: z.color, width: '10px', height: '10px' }}></span>
         <span class="grow">${z.name} · ${fmt.pretty(dates[i])}</span><${SourceBadge} src=${srcs[i] === Src.NORMAL ? Src.NORMAL : Src.FORECAST} /></div>`)}
       ${zApps.length > 12 && html`<div class="tiny">…and ${zApps.length - 12} more</div>`}
       <p class="tiny muted">Solid = Open-Meteo forecast (up to ${fEnd + 1} days). Dashed = 10-year climate average for each day of the year. The further ahead, the less certain.</p>` : null;
   const pctCard = zs ? html`
-      <p class="small muted">${data.primo.length ? `About ${zs.map(z => `${z.name} ${num(z.reg[0] ? z.reg[0][1] : 0, 0)}%`).join(', ')} of peak regulation today. Assumes you reapply at ${num(s.reapplyGdd)} GDD each time.` : 'Log an application to see the regulation estimate.'}</p>
+      <p class="small muted">${data.primo.length ? `About ${zs.map(z => `${z.name} ${num(z.reg[0] ? z.reg[0][1] : 0, 0)}%`).join(', ')} of peak regulation today. Assumes you reapply ${intervalText(zs)}.` : 'Log an application to see the regulation estimate.'}</p>
       <${TimeChart} dates=${dates} markers=${zApps.map(a => ({ i: a.i, color: a.z.color }))} series=${zoneLines(zs, z => z.reg.map(r => r[1]), srcs, '%')}
         hLines=${[{ y: 100, color: 'var(--outline)', label: 'Peak' }]} />` : null;
   return html`<${Chips} value=${h} onChange=${setH} />
@@ -79,14 +92,14 @@ function Outlook({ data, engine }) {
         { name: 'Forecast', values: rf, color: COLORS.forecast, fill: true, unit: '%' },
         { name: 'Climate average', values: rn, color: COLORS.normal, dashed: true, fill: true, unit: '%' }]}
         hLines=${[{ y: 100, color: 'var(--outline)', label: 'Peak' }]} />`}
-      <p class="tiny muted">Estimated from GDD since each application. Regulation peaks at about ${num(s.reapplyGdd / 1.3, 0)} GDD (your interval ÷ 1.3), fades after that, and can turn negative (rebound growth) if you don't reapply. It shows the pattern, not a measured % cut in clippings.</p>
+      <p class="tiny muted">Estimated from GDD since each application. Regulation peaks at about ${zs && !sameInterval(zs) ? 'your interval ÷ 1.3' : `${num((zs ? zs[0].d.settings : s).reapplyGdd / 1.3, 0)} GDD (your interval ÷ 1.3)`}, fades after that, and can turn negative (rebound growth) if you don't reapply. It shows the pattern, not a measured % cut in clippings.</p>
     <//>
     <${Card} title="Growth potential outlook" icon="sprout">
       <${TimeChart} dates=${dates} height=${180} series=${[
         { name: 'Forecast', values: pf, color: COLORS.forecast, fill: true, unit: '%' },
         { name: 'Climate average', values: pn, color: COLORS.normal, dashed: true, fill: true, unit: '%' }]}
         hLines=${[{ y: 100, color: 'var(--outline)', label: 'Optimal' }]} />
-      <p class="tiny muted">How close each day is to ideal couch growing temperature (31°C mean). It drops on very hot days, unlike GDD.</p>
+      <p class="tiny muted">${gpNote(s)}</p>
     <//>
     <${Card} title="Daily GDD outlook" icon="chart-column">
       <${TimeChart} dates=${dates} height=${180} series=${[
@@ -121,13 +134,14 @@ function History({ data, engine }) {
   if (zs) for (const z of zs) {
     z.hist = engine.history(z.d, from, to).map(x => x[1]);
     const own = z.d.primo.filter(p => p.date >= from && p.date <= to).sort((a, b) => a.date.localeCompare(b.date));
-    z.ints = own.slice(1).map((p, i) => engine.gddBetween(own[i].date, addDays(p.date, -1)));
+    const ze = engine.forSettings(z.d.settings);
+    z.ints = own.slice(1).map((p, i) => ze.gddBetween(own[i].date, addDays(p.date, -1)));
     z.marks = z.d.primo.map(p => dates.indexOf(p.date)).filter(i => i >= 0).map(i => ({ i, color: z.color }));
   }
   const zoneHist = zs && html`
         <p class="small muted">Measured GDD since each zone's last application, one line per zone. Peaks above the red line mean the interval was exceeded.</p>
         <${TimeChart} dates=${dates} height=${220} markers=${zs.flatMap(z => z.marks)} series=${zs.map(z => ({ name: z.name, values: z.hist, color: z.color, unit: ' GDD' }))}
-          hLines=${[{ y: s.reapplyGdd, color: COLORS.danger, label: `Reapply ${num(s.reapplyGdd)}` }]} />
+          hLines=${reapplyLines(zs)} />
         ${zs.some(z => z.ints.length) && html`<p class="small">Average interval between applications: ${zs.filter(z => z.ints.length).map(z => `${z.name} ${num(avg(z.ints), 0)} GDD`).join(' · ')}</p>`}`;
   return html`<${Chips} value=${range} onChange=${setRange} />
   <div class="grid two mt">
@@ -164,7 +178,9 @@ function History({ data, engine }) {
   </div>`;
 }
 
-export function TrendsScreen({ data, engine }) {
+export function TrendsScreen({ data, engine: homeEngine }) {
+  // GDD and growth potential for the grass of the zone being viewed (All areas: the lawn default).
+  const engine = homeEngine.forSettings(data.settings);
   const [mode, setMode] = useState(0);
   return html`<div class="col">
     <div class="seg">${['Outlook', 'History'].map((l, i) => html`<button class=${mode === i ? 'on' : ''} onClick=${() => setMode(i)}>${l}</button>`)}</div>
