@@ -239,3 +239,9 @@ a { color: var(--primary); }
   background: var(--tertiary-c); color: var(--on-tertiary-c); }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: baseline; }
 .sec-head { font-size: 16px; font-weight: 700; padding: 14px 4px 0; }
+
+/* Settings > Location: town search results */
+.place-results { margin-top: 6px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; max-height: 300px; overflow-y: auto; }
+.list-item.place { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.list-item.place:first-child { border-top: 0; }
+.list-item.place .icon { color: var(--primary); width: 18px; height: 18px; flex: none; }

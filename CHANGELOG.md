@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12
+- **Town search.** Settings > Location now has a search box. Type a town, suburb or postcode (for example "Dubbo" or "2830"), tap the search button, then pick the right place from the list. The name, latitude and longitude fill in for you and the weather refreshes. Free, no account needed (Open-Meteo place search).
+- **Use my location.** A new button in Settings > Location uses the phone's or iPad's GPS to set your exact spot and names it after the nearest town. The phone asks for location permission the first time you tap it, and only then. On the iPad, Safari asks to share your location.
+- You can still type the name and coordinates by hand, and "Reset to Dubbo" is still there.
+- Same on the phone app and the iPad/iPhone web app. Your location is saved to your account as before.
+
 ## 2.11
 - **Shared product library.** The library owner's product list is now a shared library that everyone signed in to Turf Pilot can see, on the phone and the iPad. It shows under Logs > Products (below your own products, grouped by brand) and in the product search when you log an input. Only the library owner can change it. Your own products stay private to you.
 - **Copy to edit.** Tap a library product to see its details, then "Copy to my products" (or tap the copy icon on its card). The copy is yours to change: rate, price, pack size, reminder and so on. The library version stays the same.
