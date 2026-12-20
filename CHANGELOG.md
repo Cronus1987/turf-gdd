@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.14
+- **All areas in Trends and Logs.** The zone drop-down under the Trends and Logs heading now has an "All areas" choice at the top, and both screens open on it. It shows every PGR application, mow, input and irrigation from all your zones together, each tagged with its zone. Pick a zone from the drop-down to see just that one, as before.
+- Picking a zone in Trends or Logs no longer changes the zone shown on Home. Home still switches zones from the gauge key.
+- In All areas, the nitrogen figure on the Inputs tab is per 100 m² of the whole lawn: an input on one zone counts for that zone's share of the total area.
+- New logs started from Logs while All areas is showing default to "All zones". From a single zone, they default to that zone.
+- Same on the phone and the iPad.
+
 ## 2.13
 - **Product needed per zone.** When you log a fertiliser or other input, a box under the rate now shows how much product to measure out. Pick one zone to see the amount for that zone, or All zones to see each zone with its area and amount, and a total at the bottom. Same on the phone and the iPad.
 - Amounts are in kg for granular rates (g/m², kg/100 m², kg/ha) and L for liquid rates (mL/100 m², L/100 m², L/ha), shown in g or mL when under 1. A "kg total" or "L total" rate is split across the zones by area.

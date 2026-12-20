@@ -21,7 +21,7 @@ import com.turfgdd.app.gdd.clamp01
 import com.turfgdd.app.gdd.nBudget
 
 /** Which dialog is open: tab index + entry id (null id = new entry). */
-data class EditTarget(val tab: Int, val id: Long?)
+data class EditTarget(val tab: Int, val id: Long?, val zone: Long? = null)
 
 @Composable
 fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit) {

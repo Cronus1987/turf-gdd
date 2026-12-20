@@ -136,6 +136,11 @@ export function forZone(d, z) {
     primo: d.primo.filter(x => ok(x.zoneId ?? 0)), mows: d.mows.filter(x => ok(x.zoneId ?? 0)),
     inputs: d.inputs.filter(x => ok(x.zoneId ?? 0)), water: d.water.filter(x => ok(x.zoneId ?? 0)) };
 }
+// Trends/Logs view: ALL_ZONES = every entry across the whole lawn, otherwise one zone.
+export function forView(d, id) {
+  if (id !== ALL_ZONES || !multiZone(d)) return forZone(d, zoneList(d).find(z => z.id === id) || currentZone(d));
+  return { ...d, allAreas: true, settings: { ...d.settings, lawnAreaM2: totalArea(d) } };
+}
 const maxBy = (arr, f) => arr.reduce((b, x) => (b == null || f(x) > f(b) ? x : b), null);
 export const latest = arr => maxBy(arr, x => x.date);
 
@@ -299,7 +304,9 @@ export class Engine {
     if (start > this.today) start = `${y - 1}-${String(m).padStart(2, '0')}-01`;
     const end = addDays(`${+start.slice(0, 4) + 1}${start.slice(4)}`, -1);
     const season = data.inputs.filter(e => e.date >= start && e.date <= this.today);
-    const applied = season.reduce((a, e) => a + (nPer100(e, areaFor(data, e.zoneId ?? 0)) || 0), 0);
+    // All areas: weight each entry by the share of the lawn it covered, so the figure is per 100 m² of the whole lawn.
+    const share = e => (data.allAreas ? areaFor(data, e.zoneId ?? 0) / totalArea(data) : 1);
+    const applied = season.reduce((a, e) => { const area = areaFor(data, e.zoneId ?? 0); return a + (nPer100(e, area) || 0) * share(e); }, 0);
     const missing = season.filter(e => isFertiliser(e) && parseN(e.npk) == null).length;
     const target = s.nTargetKgPer100m2 > 0 ? s.nTargetKgPer100m2 : DEFAULT_N_TARGET;
     const gpSum = arr => arr.reduce((a, v) => a + (gp(v) || 0), 0);

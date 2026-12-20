@@ -2,7 +2,7 @@ import { html, useState, useEffect, Icon, Toaster, PhotoViewer, TextField, toast
 import { render } from '../vendor/preact-htm.mjs';
 import { state, subscribe, init, update, refreshWeather, today } from './store.js';
 import { loadLibraryCache } from './library.js';
-import { Engine, forZone, currentZone, zoneList, multiZone, latest, num } from './engine.js';
+import { Engine, forZone, forView, currentZone, zoneList, multiZone, latest, num, ALL_ZONES } from './engine.js';
 import { configured, initAuth, signIn, signUp, signOut, sendPasswordReset, setNewPassword } from './sync.js';
 import { HomeScreen } from './home.js';
 import { TrendsScreen } from './trends.js';
@@ -93,9 +93,11 @@ function NewPassword() {
 
 const SCREENS = [['home', 'Home', 'house'], ['trends', 'Trends', 'chart-line'], ['logs', 'Logs', 'list'], ['settings', 'Settings', 'settings']];
 
-function ZoneSwitcher({ all }) {
-  return html`<select style="border:0;background:none;color:var(--primary);font-weight:600;font-size:14px;padding:0" value=${String(currentZone(all).id)}
-    onChange=${e => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: +e.target.value } }))}>
+function ZoneSwitcher({ all, value, onChange }) {
+  const total = zoneList(all).reduce((a, z) => a + z.areaM2, 0);
+  return html`<select style="border:0;background:none;color:var(--primary);font-weight:600;font-size:14px;padding:0" value=${String(value)}
+    onChange=${e => onChange(+e.target.value)}>
+    <option value=${String(ALL_ZONES)}>All areas (${num(total, 0)} m²)</option>
     ${zoneList(all).map(z => html`<option value=${String(z.id)}>${z.name} (${num(z.areaM2, 0)} m²)</option>`)}</select>`;
 }
 
@@ -103,7 +105,8 @@ function App() {
   const st = useStore();
   const [screen, setScreen] = useState('home');
   const [logTab, setLogTab] = useState(0);
-  const [edit, setEdit] = useState(null); // { tab, id }
+  const [edit, setEdit] = useState(null); // { tab, id, zone }
+  const [viewZone, setViewZone] = useState(ALL_ZONES); // Trends + Logs zone; starts on All areas
   const all = st.data;
   useEffect(() => applyTheme(all.settings.themeMode), [all.settings.themeMode]);
   useEffect(() => { if (st.ready) refreshWeather(false, 30); }, [all.settings.latitude, all.settings.longitude]);
@@ -119,9 +122,11 @@ function App() {
 
   const zone = currentZone(all);
   const data = forZone(all, zone);
+  const vzId = zoneList(all).some(z => z.id === viewZone) ? viewZone : ALL_ZONES;
+  const view = forView(all, vzId);
   const engine = new Engine(st.wx, data.settings.baseTempC, today());
   const go = (sc, tab) => { if (tab != null) setLogTab(tab); setScreen(sc); window.scrollTo(0, 0); };
-  const openEdit = (tab, id) => setEdit({ tab, id });
+  const openEdit = (tab, id) => setEdit({ tab, id, zone: screen === 'logs' ? vzId : zone.id });
   const close = () => setEdit(null);
   const put = (key, item) => { update(d => ({ ...d, [key]: [...d[key].filter(x => x.id !== item.id), item] })); close(); };
   let locTimer = null;
@@ -130,17 +135,17 @@ function App() {
   let dialog = null;
   if (edit) {
     const t = edit.tab;
-    if (t === 0) dialog = html`<${PrimoDialog} initial=${data.primo.find(x => x.id === edit.id)} all=${all} settings=${data.settings}
+    if (t === 0) dialog = html`<${PrimoDialog} initial=${all.primo.find(x => x.id === edit.id)} all=${all} zone=${edit.zone} settings=${data.settings}
       lastRate=${(latest(data.primo) || {}).rateMlPer100m2} onSave=${p => put('primo', p)} onClose=${close} />`;
-    else if (t === 1) dialog = html`<${MowDialog} initial=${data.mows.find(x => x.id === edit.id)} all=${all}
+    else if (t === 1) dialog = html`<${MowDialog} initial=${all.mows.find(x => x.id === edit.id)} all=${all} zone=${edit.zone}
       defaultHeight=${(latest(data.mows) || {}).heightMm ?? data.settings.defaultMowHeightMm} onSave=${m => put('mows', m)} onClose=${close} />`;
     else if (t === 2) {
       const seen = new Set();
       const recent = [...data.inputs].sort((a, b) => b.date.localeCompare(a.date)).filter(e => { const k = e.product.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
-      dialog = html`<${InputDialog} initial=${data.inputs.find(x => x.id === edit.id)} all=${all} library=${st.library} recent=${recent} onClose=${close}
+      dialog = html`<${InputDialog} initial=${all.inputs.find(x => x.id === edit.id)} all=${all} zone=${edit.zone} library=${st.library} recent=${recent} onClose=${close}
         onSave=${(e, np) => { update(d => ({ ...d, inputs: [...d.inputs.filter(x => x.id !== e.id), e], products: np ? [...d.products, np] : d.products })); close(); }} />`;
     } else if (t === 4) dialog = html`<${ProductDialog} initial=${all.products.find(x => x.id === edit.id)} onSave=${p => put('products', p)} onClose=${close} />`;
-    else dialog = html`<${WaterDialog} initial=${data.water.find(x => x.id === edit.id)} all=${all} onSave=${w => put('water', w)} onClose=${close} />`;
+    else dialog = html`<${WaterDialog} initial=${all.water.find(x => x.id === edit.id)} all=${all} zone=${edit.zone} onSave=${w => put('water', w)} onClose=${close} />`;
   }
 
   const title = screen === 'home' ? 'Turf Pilot' : SCREENS.find(x => x[0] === screen)[1];
@@ -148,7 +153,7 @@ function App() {
   return html`<div class="shell">
     <header class="top">
       <div class="grow"><h1>${title}</h1>
-        ${multiZone(all) && screen !== 'settings' && screen !== 'home' ? html`<${ZoneSwitcher} all=${all} />`
+        ${multiZone(all) && screen !== 'settings' && screen !== 'home' ? html`<${ZoneSwitcher} all=${all} value=${vzId} onChange=${setViewZone} />`
           : screen === 'home' ? html`<div class="sub">${all.settings.locationName}${st.wx && st.wx.currentTemp != null ? ` · ${num(st.wx.currentTemp, 0)}°C now` : ''}</div>` : null}</div>
       ${st.session && html`<span title=${st.sync.error || ''} style=${{ color: st.sync.status === 'error' ? 'var(--danger)' : 'var(--muted)' }}><${Icon} name=${st.sync.status === 'error' ? 'cloud-off' : syncing ? 'cloud-upload' : 'cloud'} /></span>`}
       ${st.loading ? html`<div class="spin" style="margin:9px"></div>` : html`<button class="iconbtn" aria-label="Refresh" onClick=${() => refreshWeather(true)}><${Icon} name="refresh-cw" /></button>`}
@@ -156,8 +161,8 @@ function App() {
     <main>
       ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit}
         onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))} />`}
-      ${screen === 'trends' && html`<${TrendsScreen} data=${data} engine=${engine} />`}
-      ${screen === 'logs' && html`<${LogsScreen} data=${data} all=${all} engine=${engine} tab=${logTab} setTab=${setLogTab} edit=${openEdit} />`}
+      ${screen === 'trends' && html`<${TrendsScreen} data=${view} engine=${engine} />`}
+      ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} tab=${logTab} setTab=${setLogTab} edit=${openEdit} />`}
       ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} />`}
     </main>
     <nav class="bottom">${SCREENS.map(([id, l, ic]) => html`<button class=${screen === id ? 'on' : ''} onClick=${() => go(id)}><span class="pill"><${Icon} name=${ic} /></span>${l}</button>`)}</nav>

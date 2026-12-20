@@ -9,16 +9,16 @@ export function LabelWarning() {
     This rate is from the brand's website. The label rate is the one that applies to your turf and situation.</div></div>`;
 }
 
-const defaultZone = all => (multiZone(all) ? currentZone(all).id : ALL_ZONES);
+const defaultZone = (all, zone) => (!multiZone(all) ? ALL_ZONES : zone ?? currentZone(all).id);
 function ZoneField({ all, zoneId, onChange }) {
   if (!multiZone(all)) return null;
   return html`<${Select} label="Zone" options=${[ALL_ZONES, ...zoneList(all).map(z => z.id)]} value=${zoneId} display=${id => zoneName(all, id)} onChange=${onChange} />`;
 }
 const modeLabel = m => (m === ReminderMode.NONE ? 'None' : m === ReminderMode.MANUAL ? 'Manual' : 'Auto');
 
-export function PrimoDialog({ initial, all, settings, lastRate, onSave, onClose }) {
+export function PrimoDialog({ initial, all, zone, settings, lastRate, onSave, onClose }) {
   const [date, setDate] = useState(initial ? initial.date : today());
-  const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all));
+  const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all, zone));
   const def = initial ? initial.rateMlPer100m2 : lastRate ?? (settings.defaultRateMl > 0 ? settings.defaultRateMl : null);
   const [rate, setRate] = useState(def != null ? num(def, 3) : '');
   const [area, setArea] = useState(num(initial ? initial.areaM2 : areaFor(all, zoneId)));
@@ -41,9 +41,9 @@ export function PrimoDialog({ initial, all, settings, lastRate, onSave, onClose 
   <//>`;
 }
 
-export function MowDialog({ initial, all, defaultHeight, onSave, onClose }) {
+export function MowDialog({ initial, all, zone, defaultHeight, onSave, onClose }) {
   const [date, setDate] = useState(initial ? initial.date : today());
-  const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all));
+  const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all, zone));
   const [height, setHeight] = useState(num(initial ? initial.heightMm : defaultHeight));
   const [clip, setClip] = useState(initial ? !!initial.clippingsCollected : true);
   const [notes, setNotes] = useState(initial ? initial.notes || '' : '');
@@ -79,9 +79,9 @@ function NeededBox({ need }) {
     <table class="need"><tbody>${need.rows.map(z => row(z.name, z.areaM2, z.qty, z.cost))}${row('Total', need.total.areaM2, need.total.qty, need.total.cost, true)}</tbody></table>${packs}</div>`;
 }
 
-export function InputDialog({ initial, all, library = [], recent, onSave, onClose }) {
+export function InputDialog({ initial, all, zone, library = [], recent, onSave, onClose }) {
   const [date, setDate] = useState(initial ? initial.date : today());
-  const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all));
+  const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all, zone));
   const [productId, setProductId] = useState(initial ? initial.productId || 0 : 0);
   const [form, setForm] = useState(initial ? initial.form || InputForm.GRANULAR : InputForm.GRANULAR);
   const [category, setCategory] = useState(categoryOf(initial ? initial.category : 'FERT_GRANULAR'));
@@ -141,9 +141,9 @@ export function InputDialog({ initial, all, library = [], recent, onSave, onClos
   <//>`;
 }
 
-export function WaterDialog({ initial, all, onSave, onClose }) {
+export function WaterDialog({ initial, all, zone, onSave, onClose }) {
   const [date, setDate] = useState(initial ? initial.date : today());
-  const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all));
+  const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all, zone));
   const [mm, setMm] = useState(initial ? num(initial.mm) : '');
   const [notes, setNotes] = useState(initial ? initial.notes || '' : '');
   const [photos, setPhotos] = useState(initial ? initial.photos || [] : []);

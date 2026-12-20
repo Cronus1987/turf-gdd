@@ -67,12 +67,12 @@ fun ZoneField(all: AppData, zoneId: Long, onChange: (Long) -> Unit) {
     Dropdown("Zone", listOf(ALL_ZONES) + all.zoneList().map { it.id }, zoneId, { all.zoneName(it) }, onChange)
 }
 
-fun defaultZone(all: AppData) = if (all.multiZone) all.currentZone().id else ALL_ZONES
+fun defaultZone(all: AppData, zone: Long? = null) = if (!all.multiZone) ALL_ZONES else zone ?: all.currentZone().id
 
 @Composable
-fun PrimoDialog(initial: PrimoApp?, all: AppData, settings: Settings, lastRate: Double?, onSave: (PrimoApp) -> Unit, onDismiss: () -> Unit) {
+fun PrimoDialog(initial: PrimoApp?, all: AppData, zone: Long?, settings: Settings, lastRate: Double?, onSave: (PrimoApp) -> Unit, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
-    var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all)) }
+    var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all, zone)) }
     val defRate = initial?.rateMlPer100m2 ?: lastRate ?: settings.defaultRateMl.takeIf { it > 0 }
     var rate by remember { mutableStateOf(defRate?.let { num(it, 3) } ?: "") }
     var area by remember { mutableStateOf(num(initial?.areaM2 ?: all.areaFor(zoneId))) }
@@ -104,9 +104,9 @@ fun PrimoDialog(initial: PrimoApp?, all: AppData, settings: Settings, lastRate: 
 }
 
 @Composable
-fun MowDialog(initial: MowEntry?, all: AppData, defaultHeight: Double, onSave: (MowEntry) -> Unit, onDismiss: () -> Unit) {
+fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Double, onSave: (MowEntry) -> Unit, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
-    var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all)) }
+    var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all, zone)) }
     var height by remember { mutableStateOf(num(initial?.heightMm ?: defaultHeight)) }
     var clippings by remember { mutableStateOf(initial?.clippingsCollected ?: true) }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
@@ -192,9 +192,9 @@ fun NeededBox(need: com.turfgdd.app.gdd.ProductNeed) {
 }
 
 @Composable
-fun InputDialog(initial: InputEntry?, all: AppData, library: List<Product>, recentProducts: List<InputEntry>, onSave: (InputEntry, Product?) -> Unit, onDismiss: () -> Unit) {
+fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<Product>, recentProducts: List<InputEntry>, onSave: (InputEntry, Product?) -> Unit, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
-    var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all)) }
+    var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all, zone)) }
     var productId by remember { mutableStateOf(initial?.productId ?: 0L) }
     var form by remember { mutableStateOf(initial?.form ?: InputForm.GRANULAR) }
     var category by remember { mutableStateOf(InputCategory.of(initial?.category ?: InputCategory.FERT_GRANULAR.name)) }
@@ -302,9 +302,9 @@ fun InputDialog(initial: InputEntry?, all: AppData, library: List<Product>, rece
 }
 
 @Composable
-fun WaterDialog(initial: WaterEntry?, all: AppData, onSave: (WaterEntry) -> Unit, onDismiss: () -> Unit) {
+fun WaterDialog(initial: WaterEntry?, all: AppData, zone: Long?, onSave: (WaterEntry) -> Unit, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
-    var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all)) }
+    var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all, zone)) }
     var mm by remember { mutableStateOf(initial?.mm?.let { num(it) } ?: "") }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var photos by remember { mutableStateOf(initial?.photos ?: emptyList()) }
