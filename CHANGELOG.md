@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.16.1
+- **Fixed temperatures losing a digit.** Any reading that rounded to a whole ten, like 30°C or 20°C, showed as "3°" or "2°" on the phone. This hit the current temperature, today's tiles, the 14-day forecast and other whole-number readouts. The iPad was not affected.
+
 ## 2.16
 - **More grass types.** Settings > GDD model now has a Grass type list with buffalo (St Augustine), zoysia, kikuyu, perennial ryegrass, Kentucky bluegrass and tall fescue, alongside couch/bermuda (TifTuf) and bentgrass. Picking one sets the base temperature and reapply interval, and you can still change both.
 - **Each zone can have its own grass.** With two or more zones, edit a zone under Settings > Lawn zones and pick its grass type, or leave it on "Lawn default". The Home gauge rings, predicted reapply dates, reminders, calendar and Trends all use each zone's own grass.
