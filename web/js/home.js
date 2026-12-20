@@ -217,8 +217,8 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
     W.nitrogen = html`<${Card} title="Nitrogen this season" icon="leaf">
         <div class="row wrap"><span class="big">${num(nb.applied, 2)}</span><span class="muted grow">of ${num(nb.target, 2)} kg N/100 m²</span>
           <span class="label nowrap" style=${{ color: nb.status === 'On track' ? 'var(--primary)' : COLORS.warn }}>${nb.status}</span></div>
-        <div class="mt"><${Bar} frac=${nb.fraction} /></div>
-        <p class="tiny muted">Expected by now: ${num(nb.expectedByNow, 2)} kg (paced to the season's growth). Season started ${fmt.pretty(nb.seasonStart)}.${nb.defaultTarget ? ' Target is the default TifTuf maximum; set your own in Settings.' : ''}${nb.missingNpk > 0 ? ` ${nb.missingNpk} fertiliser log(s) have no NPK.` : ''}</p>
+        <div class="mt"><${Bar} frac=${nb.fraction} mark=${nb.target > 0 ? nb.expectedByNow / nb.target : null} markColor=${COLORS.warn} /></div>
+        <p class="tiny muted"><span class="strong" style=${{ color: COLORS.warn }}>▮ Expected by now: ${num(nb.expectedByNow, 2)} kg</span> (the amber marker, paced to the season's growth). Season started ${fmt.pretty(nb.seasonStart)}.${nb.defaultTarget ? ' Target is the default TifTuf maximum; set your own in Settings.' : ''}${nb.missingNpk > 0 ? ` ${nb.missingNpk} fertiliser log(s) have no NPK.` : ''}</p>
       <//>`;
     W.days = html`<${ForecastCard} engine=${engine} wx=${wx} s=${s} />`;
   }

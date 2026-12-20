@@ -72,6 +72,8 @@ fun TimeChart(
     hLines: List<HLine> = emptyList(),
     markers: List<Int> = emptyList(),
     markerColor: Color = MaterialTheme.colorScheme.tertiary,
+    /** Optional colour per marker index (e.g. one colour per lawn zone); others use markerColor. */
+    markerColors: Map<Int, Color> = emptyMap(),
     todayIndex: Int? = null,
     forceZero: Boolean = true,
 ) {
@@ -145,8 +147,9 @@ fun TimeChart(
             }
             // markers (e.g. applications)
             markers.filter { it in 0 until n }.forEach { i ->
-                drawLine(markerColor, Offset(x(i), top), Offset(x(i), bottom), 2f)
-                drawCircle(markerColor, 5.dp.toPx(), Offset(x(i), top + 5.dp.toPx()))
+                val mc = markerColors[i] ?: markerColor
+                drawLine(mc, Offset(x(i), top), Offset(x(i), bottom), 2f)
+                drawCircle(mc, 5.dp.toPx(), Offset(x(i), top + 5.dp.toPx()))
             }
             // bars
             val bars = series.filter { it.bar }
@@ -221,7 +224,7 @@ fun TimeChart(
             Spacer(Modifier.height(6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 legend.forEach { s -> LegendItem(s.name, s.color, s.dashed) }
-                if (markers.isNotEmpty()) LegendItem("Application", markerColor, false)
+                if (markers.isNotEmpty() && markerColors.isEmpty()) LegendItem("Application", markerColor, false)
             }
         }
     }

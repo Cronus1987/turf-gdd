@@ -1,6 +1,7 @@
 package com.turfgdd.app.data
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 data class Settings(
@@ -217,6 +218,8 @@ data class AppData(
     val notified: Set<String> = emptySet(),
     val zones: List<Zone> = emptyList(),
     val products: List<Product> = emptyList(),
+    /** True for the Trends/Logs "All areas" view (never saved). */
+    @Transient val allAreas: Boolean = false,
 ) {
     fun zoneList(): List<Zone> = zones.ifEmpty { listOf(Zone(DEFAULT_ZONE_ID, "Lawn", settings.lawnAreaM2)) }
     fun currentZone(): Zone = zoneList().let { z -> z.firstOrNull { it.id == settings.selectedZoneId } ?: z.first() }
@@ -224,6 +227,11 @@ data class AppData(
     fun zoneName(id: Long): String = if (id == ALL_ZONES) "All zones" else zoneList().firstOrNull { it.id == id }?.name ?: "?"
     val totalAreaM2: Double get() = zoneList().sumOf { it.areaM2 }
     fun areaFor(zoneId: Long): Double = if (zoneId == ALL_ZONES) totalAreaM2 else zoneList().firstOrNull { it.id == zoneId }?.areaM2 ?: totalAreaM2
+
+    /** Trends/Logs view: ALL_ZONES = every entry across the whole lawn, otherwise one zone. */
+    fun forView(zoneId: Long): AppData =
+        if (zoneId != ALL_ZONES || !multiZone) forZone(zoneList().firstOrNull { it.id == zoneId } ?: currentZone())
+        else copy(settings = settings.copy(lawnAreaM2 = totalAreaM2), allAreas = true)
 
     /** Data as seen from one zone: entries for that zone plus whole-lawn entries; lawn area = zone area. */
     fun forZone(z: Zone): AppData {

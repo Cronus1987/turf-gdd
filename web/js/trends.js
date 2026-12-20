@@ -1,7 +1,13 @@
 import { html, useState, Card, Icon, Empty } from './ui.js';
 import { TimeChart } from './charts.js';
-import { COLORS, SourceBadge } from './home.js';
-import { Src, num, fmt, addDays, gp } from './engine.js';
+import { COLORS, SourceBadge, ZONE_COLORS } from './home.js';
+import { Src, num, fmt, addDays, gp, zoneList, forZone } from './engine.js';
+
+// All areas: one PGR cycle per zone, in the same colours as the Home gauge.
+const zoneSets = data => (data.allAreas ? zoneList(data).map((z, i) => ({ name: z.name, color: ZONE_COLORS[i % ZONE_COLORS.length], d: forZone(data, z) })) : null);
+// Forecast part solid, climate-average part dashed, one legend entry per zone.
+const zoneLines = (zs, valuesOf, srcs, unit) => zs.flatMap(z => { const [f, n] = split(valuesOf(z), srcs);
+  return [{ name: z.name, values: f, color: z.color, unit }, { name: `${z.name} (avg)`, values: n, color: z.color, dashed: true, unit, legend: false }]; });
 
 export const TREND_RANGES = [[30, '30 d'], [60, '60 d'], [90, '90 d'], [180, '6 mo'], [365, '1 yr']];
 
@@ -34,9 +40,28 @@ function Outlook({ data, engine }) {
   const [xf, xn] = split(days.map(d => d.tMax), srcs);
   const [mf, mn] = split(days.map(d => d.tMin), srcs);
   const total = g.reduce((a, b) => a + b, 0);
+  const zs = zoneSets(data);
+  if (zs) for (const z of zs) {
+    z.proj = engine.projection(z.d, h); z.reg = engine.regulationOutlook(z.d, h);
+    z.re = z.proj.map((p, i) => (p.reapply ? i : -1)).filter(i => i >= 0);
+  }
+  const zApps = zs ? zs.flatMap(z => z.re.map(i => ({ i, z }))).sort((a, b) => a.i - b.i) : [];
+  const regCard = zs ? html`
+      <p class="small muted">GDD since each zone's last PGR application, assuming you reapply each time you hit ${num(s.reapplyGdd)} GDD. One line per zone.</p>
+      <${TimeChart} dates=${dates} height=${240} markers=${zApps.map(a => ({ i: a.i, color: a.z.color }))} series=${zoneLines(zs, z => z.proj.map(p => p.cum), srcs, ' GDD')}
+        hLines=${[{ y: s.reapplyGdd, color: COLORS.danger, label: `Reapply ${num(s.reapplyGdd)}` }]} />
+      <div class="strong mt">${zApps.length} projected application${zApps.length === 1 ? '' : 's'} in the next ${h} days</div>
+      ${zApps.slice(0, 12).map(({ i, z }) => html`<div class="row" style="padding:3px 0"><span class="dot" style=${{ background: z.color, width: '10px', height: '10px' }}></span>
+        <span class="grow">${z.name} · ${fmt.pretty(dates[i])}</span><${SourceBadge} src=${srcs[i] === Src.NORMAL ? Src.NORMAL : Src.FORECAST} /></div>`)}
+      ${zApps.length > 12 && html`<div class="tiny">…and ${zApps.length - 12} more</div>`}
+      <p class="tiny muted">Solid = Open-Meteo forecast (up to ${fEnd + 1} days). Dashed = 10-year climate average for each day of the year. The further ahead, the less certain.</p>` : null;
+  const pctCard = zs ? html`
+      <p class="small muted">${data.primo.length ? `About ${zs.map(z => `${z.name} ${num(z.reg[0] ? z.reg[0][1] : 0, 0)}%`).join(', ')} of peak regulation today. Assumes you reapply at ${num(s.reapplyGdd)} GDD each time.` : 'Log an application to see the regulation estimate.'}</p>
+      <${TimeChart} dates=${dates} markers=${zApps.map(a => ({ i: a.i, color: a.z.color }))} series=${zoneLines(zs, z => z.reg.map(r => r[1]), srcs, '%')}
+        hLines=${[{ y: 100, color: 'var(--outline)', label: 'Peak' }]} />` : null;
   return html`<${Chips} value=${h} onChange=${setH} />
   <div class="grid two mt">
-    <${Card} title="Growth regulation outlook" icon="flower-2" cls="span2">
+    <${Card} title="Growth regulation outlook" icon="flower-2" cls="span2">${regCard || html`
       <p class="small muted">GDD since your last PGR application, assuming you reapply each time you hit ${num(s.reapplyGdd)} GDD.</p>
       <${TimeChart} dates=${dates} height=${240} markers=${reIdx} series=${[
         { name: 'Forecast (16 d)', values: fc, color: COLORS.forecast, fill: true, unit: ' GDD' },
@@ -46,14 +71,14 @@ function Outlook({ data, engine }) {
       ${reIdx.slice(0, 12).map(i => html`<div class="row" style="padding:3px 0"><${Icon} name="calendar-clock" style="color:#7b1fa2;width:18px;height:18px" />
         <span class="grow">${fmt.pretty(dates[i])}</span><${SourceBadge} src=${srcs[i] === Src.NORMAL ? Src.NORMAL : Src.FORECAST} /></div>`)}
       ${reIdx.length > 12 && html`<div class="tiny">…and ${reIdx.length - 12} more</div>`}
-      <p class="tiny muted">Solid = Open-Meteo forecast (up to ${fEnd + 1} days). Dashed = 10-year climate average for each day of the year. The further ahead, the less certain.</p>
+      <p class="tiny muted">Solid = Open-Meteo forecast (up to ${fEnd + 1} days). Dashed = 10-year climate average for each day of the year. The further ahead, the less certain.</p>`}
     <//>
-    <${Card} title="Growth regulation %" icon="gauge">
+    <${Card} title="Growth regulation %" icon="gauge">${pctCard || html`
       <p class="small muted">${data.primo.length ? `About ${num(reg[0] ? reg[0][1] : 0, 0)}% of peak regulation today. Assumes you reapply at ${num(s.reapplyGdd)} GDD each time.` : 'Log an application to see the regulation estimate.'}</p>
       <${TimeChart} dates=${dates} markers=${reIdx} series=${[
         { name: 'Forecast', values: rf, color: COLORS.forecast, fill: true, unit: '%' },
         { name: 'Climate average', values: rn, color: COLORS.normal, dashed: true, fill: true, unit: '%' }]}
-        hLines=${[{ y: 100, color: 'var(--outline)', label: 'Peak' }]} />
+        hLines=${[{ y: 100, color: 'var(--outline)', label: 'Peak' }]} />`}
       <p class="tiny muted">Estimated from GDD since each application. Regulation peaks at about ${num(s.reapplyGdd / 1.3, 0)} GDD (your interval ÷ 1.3), fades after that, and can turn negative (rebound growth) if you don't reapply. It shows the pattern, not a measured % cut in clippings.</p>
     <//>
     <${Card} title="Growth potential outlook" icon="sprout">
@@ -92,10 +117,22 @@ function History({ data, engine }) {
   const irr = dates.map(d => { const v = data.water.filter(w => w.date === d).reduce((a, w) => a + w.mm, 0); return v > 0 ? v : null; });
   const gps = days.map(gp);
   const gpv = gps.filter(v => v != null);
+  const zs = zoneSets(data);
+  if (zs) for (const z of zs) {
+    z.hist = engine.history(z.d, from, to).map(x => x[1]);
+    const own = z.d.primo.filter(p => p.date >= from && p.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+    z.ints = own.slice(1).map((p, i) => engine.gddBetween(own[i].date, addDays(p.date, -1)));
+    z.marks = z.d.primo.map(p => dates.indexOf(p.date)).filter(i => i >= 0).map(i => ({ i, color: z.color }));
+  }
+  const zoneHist = zs && html`
+        <p class="small muted">Measured GDD since each zone's last application, one line per zone. Peaks above the red line mean the interval was exceeded.</p>
+        <${TimeChart} dates=${dates} height=${220} markers=${zs.flatMap(z => z.marks)} series=${zs.map(z => ({ name: z.name, values: z.hist, color: z.color, unit: ' GDD' }))}
+          hLines=${[{ y: s.reapplyGdd, color: COLORS.danger, label: `Reapply ${num(s.reapplyGdd)}` }]} />
+        ${zs.some(z => z.ints.length) && html`<p class="small">Average interval between applications: ${zs.filter(z => z.ints.length).map(z => `${z.name} ${num(avg(z.ints), 0)} GDD`).join(' · ')}</p>`}`;
   return html`<${Chips} value=${range} onChange=${setRange} />
   <div class="grid two mt">
     <${Card} title="Actual growth regulation" icon="flower-2" cls="span2">
-      ${!data.primo.length ? html`<p class="small muted">Log a PGR application to see your actual regulation cycles here.</p>` : html`
+      ${!data.primo.length ? html`<p class="small muted">Log a PGR application to see your actual regulation cycles here.</p>` : zoneHist || html`
         <p class="small muted">Measured GDD since each application. Peaks above the red line mean the interval was exceeded.</p>
         <${TimeChart} dates=${dates} height=${220} markers=${appIdx} series=${[{ name: 'GDD since application', values: hist.map(x => x[1]), color: COLORS.actual, fill: true, unit: ' GDD' }]}
           hLines=${[{ y: s.reapplyGdd, color: COLORS.danger, label: `Reapply ${num(s.reapplyGdd)}` }]} />

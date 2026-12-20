@@ -86,7 +86,11 @@ fun Engine.nBudget(data: AppData): NBudget {
     if (start.isAfter(today)) start = start.minusYears(1)
     val end = start.plusYears(1).minusDays(1)
     val season = data.inputs.filter { val d = LocalDate.parse(it.date); !d.isBefore(start) && !d.isAfter(today) }
-    val applied = season.sumOf { nPer100(it, data.areaFor(it.zoneId)) ?: 0.0 }
+    // All areas: weight each entry by the share of the lawn it covered, so the figure is per 100 m² of the whole lawn.
+    val applied = season.sumOf { e ->
+        val area = data.areaFor(e.zoneId)
+        (nPer100(e, area) ?: 0.0) * (if (data.allAreas) area / data.totalAreaM2 else 1.0)
+    }
     val missing = season.count { isFertiliser(it) && parseN(it.npk) == null }
     val target = if (s.nTargetKgPer100m2 > 0) s.nTargetKgPer100m2 else DEFAULT_N_TARGET
     // Pace follows growth: share of the season's growth potential that has happened so far.

@@ -103,6 +103,21 @@ class EngineTest {
         assertEquals(80.0, d.forZone(z2).settings.lawnAreaM2, 1e-9)
     }
 
+    @Test fun allAreasView() {
+        val z1 = com.turfgdd.app.data.Zone(1, "Front", 50.0); val z2 = com.turfgdd.app.data.Zone(2, "Back", 150.0)
+        val d = AppData(zones = listOf(z1, z2), primo = listOf(
+            PrimoApp(1, "2026-11-01", 1.0, 50.0, zoneId = 1), PrimoApp(2, "2026-11-10", 1.0, 150.0, zoneId = 2)),
+            inputs = listOf(InputEntry(1, today.toString(), product = "F", rate = 25.0, rateUnit = "g/m²", npk = "32-0-5", zoneId = 1)))
+        val all = d.forView(com.turfgdd.app.data.ALL_ZONES)
+        assertEquals(listOf(1L, 2L), all.primo.map { it.id })
+        assertEquals(200.0, all.settings.lawnAreaM2, 1e-9)
+        assertEquals(listOf(2L), d.forView(2).primo.map { it.id })
+        // 0.8 kg N/100 m² on the front (50 of 200 m²) = 0.2 kg N per 100 m² of the whole lawn
+        val eng = Engine(wx(20.0), 10.0, today)
+        assertEquals(0.2, eng.nBudget(all).applied, 1e-9)
+        assertEquals(0.8, eng.nBudget(d.forView(1)).applied, 1e-9)
+    }
+
     @Test fun productNeededPerZone() {
         val zones = listOf(com.turfgdd.app.data.Zone(1L, "Front", 120.0), com.turfgdd.app.data.Zone(2L, "Back", 80.0))
         val p = Product(1L, "Fert", rate = 25.0, price = 50.0, packSize = 20.0, packUnit = "kg")
