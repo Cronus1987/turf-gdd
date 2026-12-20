@@ -1,6 +1,13 @@
 import { html, useState, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Segments, PhotoEditor, parseNum, Modal, Icon } from './ui.js';
 import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, sortProducts, productLabel, searchProducts, parseN, productKgPer100, inputCost } from './engine.js';
 import { today } from './store.js';
+import { visibleLibrary, needsLabelCheck } from './library.js';
+
+/** Bright amber banner shown whenever a rate comes from a brand's website (shared library products). */
+export function LabelWarning() {
+  return html`<div class="label-warn" role="alert"><${Icon} name="triangle-alert" /><div><b>Check the product label before applying.</b>
+    This rate is from the brand's website. The label rate is the one that applies to your turf and situation.</div></div>`;
+}
 
 const defaultZone = all => (multiZone(all) ? currentZone(all).id : ALL_ZONES);
 function ZoneField({ all, zoneId, onChange }) {
@@ -53,7 +60,7 @@ export function MowDialog({ initial, all, defaultHeight, onSave, onClose }) {
   <//>`;
 }
 
-export function InputDialog({ initial, all, recent, onSave, onClose }) {
+export function InputDialog({ initial, all, library = [], recent, onSave, onClose }) {
   const [date, setDate] = useState(initial ? initial.date : today());
   const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all));
   const [productId, setProductId] = useState(initial ? initial.productId || 0 : 0);
@@ -70,7 +77,9 @@ export function InputDialog({ initial, all, recent, onSave, onClose }) {
   const [saveLib, setSaveLib] = useState(false);
   const r = parseNum(rate); const iv = parseInt(interval, 10);
   const ok = product.trim() && r != null && r >= 0 && (mode !== ReminderMode.MANUAL || iv > 0);
-  const lib = all.products.find(p => p.id === productId);
+  const choices = [...all.products, ...visibleLibrary(all.products, library)];
+  const fromLib = productId ? library.find(p => String(p.id) === String(productId)) : null;
+  const lib = productId ? choices.find(p => String(p.id) === String(productId)) || (fromLib ? { ...fromLib, lib: true } : undefined) : undefined;
   const fill = p => {
     setProductId(p.id || 0); setProduct(p.name || p.product); setForm(p.form); setCategory(categoryOf(p.category));
     if (p.rate > 0) setRate(num(p.rate, 3)); setUnit(p.rateUnit); setNpk(p.npk || ''); setMode(p.reminderMode);
@@ -86,9 +95,10 @@ export function InputDialog({ initial, all, recent, onSave, onClose }) {
       reminderMode: mode, intervalDays: iv > 0 ? iv : 0, reminderDone: initial ? !!initial.reminderDone : false, zoneId, photos, productId: np ? np.id : productId }, np);
   };
   return html`<${EntryDialog} title=${initial ? 'Edit entry' : 'Log fertiliser / amendment'} canSave=${!!ok} onSave=${save} onClose=${onClose}>
-    ${all.products.length ? html`<${ProductSearch} products=${all.products} selected=${lib} onPick=${fill} onClear=${() => setProductId(0)} />`
+    ${choices.length ? html`<${ProductSearch} products=${choices} selected=${lib} onPick=${fill} onClear=${() => setProductId(0)} />`
       : html`<p class="small muted">Your product library is empty. Add products in Logs > Products (or import a spreadsheet there) to pick them here.</p>`}
-    ${!all.products.length && !initial && recent.length > 0 && html`<div><div class="label muted mb">Repeat a previous product</div><div class="row wrap">
+    ${needsLabelCheck(lib) && html`<${LabelWarning} />`}
+    ${!choices.length && !initial && recent.length > 0 && html`<div><div class="label muted mb">Repeat a previous product</div><div class="row wrap">
         ${recent.slice(0, 6).map(p => html`<button class="chip" onClick=${() => fill({ ...p, id: 0 })}>${p.product}</button>`)}</div></div>`}
     <${DateField} label="Date applied" value=${date} onInput=${setDate} />
     <${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />
@@ -107,7 +117,7 @@ export function InputDialog({ initial, all, recent, onSave, onClose }) {
     ${mode === ReminderMode.AUTO && html`<p class="small muted">${category.why}</p>
       <p class="tiny muted">Auto mode uses your local temperatures: in hot weather the reminder comes sooner, in cool weather later.</p>
       <${NumberField} label="Max days (optional override)" value=${interval} onInput=${v => setInterval_(v.replace(/\D/g, ''))} suffix="days" decimal=${false} supporting=${`Leave blank for ${category.autoMaxDays} days`} />`}
-    ${!lib && !initial && html`<label class="switch"><div class="grow">Save to product library</div><input type="checkbox" checked=${saveLib} onChange=${e => setSaveLib(e.target.checked)} /></label>`}
+    ${!lib && !initial && html`<label class="switch"><div class="grow">Save to my products</div><input type="checkbox" checked=${saveLib} onChange=${e => setSaveLib(e.target.checked)} /></label>`}
   <//>`;
 }
 
@@ -145,7 +155,10 @@ export function ProductDialog({ initial, onSave, onClose }) {
   const [notes, setNotes] = useState(i.notes || '');
   return html`<${EntryDialog} title=${initial ? 'Edit product' : 'Add product'} canSave=${!!name.trim()} onClose=${onClose}
     onSave=${() => onSave({ id: initial ? initial.id : newId(), name: name.trim(), form, category: category.name, npk: npk.trim(), rate: parseNum(rate) || 0, rateUnit: unit,
-      price: parseNum(price) || 0, packSize: parseNum(pack) || 0, packUnit, reminderMode: mode, intervalDays: parseInt(interval, 10) || 0, notes: notes.trim(), brand: brand.trim() })}>
+      price: parseNum(price) || 0, packSize: parseNum(pack) || 0, packUnit, reminderMode: mode, intervalDays: parseInt(interval, 10) || 0, notes: notes.trim(), brand: brand.trim(),
+      ...(i.libraryId ? { libraryId: i.libraryId, libraryRate: i.libraryRate, libraryRateUnit: i.libraryRateUnit } : {}) })}>
+    ${needsLabelCheck({ ...i, rate: parseNum(rate) || 0, rateUnit: unit }) && html`<${LabelWarning} />
+      <p class="tiny muted" style="margin-top:-4px">Copied from the shared library. The warning goes away once you change the usual rate to the one on your label.</p>`}
     <${TextField} label="Product name" value=${name} onInput=${setName} />
     <${TextField} label="Brand / maker (optional)" value=${brand} onInput=${setBrand} />
     <${Segments} options=${InputForm.all} value=${form} onChange=${f => { setForm(f); setPackUnit(f === InputForm.LIQUID ? 'L' : 'kg'); if (f === InputForm.LIQUID && unit.startsWith('g')) setUnit('mL/100 m²'); }} />
@@ -175,16 +188,34 @@ export function ZoneDialog({ zone, onSave, onClose }) {
 /** Type-to-search picker for the product library. */
 export function ProductSearch({ products, selected, onPick, onClear }) {
   const [q, setQ] = useState('');
-  if (selected) return html`<div class="picked"><div class="grow"><div class="tiny muted">From product library</div><div class="strong">${productLabel(selected)}</div></div>
+  if (selected) return html`<div class="picked"><div class="grow"><div class="tiny muted">${selected.lib ? 'From the shared library' : 'From your products'}</div><div class="strong">${productLabel(selected)}</div></div>
     <button class="btn text" onClick=${() => { setQ(''); onClear(); }}>Change</button></div>`;
   const hits = q.trim() ? searchProducts(products, q) : [];
   return html`<div class="psearch">
-    <label class="field"><span>Search product library</span>
+    <label class="field"><span>Search products</span>
       <div class="search-in"><${Icon} name="search" /><input type="search" value=${q} placeholder=${`Name, brand or analysis (${products.length} products)`} autocomplete="off"
         onInput=${e => setQ(e.target.value)} /></div></label>
     ${q.trim() && html`<div class="hits">${hits.length ? hits.slice(0, 8).map(p => html`<button class="hit" onClick=${() => { onPick(p); setQ(''); }}>
-        <div class="strong">${productLabel(p)}</div><div class="tiny muted">${[categoryOf(p.category).label, p.npk || null, p.rate > 0 ? `${num(p.rate, 3)} ${p.rateUnit}` : null].filter(Boolean).join(' · ')}</div></button>`)
+        <div class="strong">${productLabel(p)}${p.lib && html` <span class="lib-tag">Library</span>`}</div><div class="tiny muted">${[categoryOf(p.category).label, p.npk || null, p.rate > 0 ? `${num(p.rate, 3)} ${p.rateUnit}` : null].filter(Boolean).join(' · ')}</div></button>`)
       : html`<div class="small muted">No match. Type the product details below instead.</div>`}
       ${hits.length > 8 && html`<div class="tiny muted">${hits.length - 8} more, keep typing to narrow it down</div>`}</div>`}
   </div>`;
+}
+
+/** Read-only view of a shared library product, with the label warning and a button to make a private copy. */
+export function LibraryProductDialog({ product: p, onCopy, onClose }) {
+  const rows = [['Brand', p.brand], ['Type', categoryOf(p.category).label], ['Form', (p.form || '').toLowerCase()], ['Analysis / NPK', p.npk],
+    ['Website rate', p.rate > 0 ? `${num(p.rate, 3)} ${p.rateUnit}` : null],
+    ['Price', p.price > 0 && p.packSize > 0 ? `$${num(p.price, 2)} per ${num(p.packSize)} ${p.packUnit}` : null],
+    ['Reminder', p.reminderMode === ReminderMode.NONE ? 'None' : p.reminderMode === ReminderMode.MANUAL ? `Every ${p.intervalDays} days` : 'Auto'],
+    ['Notes', p.notes]].filter(r => r[1]);
+  return html`<${Modal} title=${p.name} onClose=${onClose} actions=${html`
+    <button class="btn text" onClick=${onClose}>Close</button>
+    <button class="btn text" onClick=${onCopy}>Copy to my products</button>`}>
+    <div class="col">
+      <${LabelWarning} />
+      <div class="kv">${rows.map(([k, v]) => html`<div class="muted small">${k}</div><div>${v}</div>`)}</div>
+      <div class="tiny muted">This is a shared library product. Copy it to your products to change the rate, price or pack size.</div>
+    </div>
+  <//>`;
 }

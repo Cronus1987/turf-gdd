@@ -45,8 +45,14 @@ Do these once, in this order. Your data and notifications carry on as before.
 3. Do step 2b above (URL Configuration, and custom SMTP if other people will use the app).
 4. On the iPad, open Settings and tap **Test** under Notifications. A notification should arrive within 2 minutes.
 
+## Updating to 2.11 (shared product library)
+1. **SQL Editor**: paste the whole of the new [`supabase/setup.sql`](../supabase/setup.sql) and press **Run**. It should finish with "Turf Pilot setup complete". No function changes this time.
+2. That run creates the library, makes the **first account ever created** its owner, and fills the library with that account's products. Check it on the phone or iPad: Settings > Shared product library should say "You manage this library".
+3. To hand the library to a different account later, open **Table Editor > app_config** and set `library_owner` to that user's id (Authentication > Users).
+
 ## How it works
 - Each log entry, product, zone and the shared settings is one row in the `records` table. Row-level security means an account can only read and write its own rows. Photos go to a private `photos` storage bucket.
+- Shared product library: the `library_products` table. Every signed-in account can read it, and nobody can write to it directly. The owner (`library_owner` in `app_config`) replaces it with `publish_library()`, which the apps call from Settings. Users' copies of library products are ordinary rows in their own `records`.
 - Accounts: the sign-in screens have "Forgot password?", and Settings > Account & sync has change password, change email and delete account. Deleting calls `delete_my_account()` after the app removes the user's photos, and everything else is removed by `on delete cascade`.
 - The reminder function only accepts the secret `cron_key` from the request. It takes the project address and key from Supabase's own environment, and only sends to real push services, so nobody can use it to send requests or notifications elsewhere.
 - The iPad's reminders come from the `send-reminders` function, which `pg_cron` calls every 2 minutes. Once a day, at the "Daily check time" from Settings (iPad time zone), it runs the same reminder rules as the Android app and pushes anything new. The phone keeps making its own reminders locally.

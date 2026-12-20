@@ -1,7 +1,8 @@
 import { html, useState, useEffect, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, Modal, toast } from './ui.js';
 import { num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise } from './engine.js';
 import { state, update, replaceData } from './store.js';
-import { signOut, syncNow, changeEmail, setNewPassword, confirmPassword, deleteAccount } from './sync.js';
+import { signOut, syncNow, changeEmail, setNewPassword, confirmPassword, deleteAccount, sb, reloadLibrary } from './sync.js';
+import { publishLibrary } from './library.js';
 import { pushSupported, enablePush, disablePush, currentSubscription, requestServer, lastRun, isIos, isStandalone } from './push.js';
 import { ZoneDialog } from './dialogs.js';
 import { TREND_RANGES } from './trends.js';
@@ -19,7 +20,7 @@ function SyncCard() {
       ${sync.status === 'syncing' ? html`<div class="spin"></div>` : html`<${Icon} name=${sync.status === 'error' ? 'cloud-off' : 'check'} style=${{ color: sync.status === 'error' ? 'var(--danger)' : 'var(--primary)' }} />`}</div>
     ${session.user.new_email && html`<p class="small">Waiting for you to confirm the change to ${session.user.new_email}. Check that inbox.</p>`}
     <p class="small muted">Your logs, products, zones, settings and photos sync with the Android app when both are signed in to this account.</p>
-    <div class="row wrap"><button class="btn tonal" onClick=${() => syncNow()}><${Icon} name="refresh-cw" />Sync now</button>
+    <div class="row wrap"><button class="btn tonal" onClick=${() => { syncNow(); reloadLibrary(); }}><${Icon} name="refresh-cw" />Sync now</button>
       <button class="btn outline" onClick=${() => signOut()}><${Icon} name="log-out" />Sign out</button></div>
     <div class="row wrap" style="margin-top:4px">
       <button class="btn text" onClick=${() => setDlg('password')}>Change password</button>
@@ -28,6 +29,30 @@ function SyncCard() {
     ${dlg === 'password' && html`<${PasswordDialog} onClose=${close} />`}
     ${dlg === 'email' && html`<${EmailDialog} onClose=${close} />`}
     ${dlg === 'delete' && html`<${DeleteAccountDialog} onClose=${close} />`}
+  <//>`;
+}
+
+function LibraryCard() {
+  const { library, libraryOwner, libraryAt, libraryError, data } = state;
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const mine = data.products.length;
+  const publish = async () => {
+    setAsk(false); setBusy(true);
+    try { const n = await publishLibrary(sb, state.data.products); toast(`Shared library updated: ${n} products`); }
+    catch (e) { toast(`Couldn't publish: ${e.message || e}`); }
+    setBusy(false);
+  };
+  const when = libraryAt ? new Date(libraryAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : null;
+  return html`<${Card} title="Shared product library" icon="users">
+    <div>${library.length ? `${library.length} products shared with everyone using Turf Pilot` : 'The shared library is empty.'}</div>
+    <div class="small muted">${libraryError ? html`<span style="color:var(--danger)">Couldn't load it: ${libraryError}</span>` : when ? `Checked ${when}` : 'Not loaded yet'}</div>
+    <p class="small muted">Library products show in Logs > Products and when you log an input. Their rates come from the brands' websites, so the app asks you to check the label every time one is picked. Copy one to your products to change its rate or price.</p>
+    ${libraryOwner && html`<hr /><div class="strong">You manage this library</div>
+      <p class="small muted">Edit or import your own products first, then publish. Everyone gets your ${mine} products in place of the current library. Their own products and copies aren't touched.</p>
+      <div class="row wrap"><button class="btn tonal" disabled=${busy || !mine} onClick=${() => setAsk(true)}><${Icon} name="upload" />${busy ? 'Publishing…' : 'Publish my products to the library'}</button></div>`}
+    ${ask && html`<${Confirm} title="Publish to the shared library?" okText="Publish" onOk=${publish} onClose=${() => setAsk(false)}
+      text=${`This replaces the shared library (${library.length} products) with your ${mine} products. Everyone signed in will see them.`} />`}
   <//>`;
 }
 
@@ -127,6 +152,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
   const [loc, setLoc] = useState(s.locationName);
   return html`<div class="grid two masonry">
     ${state.session && html`<${SyncCard} />`}
+    ${state.session && html`<${LibraryCard} />`}
     <${PushCard} s=${s} />
     <${Card} title="Location" icon="map-pin">
       <${TextField} label="Name" value=${loc} onInput=${v => { setLoc(v); setS(x => ({ ...x, locationName: v })); }} />

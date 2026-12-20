@@ -193,10 +193,64 @@ end $$;
 revoke execute on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
 
+-- ---------- shared product library ----------
+-- One product list that every signed-in user can read. Only the library owner can change it, through
+-- publish_library() below (there are no write policies on the table).
+create table if not exists public.library_products (
+  id text primary key,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.library_products enable row level security;
+drop policy if exists "library read" on public.library_products;
+create policy "library read" on public.library_products for select to authenticated using (true);
+
+-- The owner is set once, to the first account that was created. To hand it to someone else, change the
+-- value of library_owner in app_config to their user id (Authentication > Users).
+insert into public.app_config (key, value)
+  select 'library_owner', id::text from auth.users order by created_at limit 1
+  on conflict (key) do nothing;
+
+-- First run: the library starts as a copy of the owner's own products.
+insert into public.library_products (id, data)
+  select r.id, r.data from public.records r
+  where r.user_id::text = (select value from public.app_config where key = 'library_owner')
+    and r.kind = 'product' and not r.deleted
+    and not exists (select 1 from public.library_products)
+  on conflict (id) do nothing;
+
+create or replace function public.is_library_owner() returns boolean
+language sql security definer set search_path = public stable as $$
+  select exists (select 1 from app_config where key = 'library_owner' and value = auth.uid()::text)
+$$;
+revoke execute on function public.is_library_owner() from public, anon;
+grant execute on function public.is_library_owner() to authenticated;
+
+-- Replaces the whole library with the owner's list. Returns how many products it now holds.
+create or replace function public.publish_library(items jsonb) returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if not is_library_owner() then raise exception 'Only the library owner can publish the shared library.'; end if;
+  if jsonb_typeof(items) <> 'array' then raise exception 'Expected a list of products.'; end if;
+  delete from library_products l
+    where not exists (select 1 from jsonb_array_elements(items) x where x->>'id' = l.id);
+  insert into library_products (id, data, updated_at)
+    select x->>'id', x, now() from jsonb_array_elements(items) x
+    where coalesce(x->>'id', '') <> '' and coalesce(trim(x->>'name'), '') <> ''
+    on conflict (id) do update set data = excluded.data, updated_at = now()
+      where library_products.data is distinct from excluded.data;
+  select count(*) into n from library_products;
+  return n;
+end $$;
+revoke execute on function public.publish_library(jsonb) from public, anon;
+grant execute on function public.publish_library(jsonb) to authenticated;
+
 -- ---------- API access (explicit, in case new tables aren't exposed automatically) ----------
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.records, public.push_subs, public.push_requests to authenticated;
 grant select on public.daily_runs to authenticated;
+grant select on public.library_products to authenticated;
 grant usage, select on sequence public.push_requests_id_seq to authenticated;
 grant execute on function public.cron_vapid(text, text, text), public.cron_jobs(text), public.cron_user_data(text, uuid),
   public.cron_done(text, uuid, text[], date, bigint[], text), public.cron_drop_sub(text, text) to anon, authenticated;

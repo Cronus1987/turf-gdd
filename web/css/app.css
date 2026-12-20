@@ -229,3 +229,13 @@ a { color: var(--primary); }
   .home > * { order: 2; }
   .home > .home-hero, .home > .home-stats { order: 1; }
 }
+
+/* shared library */
+.label-warn { display: flex; gap: 10px; align-items: flex-start; background: #ffe082; color: #3e2700; border: 2px solid #f9a825;
+  border-left-width: 6px; border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.35; }
+.label-warn .icon { flex: none; color: #b26a00; margin-top: 1px; }
+.label-warn b { display: block; font-size: 15px; }
+.lib-tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; vertical-align: 2px;
+  background: var(--tertiary-c); color: var(--on-tertiary-c); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: baseline; }
+.sec-head { font-size: 16px; font-weight: 700; padding: 14px 4px 0; }

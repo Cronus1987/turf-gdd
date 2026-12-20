@@ -1,6 +1,7 @@
 import { html, useState, useEffect, Icon, Toaster, PhotoViewer, TextField, toast } from './ui.js';
 import { render } from '../vendor/preact-htm.mjs';
 import { state, subscribe, init, update, refreshWeather, today } from './store.js';
+import { loadLibraryCache } from './library.js';
 import { Engine, forZone, currentZone, zoneList, multiZone, latest, num } from './engine.js';
 import { configured, initAuth, signIn, signUp, signOut, sendPasswordReset, setNewPassword } from './sync.js';
 import { HomeScreen } from './home.js';
@@ -136,7 +137,7 @@ function App() {
     else if (t === 2) {
       const seen = new Set();
       const recent = [...data.inputs].sort((a, b) => b.date.localeCompare(a.date)).filter(e => { const k = e.product.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
-      dialog = html`<${InputDialog} initial=${data.inputs.find(x => x.id === edit.id)} all=${all} recent=${recent} onClose=${close}
+      dialog = html`<${InputDialog} initial=${data.inputs.find(x => x.id === edit.id)} all=${all} library=${st.library} recent=${recent} onClose=${close}
         onSave=${(e, np) => { update(d => ({ ...d, inputs: [...d.inputs.filter(x => x.id !== e.id), e], products: np ? [...d.products, np] : d.products })); close(); }} />`;
     } else if (t === 4) dialog = html`<${ProductDialog} initial=${all.products.find(x => x.id === edit.id)} onSave=${p => put('products', p)} onClose=${close} />`;
     else dialog = html`<${WaterDialog} initial=${data.water.find(x => x.id === edit.id)} all=${all} onSave=${w => put('water', w)} onClose=${close} />`;
@@ -166,6 +167,7 @@ function App() {
 
 (async () => {
   await init();
+  await loadLibraryCache().catch(() => {});
   applyTheme(state.data.settings.themeMode);
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(state.data.settings.themeMode));
   await initAuth();

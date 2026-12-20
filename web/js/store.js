@@ -30,7 +30,8 @@ export const photoKeys = () => tx('photos', 'readonly', s => s.getAllKeys());
 export const photoClear = () => tx('photos', 'readwrite', s => s.clear());
 
 // ---------- store ----------
-export const state = { data: emptyData(), wx: null, loading: false, error: null, ready: false, session: null, sync: { status: 'idle', at: 0, error: null } };
+export const state = { data: emptyData(), wx: null, loading: false, error: null, ready: false, session: null, sync: { status: 'idle', at: 0, error: null },
+  library: [], libraryOwner: false, libraryAt: 0, libraryError: null };
 const listeners = new Set();
 export function subscribe(f) { listeners.add(f); return () => listeners.delete(f); }
 export function set(patch) { Object.assign(state, patch); listeners.forEach(f => f()); }

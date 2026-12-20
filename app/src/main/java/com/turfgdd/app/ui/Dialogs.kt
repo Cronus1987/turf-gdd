@@ -5,6 +5,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -120,10 +125,36 @@ fun MowDialog(initial: MowEntry?, all: AppData, defaultHeight: Double, onSave: (
     }
 }
 
+/** Bright amber banner shown whenever a rate comes from a brand's website (shared library products). */
+@Composable
+fun LabelWarning() {
+    Surface(
+        Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = Color(0xFFFFE082), contentColor = Color(0xFF3E2700),
+        border = BorderStroke(2.dp, Color(0xFFF9A825)),
+    ) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Filled.Warning, null, tint = Color(0xFFB26A00), modifier = Modifier.size(24.dp))
+            Column {
+                Text("Check the product label before applying.", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("This rate is from the brand's website. The label rate is the one that applies to your turf and situation.",
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+/** Small coloured tag after a product name, e.g. "Library". */
+@Composable
+fun ProductTag(text: String) {
+    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer) {
+        Text(text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp))
+    }
+}
+
 val rateUnits = listOf("g/m²", "kg/100 m²", "kg total", "mL/100 m²", "L/100 m²", "L total", "kg/ha", "L/ha")
 
 @Composable
-fun InputDialog(initial: InputEntry?, all: AppData, recentProducts: List<InputEntry>, onSave: (InputEntry, Product?) -> Unit, onDismiss: () -> Unit) {
+fun InputDialog(initial: InputEntry?, all: AppData, library: List<Product>, recentProducts: List<InputEntry>, onSave: (InputEntry, Product?) -> Unit, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
     var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all)) }
     var productId by remember { mutableStateOf(initial?.productId ?: 0L) }
@@ -141,7 +172,11 @@ fun InputDialog(initial: InputEntry?, all: AppData, recentProducts: List<InputEn
     val r = rate.d()
     val iv = interval.toIntOrNull()
     val ok = product.isNotBlank() && r != null && r >= 0 && (mode != ReminderMode.MANUAL || (iv != null && iv > 0))
-    val libProduct = all.products.firstOrNull { it.id == productId }
+    val shared = remember(all.products, library) { visibleLibrary(all.products, library) }
+    val choices = all.products + shared
+    val libProduct = findProduct(all.products, library, productId)
+    val isShared = libProduct != null && all.products.none { it.id == libProduct.id }
+    val sharedIds = remember(all.products, library) { library.map { it.id }.toSet() - all.products.map { it.id }.toSet() }
     EntryDialog(if (initial == null) "Log fertiliser / amendment" else "Edit entry", ok,
         onSave = {
             val newProd = if (saveToLibrary && libProduct == null)
@@ -156,13 +191,14 @@ fun InputDialog(initial: InputEntry?, all: AppData, recentProducts: List<InputEn
             if (p.rate > 0) rate = num(p.rate, 3)
             unit = p.rateUnit; npk = p.npk; mode = p.reminderMode; interval = p.intervalDays.takeIf { it > 0 }?.toString() ?: ""
         }
-        if (all.products.isNotEmpty()) {
-            ProductSearch(all.products, libProduct, { fillFrom(it) }, { productId = 0L })
+        if (choices.isNotEmpty()) {
+            ProductSearch(choices, libProduct, { fillFrom(it) }, { productId = 0L }, sharedIds)
+            if (libProduct != null && (isShared || libProduct.rateFromWebsite)) LabelWarning()
         } else {
             Text("Your product library is empty. Add products in Logs > Products to pick them here.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (all.products.isEmpty() && initial == null && recentProducts.isNotEmpty()) {
+        if (choices.isEmpty() && initial == null && recentProducts.isNotEmpty()) {
             Text("Repeat a previous product", style = MaterialTheme.typography.labelMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 recentProducts.take(6).forEach { p ->
@@ -216,7 +252,7 @@ fun InputDialog(initial: InputEntry?, all: AppData, recentProducts: List<InputEn
         if (libProduct == null && initial == null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(saveToLibrary, { saveToLibrary = it })
-                Text("Save to product library", style = MaterialTheme.typography.bodyMedium)
+                Text("Save to my products", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -259,8 +295,14 @@ fun ProductDialog(initial: Product?, onSave: (Product) -> Unit, onDismiss: () ->
     EntryDialog(if (initial == null) "Add product" else "Edit product", name.isNotBlank(),
         onSave = {
             onSave(Product(initial?.id ?: newId(), name.trim(), form, category.name, npk.trim(), rate.d() ?: 0.0, unit,
-                price.d() ?: 0.0, pack.d() ?: 0.0, packUnit, mode, interval.toIntOrNull() ?: 0, notes.trim(), brand.trim()))
+                price.d() ?: 0.0, pack.d() ?: 0.0, packUnit, mode, interval.toIntOrNull() ?: 0, notes.trim(), brand.trim(),
+                initial?.libraryId ?: 0, initial?.libraryRate ?: 0.0, initial?.libraryRateUnit ?: ""))
         }, onDismiss = onDismiss) {
+        if (initial != null && initial.copy(rate = rate.d() ?: 0.0, rateUnit = unit).rateFromWebsite) {
+            LabelWarning()
+            Text("Copied from the shared library. The warning goes away once you change the usual rate to the one on your label.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         OutlinedTextField(name, { name = it }, label = { Text("Product name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(brand, { brand = it }, label = { Text("Brand / maker (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Segments(InputForm.all, form, { form = it; packUnit = if (it == InputForm.LIQUID) "L" else "kg"
@@ -287,14 +329,14 @@ fun ProductDialog(initial: Product?, onSave: (Product) -> Unit, onDismiss: () ->
 
 /** Type-to-search picker for the product library. */
 @Composable
-fun ProductSearch(products: List<Product>, selected: Product?, onPick: (Product) -> Unit, onClear: () -> Unit) {
+fun ProductSearch(products: List<Product>, selected: Product?, onPick: (Product) -> Unit, onClear: () -> Unit, sharedIds: Set<Long> = emptySet()) {
     var q by remember { mutableStateOf("") }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     if (selected != null) {
         OutlinedCard(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("From product library", style = MaterialTheme.typography.labelSmall, color = muted)
+                    Text(if (selected.id in sharedIds) "From the shared library" else "From your products", style = MaterialTheme.typography.labelSmall, color = muted)
                     Text(selected.label(), style = MaterialTheme.typography.bodyLarge)
                 }
                 TextButton(onClick = { q = ""; onClear() }) { Text("Change") }
@@ -302,7 +344,7 @@ fun ProductSearch(products: List<Product>, selected: Product?, onPick: (Product)
         }
         return
     }
-    OutlinedTextField(q, { q = it }, label = { Text("Search product library") },
+    OutlinedTextField(q, { q = it }, label = { Text("Search products") },
         placeholder = { Text("Name, brand or analysis (${products.size})") },
         leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     if (q.isNotBlank()) {
@@ -311,7 +353,10 @@ fun ProductSearch(products: List<Product>, selected: Product?, onPick: (Product)
         hits.take(8).forEach { p ->
             OutlinedCard(onClick = { onPick(p); q = "" }, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text(p.label(), style = MaterialTheme.typography.bodyLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(p.label(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
+                        if (p.id in sharedIds) ProductTag("Library")
+                    }
                     Text(listOfNotNull(InputCategory.of(p.category).label, p.npk.ifBlank { null },
                         p.rate.takeIf { it > 0 }?.let { "${num(it, 3)} ${p.rateUnit}" }).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = muted)
@@ -320,4 +365,39 @@ fun ProductSearch(products: List<Product>, selected: Product?, onPick: (Product)
         }
         if (hits.size > 8) Text("${hits.size - 8} more, keep typing to narrow it down", style = MaterialTheme.typography.bodySmall, color = muted)
     }
+}
+
+/** Read-only view of a shared library product, with the label warning and a button to make a private copy. */
+@Composable
+fun LibraryProductDialog(p: Product, onCopy: () -> Unit, onDismiss: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val rows = listOfNotNull(
+        p.brand.ifBlank { null }?.let { "Brand" to it },
+        "Type" to InputCategory.of(p.category).label,
+        "Form" to p.form.lowercase(),
+        p.npk.ifBlank { null }?.let { "Analysis / NPK" to it },
+        p.rate.takeIf { it > 0 }?.let { "Website rate" to "${num(it, 3)} ${p.rateUnit}" },
+        p.price.takeIf { it > 0 && p.packSize > 0 }?.let { "Price" to "$${num(it, 2)} per ${num(p.packSize)} ${p.packUnit}" },
+        "Reminder" to when (p.reminderMode) { ReminderMode.NONE -> "None"; ReminderMode.MANUAL -> "Every ${p.intervalDays} days"; else -> "Auto" },
+        p.notes.ifBlank { null }?.let { "Notes" to it },
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(p.name) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LabelWarning()
+                rows.forEach { (k, v) ->
+                    Row {
+                        Text(k, style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.width(110.dp))
+                        Text(v, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Text("This is a shared library product. Copy it to your products to change the rate, price or pack size.",
+                    style = MaterialTheme.typography.labelSmall, color = muted)
+            }
+        },
+        confirmButton = { TextButton(onClick = onCopy) { Text("Copy to my products") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
