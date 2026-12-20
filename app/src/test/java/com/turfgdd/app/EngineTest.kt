@@ -102,4 +102,17 @@ class EngineTest {
         assertEquals(listOf(1L, 3L), d.forZone(z1).primo.map { it.id })
         assertEquals(80.0, d.forZone(z2).settings.lawnAreaM2, 1e-9)
     }
+
+    @Test fun productNeededPerZone() {
+        val zones = listOf(com.turfgdd.app.data.Zone(1L, "Front", 120.0), com.turfgdd.app.data.Zone(2L, "Back", 80.0))
+        val p = Product(1L, "Fert", rate = 25.0, price = 50.0, packSize = 20.0, packUnit = "kg")
+        val x = productNeeded(25.0, "g/m²", zones, p)!!
+        assertEquals(3.0, x.rows[0].qty, 1e-9); assertEquals(2.0, x.rows[1].qty, 1e-9); assertEquals(5.0, x.total.qty, 1e-9)
+        assertEquals(12.5, x.total.cost!!, 1e-9); assertEquals(0.25, x.packs!!, 1e-9); assertEquals("kg", x.measure)
+        val t = productNeeded(10.0, "kg total", zones)!!
+        assertEquals(6.0, t.rows[0].qty, 1e-9); assertEquals(10.0, t.total.qty, 1e-9)
+        val l = productNeeded(5.0, "L/ha", zones, p)!!
+        assertEquals("L", l.measure); assertEquals(0.1, l.total.qty, 1e-9); assertNull(l.packs)
+        assertNull(productNeeded(0.0, "g/m²", zones))
+    }
 }

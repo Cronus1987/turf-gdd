@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.13
+- **Product needed per zone.** When you log a fertiliser or other input, a box under the rate now shows how much product to measure out. Pick one zone to see the amount for that zone, or All zones to see each zone with its area and amount, and a total at the bottom. Same on the phone and the iPad.
+- Amounts are in kg for granular rates (g/m², kg/100 m², kg/ha) and L for liquid rates (mL/100 m², L/100 m², L/ha), shown in g or mL when under 1. A "kg total" or "L total" rate is split across the zones by area.
+- If the product has a price and pack size saved, the box also shows the cost per zone and roughly how many packs you need (for example "≈ 0.25 of a 20 kg pack").
+- It updates as you change the rate, unit or zone, and uses the zone areas from Settings.
+
 ## 2.12
 - **Town search.** Settings > Location now has a search box. Type a town, suburb or postcode (for example "Dubbo" or "2830"), tap the search button, then pick the right place from the list. The name, latitude and longitude fill in for you and the weather refreshes. Free, no account needed (Open-Meteo place search).
 - **Use my location.** A new button in Settings > Location uses the phone's or iPad's GPS to set your exact spot and names it after the nearest town. The phone asks for location permission the first time you tap it, and only then. On the iPad, Safari asks to share your location.

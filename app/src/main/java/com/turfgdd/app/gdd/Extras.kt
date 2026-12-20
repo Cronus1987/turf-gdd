@@ -5,6 +5,7 @@ import com.turfgdd.app.data.DEFAULT_N_TARGET
 import com.turfgdd.app.data.InputCategory
 import com.turfgdd.app.data.InputEntry
 import com.turfgdd.app.data.Product
+import com.turfgdd.app.data.Zone
 import java.time.LocalDate
 import kotlin.math.exp
 import kotlin.math.pow
@@ -103,6 +104,32 @@ fun inputCost(e: InputEntry, p: Product?, areaM2: Double): Double? {
     val per100 = productKgPer100(e.rate, e.rateUnit, areaM2) ?: return null
     val qty = per100 * areaM2 / 100.0
     return qty * p.price / p.packSize
+}
+
+// ---------------- Product needed per zone ----------------
+
+data class ZoneNeed(val name: String, val areaM2: Double, val qty: Double, val cost: Double?)
+
+/** Amounts in kg (or L for liquid rate units), per zone and in total. */
+data class ProductNeed(val measure: String, val rows: List<ZoneNeed>, val total: ZoneNeed, val packs: Double?, val packSize: Double?)
+
+/** "kg" or "L": what a rate unit measures. */
+fun rateMeasure(unit: String): String = if (unit.startsWith("L") || unit.startsWith("mL")) "L" else "kg"
+
+/**
+ * Product needed for each zone at a rate, plus the total. "kg total" / "L total" is split across the zones by area.
+ * The product (optional) adds cost and packs from its price and pack size.
+ */
+fun productNeeded(rate: Double, unit: String, zones: List<Zone>, product: Product? = null): ProductNeed? {
+    val area = zones.sumOf { it.areaM2 }
+    if (rate <= 0 || area <= 0) return null
+    val per = productKgPer100(rate, unit, area) ?: return null
+    val measure = rateMeasure(unit)
+    val unitCost = if (product != null && product.price > 0 && product.packSize > 0) product.price / product.packSize else null
+    val rows = zones.map { z -> val q = per * z.areaM2 / 100.0; ZoneNeed(z.name, z.areaM2, q, unitCost?.times(q)) }
+    val qty = per * area / 100.0
+    val packs = if (product != null && product.packSize > 0 && product.packUnit == measure) qty / product.packSize else null
+    return ProductNeed(measure, rows, ZoneNeed("Total", area, qty, unitCost?.times(qty)), packs, packs?.let { product!!.packSize })
 }
 
 // ---------------- Seasonal soil timing ----------------

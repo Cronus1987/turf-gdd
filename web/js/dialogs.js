@@ -1,5 +1,5 @@
 import { html, useState, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Segments, PhotoEditor, parseNum, Modal, Icon } from './ui.js';
-import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, sortProducts, productLabel, searchProducts, parseN, productKgPer100, inputCost } from './engine.js';
+import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, sortProducts, productLabel, searchProducts, parseN, productKgPer100, inputCost, productNeeded, fmtAmount } from './engine.js';
 import { today } from './store.js';
 import { visibleLibrary, needsLabelCheck } from './library.js';
 
@@ -60,6 +60,25 @@ export function MowDialog({ initial, all, defaultHeight, onSave, onClose }) {
   <//>`;
 }
 
+/** The zones an entry covers: every zone for "All zones", else the one picked. */
+const zonesFor = (all, zoneId) => zoneId === ALL_ZONES ? zoneList(all)
+  : [zoneList(all).find(z => z.id === zoneId) || { name: zoneName(all, zoneId), areaM2: areaFor(all, zoneId) }];
+
+/** Product needed per zone and in total, from the rate and zone areas. */
+function NeededBox({ need }) {
+  if (!need) return null;
+  const amt = q => fmtAmount(q, need.measure);
+  const packs = need.packs != null && html`<div class="small">≈ ${need.packs < 1 ? `${num(need.packs, 2)} of a ${num(need.packSize)} ${need.measure} pack` : `${num(need.packs, 1)} packs of ${num(need.packSize)} ${need.measure}`}</div>`;
+  if (need.rows.length === 1) {
+    const z = need.rows[0];
+    return html`<div class="card sec"><div class="strong">Product needed for ${z.name} (${num(z.areaM2, 0)} m²): ${amt(z.qty)}</div>${packs}</div>`;
+  }
+  const costs = need.total.cost != null;
+  const row = (label, area, qty, cost, bold) => html`<tr class=${bold ? 'strong' : ''}><td>${label}</td><td class="r">${num(area, 0)} m²</td><td class="r">${amt(qty)}</td>${costs && html`<td class="r">$${cost.toFixed(2)}</td>`}</tr>`;
+  return html`<div class="card sec"><div class="strong">Product needed</div>
+    <table class="need"><tbody>${need.rows.map(z => row(z.name, z.areaM2, z.qty, z.cost))}${row('Total', need.total.areaM2, need.total.qty, need.total.cost, true)}</tbody></table>${packs}</div>`;
+}
+
 export function InputDialog({ initial, all, library = [], recent, onSave, onClose }) {
   const [date, setDate] = useState(initial ? initial.date : today());
   const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all));
@@ -108,6 +127,7 @@ export function InputDialog({ initial, all, library = [], recent, onSave, onClos
     <div class="row top"><${NumberField} label="Rate" value=${rate} onInput=${setRate} /><${Select} label="Unit" options=${RATE_UNITS} value=${unit} onChange=${setUnit} /></div>
     <${TextField} label="Analysis / NPK, e.g. 32-0-5" value=${npk} onInput=${setNpk}
       supporting=${n != null && per != null ? `≈ ${num(per * n / 100, 3)} kg N per 100 m²${form === InputForm.LIQUID ? ' (assumes ~1 kg/L)' : ''}` : isFert ? 'Add the N figure to count it in your nitrogen budget' : null} />
+    <${NeededBox} need=${r != null ? productNeeded(r, unit, zonesFor(all, zoneId), lib) : null} />
     ${cost != null && html`<div class="small" style="color:var(--primary)">Cost ≈ $${num(cost, 2)}</div>`}
     <${TextArea} label="Notes" value=${notes} onInput=${setNotes} />
     <${PhotoEditor} photos=${photos} onChange=${setPhotos} />
