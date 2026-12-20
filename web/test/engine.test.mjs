@@ -82,3 +82,8 @@ t('product needed', () => {
   assert.equal(E.productNeeded(0, 'g/m²', zones), null);
 });
 console.log(`${n} tests passed`);
+// Settings > Location labels (geo.js)
+const { placeLabel } = await import('../js/geo.js');
+assert.equal(placeLabel('Dubbo', 'New South Wales', 'Australia', 'AU'), 'Dubbo, NSW');
+assert.equal(placeLabel('Auckland', 'Auckland', 'New Zealand', 'NZ'), 'Auckland, New Zealand');
+console.log('ok place labels');
