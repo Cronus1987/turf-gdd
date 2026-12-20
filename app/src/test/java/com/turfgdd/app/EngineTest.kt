@@ -104,8 +104,8 @@ class EngineTest {
     }
 
     @Test fun productNeededPerZone() {
-        val zones = listOf(Zone(1, "Front", 120.0), Zone(2, "Back", 80.0))
-        val p = Product(1, "Fert", rate = 25.0, price = 50.0, packSize = 20.0, packUnit = "kg")
+        val zones = listOf(com.turfgdd.app.data.Zone(1L, "Front", 120.0), com.turfgdd.app.data.Zone(2L, "Back", 80.0))
+        val p = Product(1L, "Fert", rate = 25.0, price = 50.0, packSize = 20.0, packUnit = "kg")
         val x = productNeeded(25.0, "g/m²", zones, p)!!
         assertEquals(3.0, x.rows[0].qty, 1e-9); assertEquals(2.0, x.rows[1].qty, 1e-9); assertEquals(5.0, x.total.qty, 1e-9)
         assertEquals(12.5, x.total.cost!!, 1e-9); assertEquals(0.25, x.packs!!, 1e-9); assertEquals("kg", x.measure)
