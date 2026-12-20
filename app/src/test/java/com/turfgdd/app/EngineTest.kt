@@ -132,8 +132,8 @@ class EngineTest {
     }
 
     @Test fun zoneGrassModels() {
-        val back = Zone(2, "Back", 50.0, modelPreset = ModelPreset.RYEGRASS.id, baseTempC = 0.0, reapplyGdd = 200.0)
-        val front = Zone(1, "Front", 50.0)
+        val back = com.turfgdd.app.data.Zone(2, "Back", 50.0, modelPreset = ModelPreset.RYEGRASS.id, baseTempC = 0.0, reapplyGdd = 200.0)
+        val front = com.turfgdd.app.data.Zone(1, "Front", 50.0)
         val all = AppData(zones = listOf(front, back),
             primo = listOf(PrimoApp(1, today.minusDays(9).toString(), 1.0, 100.0)))
         val e = Engine(wx(20.0), all.settings, today) // lawn default couch: 10 GDD/day
