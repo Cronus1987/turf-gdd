@@ -20,38 +20,53 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.turfgdd.app.data.ALL_ZONES
 import com.turfgdd.app.data.AppData
 import com.turfgdd.app.gdd.Engine
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-private data class CalEvent(val color: Color, val text: String, val planned: Boolean, val photos: List<String> = emptyList())
+/** Zone tag on a calendar entry: zone name + its Home gauge colour (null colour = "All zones"). */
+private data class ZoneTag(val name: String, val color: Color?)
+
+private data class CalEvent(val color: Color, val text: String, val planned: Boolean, val photos: List<String> = emptyList(), val zone: ZoneTag? = null)
+
+private fun zoneTag(all: AppData, id: Long): ZoneTag? {
+    if (!all.multiZone) return null
+    if (id == ALL_ZONES) return ZoneTag("All zones", null)
+    val i = all.zoneList().indexOfFirst { it.id == id }
+    return if (i < 0) null else ZoneTag(all.zoneList()[i].name, ZoneColors[i % ZoneColors.size])
+}
 
 private val cPrimo = Color(0xFF7B1FA2)
 private val cMow = Color(0xFF2E7D32)
 private val cInput = Color(0xFFEF6C00)
 private val cWater = Color(0xFF0288D1)
 
-private fun events(data: AppData, engine: Engine): Map<LocalDate, List<CalEvent>> {
+private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine): Map<LocalDate, List<CalEvent>> {
     val m = HashMap<LocalDate, MutableList<CalEvent>>()
     fun add(d: LocalDate, e: CalEvent) { m.getOrPut(d) { mutableListOf() } += e }
-    data.primo.forEach { add(it.date.toDate(), CalEvent(cPrimo, "PGR ${num(it.rateMlPer100m2)} mL/100 m²", false, it.photos)) }
-    data.mows.forEach { add(it.date.toDate(), CalEvent(cMow, "Mowed at ${num(it.heightMm)} mm", false, it.photos)) }
-    data.inputs.forEach { add(it.date.toDate(), CalEvent(cInput, "${it.product} ${num(it.rate, 3)} ${it.rateUnit}", false, it.photos)) }
-    data.water.forEach { add(it.date.toDate(), CalEvent(cWater, "Irrigation ${num(it.mm)} mm", false, it.photos)) }
-    engine.cycle(data).predicted?.let { if (!it.isBefore(engine.today)) add(it, CalEvent(cPrimo, "PGR reapply due (predicted)", true)) }
-    engine.activeDues(data).forEach { d -> d.date?.let { add(it, CalEvent(cInput, "${d.entry.product} due", true)) } }
+    fun zt(id: Long) = zoneTag(all, id)
+    data.primo.forEach { add(it.date.toDate(), CalEvent(cPrimo, "PGR ${num(it.rateMlPer100m2)} mL/100 m²", false, it.photos, zt(it.zoneId))) }
+    data.mows.forEach { add(it.date.toDate(), CalEvent(cMow, "Mowed at ${num(it.heightMm)} mm", false, it.photos, zt(it.zoneId))) }
+    data.inputs.forEach { add(it.date.toDate(), CalEvent(cInput, "${it.product} ${num(it.rate, 3)} ${it.rateUnit}", false, it.photos, zt(it.zoneId))) }
+    data.water.forEach { add(it.date.toDate(), CalEvent(cWater, "Irrigation ${num(it.mm)} mm", false, it.photos, zt(it.zoneId))) }
+    // Predicted PGR reapply: one per zone in All areas, otherwise for the zone being viewed.
+    val pred = if (data.allAreas) all.zoneList().map { engine.cycle(all.forZone(it)) to it.id } else listOf(engine.cycle(data) to zoneId)
+    pred.forEach { (c, id) -> c.predicted?.let { if (!it.isBefore(engine.today)) add(it, CalEvent(cPrimo, "PGR reapply due (predicted)", true, zone = zt(id))) } }
+    engine.activeDues(data).forEach { d -> d.date?.let { add(it, CalEvent(cInput, "${d.entry.product} due", true, zone = zt(d.entry.zoneId))) } }
     return m
 }
 
 @Composable
-fun CalendarView(data: AppData, engine: Engine) {
+fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine) {
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val ym = YearMonth.parse(month)
     var selected by remember { mutableStateOf(engine.today) }
-    val ev = remember(data, engine) { events(data, engine) }
+    val ev = remember(data, all, zoneId, engine) { events(data, all, zoneId, engine) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { month = ym.minusMonths(1).toString() }) { Icon(Icons.Filled.ChevronLeft, "Previous month") }
@@ -127,7 +142,8 @@ fun CalendarView(data: AppData, engine: Engine) {
                     Box(Modifier.size(10.dp).clip(CircleShape)
                         .then(if (e.planned) Modifier.border(1.5.dp, e.color, CircleShape) else Modifier.background(e.color)))
                     Spacer(Modifier.width(10.dp))
-                    Text(e.text, style = MaterialTheme.typography.bodyMedium)
+                    Text(e.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    e.zone?.let { ZoneChip(it) }
                 }
                 if (e.photos.isNotEmpty()) PhotoStrip(e.photos, 56.dp)
             }
@@ -140,5 +156,21 @@ fun CalendarView(data: AppData, engine: Engine) {
             }
         }
         Spacer(Modifier.height(96.dp))
+    }
+}
+
+/** Small pill with the zone's colour dot and name, shown at the end of a calendar entry. */
+@Composable
+private fun ZoneChip(z: ZoneTag) {
+    Row(
+        Modifier.padding(start = 8.dp).widthIn(max = 140.dp).clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceVariant).padding(start = 6.dp, end = 8.dp, top = 1.dp, bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).then(
+            if (z.color != null) Modifier.background(z.color) else Modifier.border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)))
+        Spacer(Modifier.width(4.dp))
+        Text(z.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

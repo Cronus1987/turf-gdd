@@ -162,7 +162,7 @@ function App() {
       ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit}
         onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))} />`}
       ${screen === 'trends' && html`<${TrendsScreen} data=${view} engine=${engine} />`}
-      ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} tab=${logTab} setTab=${setLogTab} edit=${openEdit} />`}
+      ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} />`}
       ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} />`}
     </main>
     <nav class="bottom">${SCREENS.map(([id, l, ic]) => html`<button class=${screen === id ? 'on' : ''} onClick=${() => go(id)}><span class="pill"><${Icon} name=${ic} /></span>${l}</button>`)}</nav>

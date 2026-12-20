@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.15
+- **Zone on calendar entries.** In Logs > Calendar, each entry in the list for the day you tap now ends with a small tag showing which zone it was done on (for example "Front lawn"), with a dot in that zone's Home gauge colour. Entries logged to every zone say "All zones". The month grid itself is unchanged, so the screen stays as compact as before.
+- Due reminders and the predicted PGR reapply date are tagged too. In All areas, each zone gets its own predicted reapply date on the calendar.
+- Tags only show when you have more than one zone. Same on the phone and the iPad.
+
 ## 2.14
 - **All areas in Trends and Logs.** The zone drop-down under the Trends and Logs heading now has an "All areas" choice at the top, and both screens open on it. It shows every PGR application, mow, input and irrigation from all your zones together, each tagged with its zone. Pick a zone from the drop-down to see just that one, as before.
 - **Each zone's own PGR cycle in All areas.** On Trends, the growth regulation outlook, growth regulation % and actual growth regulation charts show one line per zone, in the same colours as the Home gauge, each following that zone's own applications. Application markers and the projected application list are coloured and named by zone, and the average interval is shown per zone.
