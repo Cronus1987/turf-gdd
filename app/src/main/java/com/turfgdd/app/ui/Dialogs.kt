@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -153,6 +154,43 @@ fun ProductTag(text: String) {
 
 val rateUnits = listOf("g/m²", "kg/100 m²", "kg total", "mL/100 m²", "L/100 m²", "L total", "kg/ha", "L/ha")
 
+/** An amount in kg or L, shown in g or mL under 1. */
+fun fmtAmount(qty: Double, measure: String): String =
+    if (qty < 1) "${num(qty * 1000, if (qty < 0.01) 1 else 0)} ${if (measure == "L") "mL" else "g"}"
+    else "${num(qty, if (qty < 10) 2 else 1)} $measure"
+
+/** Product needed per zone and in total, from the rate and zone areas. */
+@Composable
+fun NeededBox(need: com.turfgdd.app.gdd.ProductNeed) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.padding(12.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (need.rows.size == 1) {
+                val z = need.rows[0]
+                Text("Product needed for ${z.name} (${num(z.areaM2, 0)} m²): ${fmtAmount(z.qty, need.measure)}", style = MaterialTheme.typography.titleSmall)
+            } else {
+                Text("Product needed", style = MaterialTheme.typography.titleSmall)
+                val costs = need.total.cost != null
+                (need.rows + need.total).forEachIndexed { i, z ->
+                    val total = i == need.rows.size
+                    if (total) HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    val st = if (total) MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyMedium
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(z.name, style = st, modifier = Modifier.weight(1f))
+                        Text("${num(z.areaM2, 0)} m²", style = st)
+                        Text(fmtAmount(z.qty, need.measure), style = st, modifier = Modifier.widthIn(min = 64.dp), textAlign = TextAlign.End)
+                        if (costs) Text("$${"%.2f".format(z.cost ?: 0.0)}", style = st, modifier = Modifier.widthIn(min = 56.dp), textAlign = TextAlign.End)
+                    }
+                }
+            }
+            need.packs?.let { p ->
+                val size = num(need.packSize ?: 0.0)
+                Text(if (p < 1) "≈ ${num(p, 2)} of a $size ${need.measure} pack" else "≈ ${num(p, 1)} packs of $size ${need.measure}",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
 @Composable
 fun InputDialog(initial: InputEntry?, all: AppData, library: List<Product>, recentProducts: List<InputEntry>, onSave: (InputEntry, Product?) -> Unit, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
@@ -226,6 +264,11 @@ fun InputDialog(initial: InputEntry?, all: AppData, library: List<Product>, rece
                 if (n != null && per != null) Text("≈ ${num(per * n / 100, 3)} kg N per 100 m²" + if (form == InputForm.LIQUID) " (assumes ~1 kg/L)" else "")
                 else if (category == InputCategory.FERT_GRANULAR || category == InputCategory.FERT_LIQUID) Text("Add the N figure to count it in your nitrogen budget")
             })
+        if (r != null) {
+            val zones = if (zoneId == ALL_ZONES) all.zoneList()
+                else listOf(all.zoneList().firstOrNull { it.id == zoneId } ?: Zone(zoneId, all.zoneName(zoneId), all.areaFor(zoneId)))
+            com.turfgdd.app.gdd.productNeeded(r, unit, zones, libProduct)?.let { NeededBox(it) }
+        }
         if (libProduct != null && r != null) {
             val e = InputEntry(0, "", form, category.name, product, r, unit)
             com.turfgdd.app.gdd.inputCost(e, libProduct, all.areaFor(zoneId))?.let {

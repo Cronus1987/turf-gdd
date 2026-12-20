@@ -127,6 +127,7 @@ p { margin: 6px 0; }
 .spin { width: 22px; height: 22px; border: 2.5px solid var(--line); border-top-color: var(--primary); border-radius: 50%; animation: sp 0.8s linear infinite; }
 @keyframes sp { to { transform: rotate(360deg); } }
 table.hours { width: 100%; border-collapse: collapse; font-size: 13px; } table.hours th { text-align: left; color: var(--muted); font-weight: 500; } table.hours td, table.hours th { padding: 4px 2px; }
+table.need { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0 2px; } table.need td { padding: 3px 2px; } table.need td.r { text-align: right; white-space: nowrap; } table.need tr.strong td { border-top: 1px solid var(--outline); font-weight: 600; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
 a { color: var(--primary); }
 

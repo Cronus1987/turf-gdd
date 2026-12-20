@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.13
+- **Product needed per zone.** When you log a fertiliser or other input, a box under the rate now shows how much product to measure out. Pick one zone to see the amount for that zone, or All zones to see each zone with its area and amount, and a total at the bottom. Same on the phone and the iPad.
+- Amounts are in kg for granular rates (g/m², kg/100 m², kg/ha) and L for liquid rates (mL/100 m², L/100 m², L/ha), shown in g or mL when under 1. A "kg total" or "L total" rate is split across the zones by area.
+- If the product has a price and pack size saved, the box also shows the cost per zone and roughly how many packs you need (for example "≈ 0.25 of a 20 kg pack").
+- It updates as you change the rate, unit or zone, and uses the zone areas from Settings.
+
 ## 2.11
 - **Shared product library.** The library owner's product list is now a shared library that everyone signed in to Turf Pilot can see, on the phone and the iPad. It shows under Logs > Products (below your own products, grouped by brand) and in the product search when you log an input. Only the library owner can change it. Your own products stay private to you.
 - **Copy to edit.** Tap a library product to see its details, then "Copy to my products" (or tap the copy icon on its card). The copy is yours to change: rate, price, pack size, reminder and so on. The library version stays the same.

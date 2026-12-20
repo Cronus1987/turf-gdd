@@ -375,6 +375,29 @@ export function productKgPer100(rate, unit, area) {
     default: return null;
   }
 }
+/** "kg" or "L": what a rate unit measures. */
+export function rateMeasure(unit) { return /^m?L/.test(unit) ? 'L' : 'kg'; }
+/** An amount in kg or L, shown in g or mL under 1. */
+export function fmtAmount(qty, measure) {
+  if (qty < 1) return `${num(qty * 1000, qty < 0.01 ? 1 : 0)} ${measure === 'L' ? 'mL' : 'g'}`;
+  return `${num(qty, qty < 10 ? 2 : 1)} ${measure}`;
+}
+/**
+ * Product needed for each zone at a rate, plus the total. "kg total" / "L total" is split across the zones by area.
+ * zones: [{ name, areaM2 }]. product (optional) adds cost and packs from its price and pack size.
+ */
+export function productNeeded(rate, unit, zones, product) {
+  const area = zones.reduce((a, z) => a + (z.areaM2 || 0), 0);
+  if (!(rate > 0) || !(area > 0)) return null;
+  const per = productKgPer100(rate, unit, area);
+  if (per == null) return null;
+  const measure = rateMeasure(unit);
+  const unitCost = product && product.price > 0 && product.packSize > 0 ? product.price / product.packSize : null;
+  const rows = zones.map(z => { const qty = per * (z.areaM2 || 0) / 100; return { name: z.name, areaM2: z.areaM2 || 0, qty, cost: unitCost != null ? qty * unitCost : null }; });
+  const qty = per * area / 100;
+  const packs = product && product.packSize > 0 && (product.packUnit || 'kg') === measure ? qty / product.packSize : null;
+  return { measure, rows, total: { areaM2: area, qty, cost: unitCost != null ? qty * unitCost : null }, packs, packSize: packs != null ? product.packSize : null };
+}
 export function nPer100(e, area) { const n = parseN(e.npk); if (n == null) return null; const p = productKgPer100(e.rate, e.rateUnit, area); return p == null ? null : p * n / 100; }
 export function isFertiliser(e) { const c = categoryOf(e.category).name; return c === 'FERT_GRANULAR' || c === 'FERT_LIQUID'; }
 export function inputCost(e, p, area) {

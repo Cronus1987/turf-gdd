@@ -72,4 +72,13 @@ t('records roundtrip', () => {
   assert.equal(x.settings.reapplyGdd, 180); assert.equal(x.settings.themeMode, 2);
   assert.equal(applyRecord(d, 'primo', '1733380000000123', null, true).primo.length, 0);
 });
+t('product needed', () => {
+  const zones = [{ name: 'Front', areaM2: 120 }, { name: 'Back', areaM2: 80 }];
+  let x = E.productNeeded(25, 'g/m²', zones, { price: 50, packSize: 20, packUnit: 'kg' });
+  near(x.rows[0].qty, 3); near(x.rows[1].qty, 2); near(x.total.qty, 5); near(x.total.cost, 12.5); near(x.packs, 0.25); assert.equal(x.measure, 'kg');
+  x = E.productNeeded(10, 'kg total', zones); near(x.rows[0].qty, 6); near(x.total.qty, 10);
+  x = E.productNeeded(5, 'L/ha', zones, { price: 0, packSize: 10, packUnit: 'kg' }); near(x.total.qty, 0.1); assert.equal(x.packs, null); assert.equal(x.total.cost, null);
+  assert.equal(E.fmtAmount(0.1, 'L'), '100 mL'); assert.equal(E.fmtAmount(3, 'kg'), '3 kg'); assert.equal(E.fmtAmount(12.34, 'kg'), '12.3 kg');
+  assert.equal(E.productNeeded(0, 'g/m²', zones), null);
+});
 console.log(`${n} tests passed`);
