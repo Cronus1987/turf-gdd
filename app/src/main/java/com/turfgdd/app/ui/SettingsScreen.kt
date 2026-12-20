@@ -1,10 +1,15 @@
 package com.turfgdd.app.ui
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -14,10 +19,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.AppData
 import com.turfgdd.app.data.ModelPreset
+import com.turfgdd.app.data.Place
+import com.turfgdd.app.data.Places
 import com.turfgdd.app.data.Repo
 import com.turfgdd.app.data.Settings
 import com.turfgdd.app.data.Storage
@@ -28,6 +38,9 @@ import com.turfgdd.app.data.newId
 import com.turfgdd.app.notify.Notifier
 import com.turfgdd.app.notify.Scheduler
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private fun set(f: (Settings) -> Settings) = Repo.update { it.copy(settings = f(it.settings)) }
 
@@ -51,6 +64,106 @@ private fun SwitchRow(title: String, sub: String?, checked: Boolean, onChange: (
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked, onChange)
+    }
+}
+
+/** Location: town search, "Use my location" (GPS), and the name / coordinates by hand. */
+@Composable
+private fun LocationCard(s: Settings, onLocationChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Place>?>(null) }
+    var busy by remember { mutableStateOf<String?>(null) } // "search" or "gps"
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun choose(name: String, lat: Double, lon: Double) {
+        set { it.copy(locationName = name, latitude = lat, longitude = lon) }; onLocationChanged()
+        results = null; query = ""; error = null
+        toast(ctx, "Location set to $name")
+    }
+    fun search() {
+        if (query.trim().length < 2 || busy != null) return
+        focus.clearFocus()
+        busy = "search"; error = null
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { Places.search(query) } }
+                .onSuccess { results = it; if (it.isEmpty()) error = "No towns found for \"${query.trim()}\". Check the spelling or try a nearby town." }
+                .onFailure { error = "Couldn't search right now. Check your internet connection." }
+            busy = null
+        }
+    }
+    fun locate() {
+        busy = "gps"; error = null; results = null
+        scope.launch {
+            val loc = Places.currentLocation(ctx)
+            if (loc == null) {
+                error = "Couldn't get your location. Check Location is turned on in the phone's quick settings, then try again."
+            } else {
+                val lat = Places.round4(loc.latitude); val lon = Places.round4(loc.longitude)
+                choose(withContext(Dispatchers.IO) { Places.nameFor(lat, lon) }, lat, lon)
+            }
+            busy = null
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.any { it }) locate()
+        else error = "Location permission is off. Allow it for Turf Pilot in the phone's Settings > Apps > Turf Pilot > Permissions, or search for your town instead."
+    }
+
+    SectionCard(title = "Location", icon = Icons.Filled.Place) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(query, { query = it }, label = { Text("Search for your town or suburb") },
+                placeholder = { Text("e.g. Dubbo or 2830") }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { search() }))
+            FilledTonalIconButton(onClick = { search() }, enabled = busy == null && query.trim().length >= 2) {
+                if (busy == "search") CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Filled.Search, contentDescription = "Search")
+            }
+        }
+        results?.takeIf { it.isNotEmpty() }?.let { list ->
+            Spacer(Modifier.height(6.dp))
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                list.forEachIndexed { i, p ->
+                    if (i > 0) HorizontalDivider()
+                    Row(Modifier.fillMaxWidth().clickable { choose(p.label, p.latitude, p.longitude) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Filled.Place, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text(p.label, style = MaterialTheme.typography.bodyLarge)
+                            if (p.detail.isNotEmpty()) Text(p.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = {
+            val perms = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (perms.any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }) locate() else permission.launch(perms)
+        }, enabled = busy == null) {
+            if (busy == "gps") CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Icon(Icons.Filled.MyLocation, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp)); Text("Use my location")
+        }
+        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
+        Spacer(Modifier.height(8.dp))
+        var name by remember(s.locationName) { mutableStateOf(s.locationName) }
+        OutlinedTextField(name, { name = it; set { st -> st.copy(locationName = it) } }, label = { Text("Name") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingNumber("Latitude", s.latitude, min = -90.0, max = 90.0, modifier = Modifier.weight(1f)) { v ->
+                set { it.copy(latitude = v) }; onLocationChanged()
+            }
+            SettingNumber("Longitude", s.longitude, min = -180.0, max = 180.0, modifier = Modifier.weight(1f)) { v ->
+                set { it.copy(longitude = v) }; onLocationChanged()
+            }
+        }
+        TextButton(onClick = { choose("Dubbo, NSW", -32.25, 148.60) }) { Text("Reset to Dubbo") }
+        Text("Search finds the town centre. For your exact yard, tap \"Use my location\" while you're at home, or type the coordinates.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -90,25 +203,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         CloudCard()
         LibraryCard()
 
-        SectionCard(title = "Location", icon = Icons.Filled.Place) {
-            var name by remember(s.locationName) { mutableStateOf(s.locationName) }
-            OutlinedTextField(name, { name = it; set { st -> st.copy(locationName = it) } }, label = { Text("Name") },
-                singleLine = true, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SettingNumber("Latitude", s.latitude, min = -90.0, max = 90.0, modifier = Modifier.weight(1f)) { v ->
-                    set { it.copy(latitude = v) }; onLocationChanged()
-                }
-                SettingNumber("Longitude", s.longitude, min = -180.0, max = 180.0, modifier = Modifier.weight(1f)) { v ->
-                    set { it.copy(longitude = v) }; onLocationChanged()
-                }
-            }
-            TextButton(onClick = {
-                set { it.copy(locationName = "Dubbo, NSW", latitude = -32.25, longitude = 148.60) }; onLocationChanged()
-            }) { Text("Reset to Dubbo") }
-            Text("Tip: long-press your yard in Google Maps to copy its exact coordinates.",
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        LocationCard(s, onLocationChanged)
 
         SectionCard(title = "GDD model", icon = Icons.Filled.Science) {
             Dropdown("Preset", ModelPreset.entries.toList(), preset, { it.label }, { p ->

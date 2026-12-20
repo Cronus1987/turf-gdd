@@ -73,3 +73,8 @@ t('records roundtrip', () => {
   assert.equal(applyRecord(d, 'primo', '1733380000000123', null, true).primo.length, 0);
 });
 console.log(`${n} tests passed`);
+// Settings > Location labels (geo.js)
+const { placeLabel } = await import('../js/geo.js');
+assert.equal(placeLabel('Dubbo', 'New South Wales', 'Australia', 'AU'), 'Dubbo, NSW');
+assert.equal(placeLabel('Auckland', 'Auckland', 'New Zealand', 'NZ'), 'Auckland, New Zealand');
+console.log('ok place labels');

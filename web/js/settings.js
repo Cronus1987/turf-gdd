@@ -6,6 +6,7 @@ import { publishLibrary } from './library.js';
 import { pushSupported, enablePush, disablePush, currentSubscription, requestServer, lastRun, isIos, isStandalone } from './push.js';
 import { ZoneDialog } from './dialogs.js';
 import { TREND_RANGES } from './trends.js';
+import { searchPlaces, nameFor, currentPosition, geoSupported } from './geo.js';
 
 const setS = f => update(d => ({ ...d, settings: f(d.settings) }));
 const hourLabel = h => `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? 'am' : 'pm'}`;
@@ -135,6 +136,52 @@ function PushCard({ s }) {
   <//>`;
 }
 
+function LocationCard({ s, onLocationChanged }) {
+  const [loc, setLoc] = useState(s.locationName);
+  useEffect(() => setLoc(s.locationName), [s.locationName]);
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState(null);
+  const [busy, setBusy] = useState(null); // 'search' | 'gps'
+  const [err, setErr] = useState('');
+  const choose = (name, latitude, longitude) => {
+    setLoc(name); setS(x => ({ ...x, locationName: name, latitude, longitude })); onLocationChanged();
+    setResults(null); setQ(''); setErr(''); toast(`Location set to ${name}`);
+  };
+  const search = async () => {
+    if (q.trim().length < 2) return;
+    setBusy('search'); setErr('');
+    try { const r = await searchPlaces(q); setResults(r); if (!r.length) setErr(`No towns found for "${q.trim()}". Check the spelling or try a nearby town.`); }
+    catch (_) { setErr("Couldn't search right now. Check your internet connection."); }
+    setBusy(null);
+  };
+  const useGps = async () => {
+    setBusy('gps'); setErr(''); setResults(null);
+    try { const p = await currentPosition(); choose(await nameFor(p.latitude, p.longitude), p.latitude, p.longitude); }
+    catch (e) { setErr(e.message); }
+    setBusy(null);
+  };
+  return html`<${Card} title="Location" icon="map-pin">
+    <div class="row" style="align-items:flex-end">
+      <div class="grow"><label class="field"><span>Search for your town or suburb</span>
+        <input type="search" enterkeyhint="search" value=${q} placeholder="e.g. Dubbo or 2830" autocomplete="off"
+          onInput=${e => setQ(e.target.value)} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); search(); } }} /></label></div>
+      <button class="btn tonal" style="min-height:44px;padding:10px 14px" disabled=${busy || q.trim().length < 2} onClick=${search} aria-label="Search">
+        ${busy === 'search' ? html`<div class="spin" style="width:18px;height:18px"></div>` : html`<${Icon} name="search" />`}</button>
+    </div>
+    ${results && results.length > 0 && html`<div class="place-results">${results.map(r => html`
+      <button class="list-item place" onClick=${() => choose(r.label, r.latitude, r.longitude)}>
+        <${Icon} name="map-pin" /><div class="grow"><div>${r.label}</div><div class="tiny muted">${r.detail}</div></div></button>`)}</div>`}
+    ${geoSupported() && html`<button class="btn outline mt" disabled=${!!busy} onClick=${useGps}>
+      ${busy === 'gps' ? html`<div class="spin" style="width:18px;height:18px"></div>` : html`<${Icon} name="locate-fixed" />`}Use my location</button>`}
+    ${err && html`<p class="small" style="color:var(--danger)">${err}</p>`}
+    <div class="mt"><${TextField} label="Name" value=${loc} onInput=${v => { setLoc(v); setS(x => ({ ...x, locationName: v })); }} /></div>
+    <div class="row top mt"><${SettingNumber} label="Latitude" value=${s.latitude} min=${-90} max=${90} onSet=${v => { setS(x => ({ ...x, latitude: v })); onLocationChanged(); }} />
+      <${SettingNumber} label="Longitude" value=${s.longitude} min=${-180} max=${180} onSet=${v => { setS(x => ({ ...x, longitude: v })); onLocationChanged(); }} /></div>
+    <button class="btn text" onClick=${() => choose('Dubbo, NSW', -32.25, 148.60)}>Reset to Dubbo</button>
+    <p class="tiny muted">Search finds the town centre. For your exact yard, tap "Use my location" while you're at home, or type the coordinates.</p>
+  <//>`;
+}
+
 export function SettingsScreen({ data, onLocationChanged }) {
   const s = data.settings;
   const preset = presetOf(s.modelPreset);
@@ -149,18 +196,11 @@ export function SettingsScreen({ data, onLocationChanged }) {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     f.text().then(t => { try { const d = JSON.parse(t); if (!d.settings) throw new Error(); setPending(d); } catch (_) { toast("That isn't a Turf Pilot .json backup"); } });
   };
-  const [loc, setLoc] = useState(s.locationName);
   return html`<div class="grid two masonry">
     ${state.session && html`<${SyncCard} />`}
     ${state.session && html`<${LibraryCard} />`}
     <${PushCard} s=${s} />
-    <${Card} title="Location" icon="map-pin">
-      <${TextField} label="Name" value=${loc} onInput=${v => { setLoc(v); setS(x => ({ ...x, locationName: v })); }} />
-      <div class="row top mt"><${SettingNumber} label="Latitude" value=${s.latitude} min=${-90} max=${90} onSet=${v => { setS(x => ({ ...x, latitude: v })); onLocationChanged(); }} />
-        <${SettingNumber} label="Longitude" value=${s.longitude} min=${-180} max=${180} onSet=${v => { setS(x => ({ ...x, longitude: v })); onLocationChanged(); }} /></div>
-      <button class="btn text" onClick=${() => { setLoc('Dubbo, NSW'); setS(x => ({ ...x, locationName: 'Dubbo, NSW', latitude: -32.25, longitude: 148.60 })); onLocationChanged(); }}>Reset to Dubbo</button>
-      <p class="tiny muted">Tip: long-press your yard in Apple Maps or Google Maps to copy its exact coordinates.</p>
-    <//>
+    <${LocationCard} s=${s} onLocationChanged=${onLocationChanged} />
     <${Card} title="GDD model" icon="flask-conical">
       <${Select} label="Preset" options=${MODEL_PRESETS} value=${preset} display=${p => p.label}
         onChange=${p => setS(x => (p.id === 'custom' ? { ...x, modelPreset: p.id } : { ...x, modelPreset: p.id, baseTempC: p.base, reapplyGdd: p.threshold }))} />
