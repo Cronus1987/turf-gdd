@@ -3,6 +3,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { state, set, kvGet, kvSet, replaceData, photoGet, photoKeys, photoClear, setPhotoDownloader, onLocalChange } from './store.js';
 import { emptyData } from './engine.js';
 import { toRecords, applyRecord, stable, isDefaultSettings, sharedSettings } from './records.js';
+import { refreshLibrary } from './library.js';
 
 export const configured = !!SUPABASE_URL && !SUPABASE_URL.includes('__');
 // Read before the Supabase client consumes the link: a password reset link opens the app with type=recovery,
@@ -34,7 +35,7 @@ export async function initAuth() {
     const was = state.session && state.session.user.id;
     if (e === 'PASSWORD_RECOVERY') set({ recovery: true });
     set({ session });
-    if (session && session.user.id !== was) syncSoon(0);
+    if (session && session.user.id !== was) { set({ libraryAt: 0 }); syncSoon(0); }
   });
   setPhotoDownloader(async name => {
     if (!state.session) return null;
@@ -57,7 +58,7 @@ export async function signUp(email, password) {
   if (error) throw error;
   return !!data.session; // false = confirmation email sent
 }
-export async function signOut() { await sb.auth.signOut(); set({ session: null, recovery: false }); }
+export async function signOut() { await sb.auth.signOut(); set({ session: null, recovery: false, libraryOwner: false, libraryAt: 0 }); }
 
 /** Emails a password reset link. The link opens this web app, which asks for a new password. */
 export async function sendPasswordReset(email) {
@@ -106,7 +107,7 @@ export async function deleteAccount() {
   await replaceData(emptyData());
   await photoClear().catch(() => {});
   await sb.auth.signOut({ scope: 'local' }).catch(() => {});
-  set({ session: null, recovery: false });
+  set({ session: null, recovery: false, libraryOwner: false, libraryAt: 0 });
 }
 
 let timer = null, running = null, again = false;
@@ -116,6 +117,9 @@ export function syncSoon(ms = 1500) {
   timer = setTimeout(() => { syncNow().catch(() => {}); }, ms);
 }
 
+/** Downloads the shared product library now (Settings > Sync now does this too). */
+export const reloadLibrary = () => refreshLibrary(sb, true);
+
 export async function syncNow() {
   if (!sb || !state.session) return;
   if (running) { again = true; return running; }
@@ -124,6 +128,7 @@ export async function syncNow() {
     try {
       do { again = false; await syncOnce(); } while (again);
       set({ sync: { status: 'ok', at: Date.now(), error: null } });
+      await refreshLibrary(sb);
     } catch (e) {
       set({ sync: { ...state.sync, status: 'error', error: String(e.message || e) } });
     } finally { running = null; }

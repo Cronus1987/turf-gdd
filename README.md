@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.10** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.11** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -36,6 +36,7 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 - **Reminders**: none, manual (every X days) or **Auto**. Auto is weather-based: growth-driven products come due after a GDD target, capped at a number of days.
 - **Nitrogen budget**: kg N per 100 m² this season against your yearly target, paced to the season's growth. If you don't set a target, it uses 1.4 kg N/100 m²/yr, Lawn Solutions Australia's maximum for TifTuf.
 - **Product library**: save each product's NPK, rate, price and default reminder once, then pick it when logging. Shows N and cost per application and 12-month spend.
+- **Shared product library**: one list of products (with the brands' website rates) that everyone signed in can see and pick from. Only the library owner can change it, using Settings > Shared product library > Publish. Anyone can copy a library product into their own list and change it. Whenever a library product, or an unchanged copy, is picked, a bright amber banner says to check the product label before applying.
 
 ### Lawn records
 - **Mowing log** (date, height in mm, clippings) with an optional mow reminder.

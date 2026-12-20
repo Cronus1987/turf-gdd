@@ -70,7 +70,31 @@ data class Product(
     val intervalDays: Int = 0,
     val notes: String = "",
     val brand: String = "",
+    /** Set on a private copy of a shared library product: the library product's id and its website rate at copy time. */
+    val libraryId: Long = 0,
+    val libraryRate: Double = 0.0,
+    val libraryRateUnit: String = "",
 )
+
+/** True for a copy of a library product whose rate is still the brand's website rate. */
+val Product.rateFromWebsite: Boolean get() = libraryId != 0L && rate == libraryRate && rateUnit == libraryRateUnit
+
+/** A private, editable copy of a shared library product. */
+fun Product.copyOfLibrary(): Product = copy(id = newId(), libraryId = id, libraryRate = rate, libraryRateUnit = rateUnit)
+
+/**
+ * Library products this user sees: not ones they already have (same id, which is how the owner's own products
+ * look) and not ones they have copied.
+ */
+fun visibleLibrary(own: List<Product>, library: List<Product>): List<Product> {
+    val ids = own.map { it.id }.toSet()
+    val copied = own.map { it.libraryId }.filter { it != 0L }.toSet()
+    return library.filter { it.id !in ids && it.id !in copied }.sortedWith(productOrder)
+}
+
+/** A product by id from the user's own list, then the shared library. */
+fun findProduct(own: List<Product>, library: List<Product>, id: Long): Product? =
+    if (id == 0L) null else own.firstOrNull { it.id == id } ?: library.firstOrNull { it.id == id }
 
 /** "Brand · Name" when a brand is set. */
 fun Product.label(): String = if (brand.isBlank() || name.startsWith(brand.trim(), ignoreCase = true)) name else "${brand.trim()} · $name"

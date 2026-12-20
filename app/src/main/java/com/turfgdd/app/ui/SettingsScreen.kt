@@ -88,6 +88,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         Spacer(Modifier.height(4.dp))
 
         CloudCard()
+        LibraryCard()
 
         SectionCard(title = "Location", icon = Icons.Filled.Place) {
             var name by remember(s.locationName) { mutableStateOf(s.locationName) }

@@ -1,17 +1,20 @@
 import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip, Modal, toast } from './ui.js';
 import { readProductFile, mergeProducts } from './importer.js';
 import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts } from './engine.js';
-import { update } from './store.js';
+import { update, state } from './store.js';
+import { visibleLibrary, findProduct, copyOfLibrary } from './library.js';
+import { LibraryProductDialog } from './dialogs.js';
 import { COLORS } from './home.js';
 
 export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [0, 'PGR', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
 const FAB = { 0: 'Log PGR', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 4: 'Add product' };
 
-function LogCard({ icon, title, line, extra, photos, onClick, onDelete, bottom }) {
+function LogCard({ icon, title, tag, line, extra, photos, onClick, onDelete, onCopy, bottom }) {
   return html`<${Card}><div class="log" onClick=${onClick} style="cursor:pointer">
     <div class="ic"><${Icon} name=${icon} /></div>
-    <div class="grow"><div class="strong">${title}</div><div>${line}</div>${extra && html`<div class="small muted" style="white-space:pre-line">${extra}</div>`}</div>
-    <button class="iconbtn" onClick=${e => { e.stopPropagation(); onDelete(); }} aria-label="Delete"><${Icon} name="trash-2" /></button></div>
+    <div class="grow"><div class="strong">${title}${tag && html` <span class="lib-tag">${tag}</span>`}</div><div>${line}</div>${extra && html`<div class="small muted" style="white-space:pre-line">${extra}</div>`}</div>
+    ${onDelete ? html`<button class="iconbtn" onClick=${e => { e.stopPropagation(); onDelete(); }} aria-label="Delete"><${Icon} name="trash-2" /></button>`
+      : onCopy && html`<button class="iconbtn" onClick=${e => { e.stopPropagation(); onCopy(); }} aria-label="Copy to my products" title="Copy to my products"><${Icon} name="copy" /></button>`}</div>
     <${PhotoStrip} photos=${photos} />${bottom}<//>`;
 }
 
@@ -71,6 +74,11 @@ export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
   const [del, setDel] = useState(null);
   const [imp, setImp] = useState(null);
   const [pq, setPq] = useState('');
+  const [libView, setLibView] = useState(null);
+  const library = state.library || [];
+  const productOf = id => findProduct(all.products, library, id);
+  const copyToMine = p => { update(d => ({ ...d, products: [...d.products, copyOfLibrary(p)] })); setLibView(null);
+    toast(`${p.name} copied to your products. Tap it there to change the rate or price.`); };
   const pickImport = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try { const r = await readProductFile(f); if (!r.products.length) throw new Error('No products found in that file.'); setImp(r); }
     catch (err) { toast(`Couldn't read the file: ${err.message}`); } };
@@ -112,7 +120,7 @@ export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
     const active = new Map(engine.activeDues(data).map(d => [d.entry.id, d]));
     const nb = engine.nBudget(data);
     const yAgo = addDays(engine.today, -365);
-    const spend = data.inputs.filter(e => e.date > yAgo).reduce((a, e) => a + (inputCost(e, all.products.find(p => p.id === e.productId), areaFor(all, e.zoneId ?? 0)) || 0), 0)
+    const spend = data.inputs.filter(e => e.date > yAgo).reduce((a, e) => a + (inputCost(e, productOf(e.productId), areaFor(all, e.zoneId ?? 0)) || 0), 0)
       + (data.settings.primoPricePerL > 0 ? data.primo.filter(p => p.date > yAgo).reduce((a, p) => a + p.rateMlPer100m2 * p.areaM2 / 100 / 1000 * data.settings.primoPricePerL, 0) : 0);
     const toggle = id => update(d => ({ ...d, inputs: d.inputs.map(e => (e.id === id ? { ...e, reminderDone: !e.reminderDone } : e)) }));
     body = !list.length ? html`<${Empty} icon="flask-conical" title="No inputs logged" text="Tap + to log fertiliser, wetting agents, herbicides and amendments, with optional reminders." />` : html`
@@ -121,7 +129,7 @@ export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
         ${nb.missingNpk > 0 && html`<div class="small">${nb.missingNpk} fertiliser entr${nb.missingNpk === 1 ? 'y has' : 'ies have'} no NPK, so ${nb.missingNpk === 1 ? "it isn't" : "they aren't"} counted</div>`}<//>
       ${list.map(e => {
         const due = active.get(e.id); const area = areaFor(all, e.zoneId ?? 0);
-        const n = nPer100(e, area); const cost = inputCost(e, all.products.find(p => p.id === e.productId), area);
+        const n = nPer100(e, area); const cost = inputCost(e, productOf(e.productId), area);
         const over = due && due.date && due.date <= engine.today;
         const bottom = due ? html`<div class="row mt"><div class="grow"><${Bar} thin frac=${clamp01(due.progress)} color=${over ? COLORS.danger : null} />
             <div class="tiny mt" style=${{ color: over ? COLORS.danger : 'var(--muted)' }}>${!due.date ? '' : over ? 'Due now · ' : `Next: ${fmt.pretty(due.date)} (${relDays(due.date, engine.today)}) · `}${due.basis}</div></div>
@@ -132,22 +140,37 @@ export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
           extra=${[zl(e.zoneId), categoryOf(e.category).label, e.npk ? `NPK ${e.npk}` : null, n != null ? `${num(n, 3)} kg N/100 m²` : null, cost != null ? `$${num(cost, 2)}` : null, e.notes || null].filter(Boolean).join(' · ')}
           onClick=${() => edit(2, e.id)} onDelete=${() => remove('inputs', e.id, 'this entry')} />`; })}`;
   } else if (tab === 4) {
+    const shared = visibleLibrary(all.products, library);
     const list = searchProducts(all.products, pq);
-    const searchBox = all.products.length > 0 && html`<label class="field"><div class="search-in"><${Icon} name="search" />
-      <input type="search" value=${pq} placeholder=${`Search ${all.products.length} products`} autocomplete="off" onInput=${e => setPq(e.target.value)} /></div></label>`;
-    const showBrands = list.some(p => (p.brand || '').trim());
-    let lastBrand = null;
-    body = !all.products.length ? [html`<${Empty} icon="package" title="No products saved" text="Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you." />`, importBtn]
-      : [importBtn, searchBox, !list.length && html`<p class="small muted center">No products match "${pq}".</p>`, ...list.map(p => { const b = (p.brand || '').trim(); const head = showBrands && b !== lastBrand; lastBrand = b;
-        return [head && html`<div class="brand-head" key=${'b-' + b}>${b || 'No brand'}</div>`, productCard(p)]; })];
+    const libList = searchProducts(shared, pq);
+    const total = all.products.length + shared.length;
+    const searchBox = total > 0 && html`<label class="field"><div class="search-in"><${Icon} name="search" />
+      <input type="search" value=${pq} placeholder=${`Search ${total} products`} autocomplete="off" onInput=${e => setPq(e.target.value)} /></div></label>`;
+    const grouped = (items, card, pre) => { const showBrands = items.some(p => (p.brand || '').trim()); let lastBrand = null;
+      return items.map(p => { const b = (p.brand || '').trim(); const head = showBrands && b !== lastBrand; lastBrand = b;
+        return [head && html`<div class="brand-head" key=${pre + b}>${b || 'No brand'}</div>`, card(p)]; }); };
+    const mineHead = shared.length > 0 && html`<div class="sec-head" key="mine">My products <span class="muted small">${all.products.length}</span></div>`;
+    const libHead = shared.length > 0 && html`<div class="sec-head" key="lib">Shared library <span class="muted small">${shared.length}</span>
+      <div class="tiny muted" style="font-weight:400">Everyone using Turf Pilot sees these. Rates are from the brands' websites, so check the label. Copy one to change it.</div></div>`;
+    body = !total ? [html`<${Empty} icon="package" title="No products saved" text="Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you." />`, importBtn]
+      : [importBtn, searchBox, !list.length && !libList.length && html`<p class="small muted center">No products match "${pq}".</p>`,
+        mineHead, !all.products.length && shared.length > 0 && html`<p class="small muted">You haven't added any of your own yet. Tap + to add one, or copy one from the shared library below.</p>`,
+        ...grouped(list, productCard, 'b-'),
+        libList.length > 0 && libHead, ...grouped(libList, libraryCard, 'l-')];
   } else {
     body = waterList();
   }
   function productCard(p) { const used = all.inputs.filter(e => e.productId === p.id).length;
         return html`<${LogCard} key=${p.id} icon=${p.form === InputForm.LIQUID ? 'droplet' : 'wheat'} title=${p.name}
+          tag=${p.libraryId && Number(p.rate) === Number(p.libraryRate) && p.rateUnit === p.libraryRateUnit ? 'Check label' : null}
           line=${[categoryOf(p.category).label, p.npk ? `NPK ${p.npk}` : null].filter(Boolean).join(' · ')}
           extra=${[p.rate > 0 ? `Usual rate ${num(p.rate, 3)} ${p.rateUnit}` : null, p.price > 0 && p.packSize > 0 ? `$${num(p.price, 2)} per ${num(p.packSize)} ${p.packUnit}` : null, used ? `Used ${used} time${used === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ') || null}
           onClick=${() => edit(4, p.id)} onDelete=${() => setDel({ what: 'this product', run: () => update(d => ({ ...d, products: d.products.filter(x => x.id !== p.id) })) })} />`; }
+  function libraryCard(p) {
+    return html`<${LogCard} key=${'lib-' + p.id} icon=${p.form === InputForm.LIQUID ? 'droplet' : 'wheat'} title=${p.name} tag="Library"
+      line=${[categoryOf(p.category).label, p.npk ? `NPK ${p.npk}` : null].filter(Boolean).join(' · ')}
+      extra=${[p.rate > 0 ? `Website rate ${num(p.rate, 3)} ${p.rateUnit}` : null, p.price > 0 && p.packSize > 0 ? `$${num(p.price, 2)} per ${num(p.packSize)} ${p.packUnit}` : null].filter(Boolean).join(' · ') || null}
+      onClick=${() => setLibView(p)} onCopy=${() => copyToMine(p)} />`; }
   function waterList() {
     const list = desc(data.water);
     return !list.length ? html`<${Empty} icon="droplets" title="No irrigation logged" text="Log irrigation in mm so the water balance on the home screen is accurate. Rainfall is added automatically." />`
@@ -171,6 +194,7 @@ export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
         ${imp.warnings.length > 0 && html`<div class="small muted"><div class="strong">Notes</div>${imp.warnings.slice(0, 12).map(w => html`<div>${w}</div>`)}${imp.warnings.length > 12 && html`<div>…and ${imp.warnings.length - 12} more</div>`}</div>`}
         <p class="small muted">Products sync to your other devices after import.</p>
       <//>`; })()}
+    ${libView && html`<${LibraryProductDialog} product=${libView} onCopy=${() => copyToMine(libView)} onClose=${() => setLibView(null)} />`}
     ${del && html`<${Confirm} title="Delete?" text=${`Delete ${del.what}? This can't be undone.`} onOk=${del.run} onClose=${() => setDel(null)} />`}
   </div>`;
 }

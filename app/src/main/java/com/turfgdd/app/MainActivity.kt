@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun App(onLocationChanged: () -> Unit) {
         val allData by Repo.data.collectAsStateWithLifecycle()
+        val library by com.turfgdd.app.data.Cloud.library.collectAsStateWithLifecycle()
         val zone = allData.currentZone()
         val data = remember(allData) { allData.forZone(zone) }
         val wx by Repo.weather.collectAsStateWithLifecycle()
@@ -154,7 +155,7 @@ class MainActivity : ComponentActivity() {
                     onDismiss = close,
                 )
                 2 -> InputDialog(
-                    data.inputs.firstOrNull { it.id == t.id }, allData,
+                    data.inputs.firstOrNull { it.id == t.id }, allData, library.items,
                     data.inputs.sortedByDescending { it.date }.distinctBy { it.product.trim().lowercase() },
                     onSave = { e, np -> Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != e.id } + e, products = d.products + listOfNotNull(np)) }; close() },
                     onDismiss = close,

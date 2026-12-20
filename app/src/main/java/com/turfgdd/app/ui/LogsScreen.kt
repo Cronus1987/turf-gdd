@@ -12,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.*
 import com.turfgdd.app.gdd.Engine
@@ -32,6 +34,15 @@ fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (In
     fun zl(id: Long) = if (all.multiZone) all.zoneName(id) else null
     var toDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var pq by remember { mutableStateOf("") }
+    val library by Cloud.library.collectAsStateWithLifecycle()
+    var libView by remember { mutableStateOf<Product?>(null) }
+    val ctx = LocalContext.current
+    fun copyToMine(p: Product) {
+        Repo.update { d -> d.copy(products = d.products + p.copyOfLibrary()) }
+        libView = null
+        android.widget.Toast.makeText(ctx, "${p.name} copied to your products. Tap it there to change the rate or price.", android.widget.Toast.LENGTH_LONG).show()
+    }
+    libView?.let { p -> LibraryProductDialog(p, onCopy = { copyToMine(p) }, onDismiss = { libView = null }) }
     Column(Modifier.fillMaxSize()) {
         PrimaryScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0), edgePadding = 8.dp) {
             tabs.forEach { (id, t, ic) ->
@@ -87,10 +98,10 @@ fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (In
                         val list = data.inputs.sortedByDescending { it.date }
                         if (list.isEmpty()) item { EmptyState(Icons.Filled.Science, "No inputs logged", "Tap + to log fertiliser, wetting agents, herbicides and amendments, with optional reminders.") }
                         val active = engine.activeDues(data).associateBy { it.entry.id }
-                        if (list.isNotEmpty()) item { InputSummary(data, all, engine) }
+                        if (list.isNotEmpty()) item { InputSummary(data, all, library.items, engine) }
                         items(list, key = { it.id }) { e ->
                             val due = active[e.id]
-                            InputCard(e, due, engine, zl(e.zoneId), all,
+                            InputCard(e, due, engine, zl(e.zoneId), all, library.items,
                                 onClick = { onEdit(EditTarget(2, e.id)) },
                                 onDelete = { toDelete = "this entry" to { Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != e.id }) } } },
                                 onToggleDone = { Repo.update { d -> d.copy(inputs = d.inputs.map { if (it.id == e.id) it.copy(reminderDone = !it.reminderDone) else it }) } },
@@ -98,13 +109,21 @@ fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (In
                         }
                     }
                     4 -> {
+                        val shared = visibleLibrary(all.products, library.items)
                         val list = searchProducts(all.products, pq)
-                        if (all.products.isNotEmpty()) item(key = "product-search") {
-                            OutlinedTextField(pq, { pq = it }, placeholder = { Text("Search ${all.products.size} products") },
+                        val libList = searchProducts(shared, pq)
+                        val total = all.products.size + shared.size
+                        if (total > 0) item(key = "product-search") {
+                            OutlinedTextField(pq, { pq = it }, placeholder = { Text("Search $total products") },
                                 leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         }
-                        if (all.products.isNotEmpty() && list.isEmpty()) item { Text("No products match \"$pq\".", style = MaterialTheme.typography.bodyMedium) }
-                        if (all.products.isEmpty()) item { EmptyState(Icons.Filled.Inventory2, "No products saved", "Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you.") }
+                        if (total > 0 && list.isEmpty() && libList.isEmpty()) item { Text("No products match \"$pq\".", style = MaterialTheme.typography.bodyMedium) }
+                        if (shared.isNotEmpty()) item(key = "mine-head") {
+                            Text("My products (${all.products.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+                            if (all.products.isEmpty()) Text("You haven't added any of your own yet. Tap + to add one, or copy one from the shared library below.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (total == 0) item { EmptyState(Icons.Filled.Inventory2, "No products saved", "Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you.") }
                         val showBrands = list.any { it.brand.isNotBlank() }
                         list.groupBy { it.brand.trim().ifBlank { "" } }.entries.forEach { (brandName, group) ->
                         if (showBrands) item(key = "brand-$brandName") {
@@ -122,8 +141,37 @@ fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (In
                                 ).joinToString(" · ").ifBlank { null },
                                 onClick = { onEdit(EditTarget(4, p.id)) },
                                 onDelete = { toDelete = "this product" to { Repo.update { d -> d.copy(products = d.products.filter { it.id != p.id }) } } },
+                                tag = if (p.rateFromWebsite) "Check label" else null,
                             )
                         }
+                        }
+                        if (libList.isNotEmpty()) item(key = "lib-head") {
+                            Column(Modifier.padding(top = 12.dp)) {
+                                Text("Shared library (${shared.size})", style = MaterialTheme.typography.titleMedium)
+                                Text("Everyone using Turf Pilot sees these. Rates are from the brands' websites, so check the label. Copy one to change it.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        val libBrands = libList.any { it.brand.isNotBlank() }
+                        libList.groupBy { it.brand.trim() }.entries.forEach { (brandName, group) ->
+                            if (libBrands) item(key = "lib-brand-$brandName") {
+                                Text(brandName.ifBlank { "No brand" }, style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp))
+                            }
+                            items(group, key = { "lib-${it.id}" }) { p ->
+                                LogCard(
+                                    if (p.form == InputForm.LIQUID) Icons.Filled.Opacity else Icons.Filled.Grain, p.name,
+                                    listOfNotNull(InputCategory.of(p.category).label, p.npk.ifBlank { null }?.let { "NPK $it" }).joinToString(" · "),
+                                    listOfNotNull(
+                                        p.rate.takeIf { it > 0 }?.let { "Website rate ${num(it, 3)} ${p.rateUnit}" },
+                                        p.price.takeIf { it > 0 && p.packSize > 0 }?.let { "$${num(it, 2)} per ${num(p.packSize)} ${p.packUnit}" },
+                                    ).joinToString(" · ").ifBlank { null },
+                                    onClick = { libView = p },
+                                    onDelete = null,
+                                    tag = "Library",
+                                    onCopy = { copyToMine(p) },
+                                )
+                            }
                         }
                     }
                     else -> {
@@ -168,11 +216,11 @@ private fun PrimoSummary(data: AppData, engine: Engine) {
 }
 
 @Composable
-private fun InputSummary(data: AppData, all: AppData, engine: Engine) {
+private fun InputSummary(data: AppData, all: AppData, library: List<Product>, engine: Engine) {
     val nb = engine.nBudget(data)
     val yearAgo = engine.today.minusDays(365)
     val spend = data.inputs.filter { it.date.toDate().isAfter(yearAgo) }.sumOf { e ->
-        com.turfgdd.app.gdd.inputCost(e, all.products.firstOrNull { it.id == e.productId }, all.areaFor(e.zoneId)) ?: 0.0
+        com.turfgdd.app.gdd.inputCost(e, findProduct(all.products, library, e.productId), all.areaFor(e.zoneId)) ?: 0.0
     } + if (data.settings.primoPricePerL > 0) data.primo.filter { it.date.toDate().isAfter(yearAgo) }
         .sumOf { it.rateMlPer100m2 * it.areaM2 / 100 / 1000 * data.settings.primoPricePerL } else 0.0
     SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
@@ -199,9 +247,9 @@ private fun MowSummary(list: List<MowEntry>) {
 }
 
 @Composable
-private fun LogCard(icon: ImageVector, title: String, line: String, extra: String?, onClick: () -> Unit, onDelete: () -> Unit,
+private fun LogCard(icon: ImageVector, title: String, line: String, extra: String?, onClick: () -> Unit, onDelete: (() -> Unit)?,
                     trailing: (@Composable () -> Unit)? = null, photos: List<String> = emptyList(),
-                    bottom: (@Composable ColumnScope.() -> Unit)? = null) {
+                    bottom: (@Composable ColumnScope.() -> Unit)? = null, tag: String? = null, onCopy: (() -> Unit)? = null) {
     Card(
         Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
@@ -214,12 +262,16 @@ private fun LogCard(icon: ImageVector, title: String, line: String, extra: Strin
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
+                        if (tag != null) ProductTag(tag)
+                    }
                     Text(line, style = MaterialTheme.typography.bodyMedium)
                     if (extra != null) Text(extra, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 trailing?.invoke()
-                IconButton(onClick = onDelete) { Icon(Icons.Filled.DeleteOutline, "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Filled.DeleteOutline, "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                else if (onCopy != null) IconButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, "Copy to my products", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (photos.isNotEmpty()) { Spacer(Modifier.height(8.dp)); PhotoStrip(photos) }
             bottom?.invoke(this)
@@ -228,11 +280,11 @@ private fun LogCard(icon: ImageVector, title: String, line: String, extra: Strin
 }
 
 @Composable
-private fun InputCard(e: InputEntry, due: com.turfgdd.app.gdd.Due?, engine: Engine, zoneLabel: String?, all: AppData,
+private fun InputCard(e: InputEntry, due: com.turfgdd.app.gdd.Due?, engine: Engine, zoneLabel: String?, all: AppData, library: List<Product>,
                       onClick: () -> Unit, onDelete: () -> Unit, onToggleDone: () -> Unit) {
     val cat = InputCategory.of(e.category)
     val n = com.turfgdd.app.gdd.nPer100(e, all.areaFor(e.zoneId))
-    val cost = com.turfgdd.app.gdd.inputCost(e, all.products.firstOrNull { it.id == e.productId }, all.areaFor(e.zoneId))
+    val cost = com.turfgdd.app.gdd.inputCost(e, findProduct(all.products, library, e.productId), all.areaFor(e.zoneId))
     LogCard(
         if (e.form == InputForm.LIQUID) Icons.Filled.Opacity else Icons.Filled.Grain,
         e.product,

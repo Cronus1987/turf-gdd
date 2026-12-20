@@ -67,6 +67,16 @@ data class CloudState(
     val signedIn: Boolean get() = refreshToken.isNotEmpty()
 }
 
+/** The shared product library as last downloaded (kept on the phone so it works offline). */
+@Serializable
+data class LibraryState(
+    val items: List<Product> = emptyList(),
+    /** This account can publish the library. */
+    val owner: Boolean = false,
+    val at: Long = 0,
+    val error: String? = null,
+)
+
 /**
  * Login and two-way sync with Supabase. Each log entry, product, zone and the shared settings is one row in the
  * "records" table (kind, id, data). Same format as the web app (web/js/records.js and sync.js).
@@ -77,6 +87,10 @@ object Cloud {
     private val LIST_KINDS = listOf("zone", "product", "primo", "mow", "input", "water")
 
     private lateinit var file: File
+    private lateinit var libFile: File
+    private val _library = MutableStateFlow(LibraryState())
+    /** Shared product library: everyone signed in can read it, only the owner can publish (supabase/setup.sql). */
+    val library: StateFlow<LibraryState> = _library
     private lateinit var appCtx: Context
     private var ready = false
     private val _state = MutableStateFlow(CloudState())
@@ -94,6 +108,8 @@ object Cloud {
         appCtx = ctx.applicationContext
         file = File(appCtx.filesDir, "cloud.json")
         runCatching { if (file.exists()) _state.value = json.decodeFromString<CloudState>(file.readText()) }
+        libFile = File(appCtx.filesDir, "library.json")
+        runCatching { if (libFile.exists()) _library.value = json.decodeFromString<LibraryState>(libFile.readText()) }
         ready = true
     }
 
@@ -167,6 +183,7 @@ object Cloud {
 
     private fun startSession(s: CloudState) {
         val old = _state.value
+        if (old.userId != s.userId) _library.value = _library.value.copy(owner = false, at = 0)
         // Same account as before on this phone: keep sync progress. New account: start fresh.
         save(if (old.userId == s.userId) old.copy(email = s.email, accessToken = s.accessToken, refreshToken = s.refreshToken,
             expiresAt = s.expiresAt, lastError = null) else s)
@@ -194,6 +211,7 @@ object Cloud {
 
     fun signOut() {
         pending?.cancel()
+        _library.value = _library.value.copy(owner = false, at = 0)
         // Keep userId/snapshot so signing back in to the same account doesn't re-upload everything.
         save(_state.value.copy(accessToken = "", refreshToken = "", expiresAt = 0, lastError = null))
     }
@@ -348,6 +366,7 @@ object Cloud {
             try {
                 syncOnce()
                 save(_state.value.copy(lastSync = System.currentTimeMillis(), lastError = null))
+                refreshLibrary(force = false)
                 Result.success(Unit)
             } catch (e: Exception) {
                 save(_state.value.copy(lastError = e.message ?: e.javaClass.simpleName))
@@ -451,6 +470,67 @@ object Cloud {
             }
         }
         save(_state.value.copy(uploaded = uploaded.intersect(referenced)))
+    }
+
+    // ---------------- shared product library ----------------
+
+    private fun saveLibrary(s: LibraryState) {
+        _library.value = s
+        runCatching {
+            val tmp = File(libFile.parentFile, libFile.name + ".tmp")
+            tmp.writeText(json.encodeToString(s))
+            if (!tmp.renameTo(libFile)) { libFile.delete(); tmp.renameTo(libFile) }
+        }
+    }
+
+    /** Downloads the library, at most every 10 minutes unless forced. A failure is noted, not thrown. */
+    private fun refreshLibrary(force: Boolean) {
+        val old = _library.value
+        if (!force && System.currentTimeMillis() - old.at < 10 * 60_000) return
+        try {
+            val tok = token()
+            val items = ArrayList<Product>()
+            var offset = 0
+            while (true) {
+                val r = http("GET", "/rest/v1/library_products?select=id,data&order=id.asc&offset=$offset&limit=1000", token = tok)
+                if (r.code !in 200..299) error(errorText(r))
+                val rows = json.parseToJsonElement(r.text) as JsonArray
+                rows.forEach { row ->
+                    val data = row.jsonObject["data"] ?: return@forEach
+                    runCatching { json.decodeFromJsonElement<Product>(data) }.getOrNull()
+                        ?.takeIf { it.name.isNotBlank() }
+                        ?.let { items += it.copy(libraryId = 0, libraryRate = 0.0, libraryRateUnit = "") }
+                }
+                if (rows.size < 1000) break
+                offset += 1000
+            }
+            val o = http("POST", "/rest/v1/rpc/is_library_owner", "{}".toByteArray(), token = tok)
+            val owner = o.code in 200..299 && o.text.trim() == "true"
+            saveLibrary(LibraryState(items, owner, System.currentTimeMillis(), null))
+        } catch (e: Exception) {
+            _library.value = old.copy(error = e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** Settings > Sync now: fetch the library straight away. */
+    suspend fun reloadLibrary() = withContext(Dispatchers.IO) {
+        if (ready && CloudConfig.configured && _state.value.signedIn) mutex.withLock { refreshLibrary(force = true) }
+    }
+
+    /** Owner only: replaces the shared library with these products. Returns how many it now holds. */
+    suspend fun publishLibrary(products: List<Product>): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            mutex.withLock {
+                val items = JsonArray(products.filter { it.name.isNotBlank() }.map { p ->
+                    JsonObject(json.encodeToJsonElement(p).jsonObject.filterKeys { it !in setOf("libraryId", "libraryRate", "libraryRateUnit") })
+                })
+                val body = buildJsonObject { put("items", items) }.toString().toByteArray()
+                val r = http("POST", "/rest/v1/rpc/publish_library", body, token = token())
+                if (r.code !in 200..299) error(errorText(r))
+                refreshLibrary(force = true)
+                r.text.trim().toIntOrNull() ?: _library.value.items.size
+            }
+        }
     }
 
     private fun row(uid: String, key: String, data: JsonElement, deleted: Boolean): JsonObject {

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.turfgdd.app.data.Cloud
 import com.turfgdd.app.data.CloudConfig
+import com.turfgdd.app.data.Repo
 import kotlinx.coroutines.launch
 
 /** Sign in / sync status for sharing data with the iPad web app. */
@@ -50,7 +52,7 @@ fun CloudCard() {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { scope.launch { Cloud.sync() } }, enabled = !busy) { Text("Sync now") }
+                FilledTonalButton(onClick = { scope.launch { Cloud.sync(); Cloud.reloadLibrary() } }, enabled = !busy) { Text("Sync now") }
                 OutlinedButton(onClick = { Cloud.signOut() }) { Text("Sign out") }
             }
             var dialog by remember { mutableStateOf<String?>(null) }
@@ -195,4 +197,65 @@ private fun DeleteAccountDialog(onClose: () -> Unit) {
         PasswordField("Password", cur, { cur = it })
         OutlinedTextField(word, { word = it }, label = { Text("Type DELETE to confirm") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     }
+}
+
+/** The shared product library: how many products it has, and for the owner, a button to publish their own list to it. */
+@Composable
+fun LibraryCard() {
+    if (!CloudConfig.configured) return
+    val st by Cloud.state.collectAsStateWithLifecycle()
+    if (!st.signedIn) return
+    val lib by Cloud.library.collectAsStateWithLifecycle()
+    val data by Repo.data.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var ask by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val mine = data.products.size
+    SectionCard(title = "Shared product library", icon = Icons.Filled.Groups) {
+        Text(if (lib.items.isNotEmpty()) "${lib.items.size} products shared with everyone using Turf Pilot" else "The shared library is empty.",
+            style = MaterialTheme.typography.bodyLarge)
+        Text(
+            when {
+                lib.error != null -> "Couldn't load it: ${lib.error}"
+                lib.at > 0 -> "Checked " + java.text.SimpleDateFormat("d MMM h:mm a", java.util.Locale.getDefault()).format(java.util.Date(lib.at))
+                else -> "Not loaded yet"
+            },
+            style = MaterialTheme.typography.bodySmall, color = if (lib.error != null) MaterialTheme.colorScheme.error else muted,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text("Library products show in Logs > Products and when you log an input. Their rates come from the brands' websites, " +
+            "so the app asks you to check the label every time one is picked. Copy one to your products to change its rate or price.",
+            style = MaterialTheme.typography.bodySmall, color = muted)
+        if (lib.owner) {
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(10.dp))
+            Text("You manage this library", style = MaterialTheme.typography.titleSmall)
+            Text("Edit or import your own products first, then publish. Everyone gets your $mine products in place of the current library. " +
+                "Their own products and copies aren't touched.", style = MaterialTheme.typography.bodySmall, color = muted)
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(onClick = { ask = true }, enabled = !working && mine > 0) {
+                Text(if (working) "Publishing…" else "Publish my products to the library")
+            }
+        }
+    }
+    if (ask) AlertDialog(
+        onDismissRequest = { ask = false },
+        title = { Text("Publish to the shared library?") },
+        text = { Text("This replaces the shared library (${lib.items.size} products) with your $mine products. Everyone signed in will see them.") },
+        confirmButton = {
+            TextButton(onClick = {
+                ask = false; working = true
+                scope.launch {
+                    Cloud.publishLibrary(Repo.data.value.products)
+                        .onSuccess { Toast.makeText(ctx, "Shared library updated: $it products", Toast.LENGTH_SHORT).show() }
+                        .onFailure { Toast.makeText(ctx, "Couldn't publish: ${it.message}", Toast.LENGTH_LONG).show() }
+                    working = false
+                }
+            }) { Text("Publish") }
+        },
+        dismissButton = { TextButton(onClick = { ask = false }) { Text("Cancel") } },
+    )
 }

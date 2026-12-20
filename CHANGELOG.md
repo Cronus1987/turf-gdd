@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.11
+- **Shared product library.** The library owner's product list is now a shared library that everyone signed in to Turf Pilot can see, on the phone and the iPad. It shows under Logs > Products (below your own products, grouped by brand) and in the product search when you log an input. Only the library owner can change it. Your own products stay private to you.
+- **Copy to edit.** Tap a library product to see its details, then "Copy to my products" (or tap the copy icon on its card). The copy is yours to change: rate, price, pack size, reminder and so on. The library version stays the same.
+- **Check-the-label warning.** Library rates come from the brands' websites. Every time you pick a library product, log it or open it, a bright amber banner says to check the product label before applying. Copies show the same banner, and a "Check label" tag in your list, until you change the rate.
+- **Publishing (library owner only).** Settings > Shared product library has "Publish my products to the library". Edit or import your own products as usual, then publish to replace the library for everyone.
+- The phone keeps a copy of the library so it works offline. It refreshes when the app syncs (at most every 10 minutes) and when you tap Sync now.
+- Needs the updated setup.sql run once in Supabase (see the setup guide). The reminder function is unchanged.
+
 ## 2.10
 - **Forgot password.** The sign-in screen now has "Forgot password?" on the phone and the iPad. It emails a link that opens the Turf Pilot web app, where you choose a new password, then you sign in as normal.
 - **Change password, change email and delete account.** All three are under Settings > Account & sync, on both apps. Each one asks for your current password first. Deleting removes your account and everything stored in the cloud (synced logs, products, zones, settings, photos and iPad reminders). The phone keeps its own copy of your logs; the iPad is cleared.
