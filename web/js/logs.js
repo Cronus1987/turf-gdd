@@ -1,10 +1,10 @@
 import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip, Modal, toast } from './ui.js';
 import { readProductFile, mergeProducts } from './importer.js';
-import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts } from './engine.js';
+import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts } from './engine.js';
 import { update, state } from './store.js';
 import { visibleLibrary, findProduct, copyOfLibrary } from './library.js';
 import { LibraryProductDialog } from './dialogs.js';
-import { COLORS } from './home.js';
+import { COLORS, ZONE_COLORS } from './home.js';
 
 export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [0, 'PGR', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
 const FAB = { 0: 'Log PGR', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 4: 'Add product' };
@@ -19,23 +19,32 @@ function LogCard({ icon, title, tag, line, extra, photos, onClick, onDelete, onC
 }
 
 const CAL = { primo: '#7B1FA2', mow: '#2E7D32', input: '#EF6C00', water: '#0288D1' };
-function events(data, engine) {
+// Zone tag for a calendar entry: name + the zone's Home gauge colour (null when there's only one zone).
+function zoneTag(all, id) {
+  if (!multiZone(all)) return null;
+  if (id === ALL_ZONES) return { name: 'All zones', color: null };
+  const i = zoneList(all).findIndex(z => z.id === id);
+  return i < 0 ? null : { name: zoneList(all)[i].name, color: ZONE_COLORS[i % ZONE_COLORS.length] };
+}
+function events(data, engine, all, zoneId) {
   const m = new Map();
   const add = (d, e) => { if (!m.has(d)) m.set(d, []); m.get(d).push(e); };
-  data.primo.forEach(p => add(p.date, { color: CAL.primo, text: `PGR ${num(p.rateMlPer100m2)} mL/100 m²`, photos: p.photos }));
-  data.mows.forEach(p => add(p.date, { color: CAL.mow, text: `Mowed at ${num(p.heightMm)} mm`, photos: p.photos }));
-  data.inputs.forEach(p => add(p.date, { color: CAL.input, text: `${p.product} ${num(p.rate, 3)} ${p.rateUnit}`, photos: p.photos }));
-  data.water.forEach(p => add(p.date, { color: CAL.water, text: `Irrigation ${num(p.mm)} mm`, photos: p.photos }));
-  const c = engine.cycle(data);
-  if (c.predicted && c.predicted >= engine.today) add(c.predicted, { color: CAL.primo, text: 'PGR reapply due (predicted)', planned: true });
-  engine.activeDues(data).forEach(d => { if (d.date) add(d.date, { color: CAL.input, text: `${d.entry.product} due`, planned: true }); });
+  const zt = id => zoneTag(all, id ?? ALL_ZONES);
+  data.primo.forEach(p => add(p.date, { color: CAL.primo, text: `PGR ${num(p.rateMlPer100m2)} mL/100 m²`, photos: p.photos, zone: zt(p.zoneId) }));
+  data.mows.forEach(p => add(p.date, { color: CAL.mow, text: `Mowed at ${num(p.heightMm)} mm`, photos: p.photos, zone: zt(p.zoneId) }));
+  data.inputs.forEach(p => add(p.date, { color: CAL.input, text: `${p.product} ${num(p.rate, 3)} ${p.rateUnit}`, photos: p.photos, zone: zt(p.zoneId) }));
+  data.water.forEach(p => add(p.date, { color: CAL.water, text: `Irrigation ${num(p.mm)} mm`, photos: p.photos, zone: zt(p.zoneId) }));
+  // Predicted PGR reapply: one per zone in All areas, otherwise for the zone being viewed.
+  const pred = data.allAreas ? zoneList(all).map(z => [engine.cycle(forZone(all, z)), z.id]) : [[engine.cycle(data), zoneId]];
+  pred.forEach(([c, id]) => { if (c.predicted && c.predicted >= engine.today) add(c.predicted, { color: CAL.primo, text: 'PGR reapply due (predicted)', planned: true, zone: zt(id) }); });
+  engine.activeDues(data).forEach(d => { if (d.date) add(d.date, { color: CAL.input, text: `${d.entry.product} due`, planned: true, zone: zt(d.entry.zoneId) }); });
   return m;
 }
 
-function CalendarView({ data, engine }) {
+function CalendarView({ data, all, engine, zoneId }) {
   const [month, setMonth] = useState(engine.today.slice(0, 7));
   const [sel, setSel] = useState(engine.today);
-  const ev = events(data, engine);
+  const ev = events(data, engine, all, zoneId);
   const first = `${month}-01`;
   const len = daysBetween(first, addDays(`${month}-28`, 4).slice(0, 7) + '-01');
   const lead = dowIndex(first);
@@ -63,14 +72,14 @@ function CalendarView({ data, engine }) {
     <//>
     <${Card} title=${fmt.long(sel)}>
       ${!list.length && html`<p class="small muted">Nothing logged.</p>`}
-      ${list.map(e => html`<div class="row" style="padding:4px 0"><span class=${'dot' + (e.planned ? ' o' : '')} style=${{ background: e.color, borderColor: e.color }}></span><span>${e.text}</span></div>
+      ${list.map(e => html`<div class="row" style="padding:4px 0"><span class=${'dot' + (e.planned ? ' o' : '')} style=${{ background: e.color, borderColor: e.color }}></span><span class="grow">${e.text}</span>${e.zone && html`<span class="ztag"><span class=${'dot' + (e.zone.color ? '' : ' o')} style=${{ background: e.zone.color, borderColor: 'var(--muted)' }}></span>${e.zone.name}</span>`}</div>
         <${PhotoStrip} photos=${e.photos} size=${56} />`)}
       ${w.tMax != null && html`<p class="tiny muted mt">Weather: ${num(w.tMin || 0, 0)}–${num(w.tMax, 0)}°C · ${num(w.gdd, 1)} GDD${(w.rain || 0) >= 0.5 ? ` · ${num(w.rain, 0)} mm rain` : ''}</p>`}
     <//>
   </div>`;
 }
 
-export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
+export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit }) {
   const [del, setDel] = useState(null);
   const [imp, setImp] = useState(null);
   const [pq, setPq] = useState('');
@@ -90,7 +99,7 @@ export function LogsScreen({ data, all, engine, tab, setTab, edit }) {
   const remove = (key, id, what) => setDel({ what, run: () => update(d => ({ ...d, [key]: d[key].filter(x => x.id !== id) })) });
   const desc = arr => [...arr].sort((a, b) => b.date.localeCompare(a.date));
   let body;
-  if (tab === 5) body = html`<${CalendarView} data=${data} engine=${engine} />`;
+  if (tab === 5) body = html`<${CalendarView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} />`;
   else if (tab === 0) {
     const list = desc(data.primo);
     const yr = list.filter(p => p.date > addDays(engine.today, -365));

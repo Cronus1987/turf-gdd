@@ -116,6 +116,8 @@ p { margin: 6px 0; }
 .cal .h { text-align: center; font-size: 12px; color: var(--muted); }
 .cal .c { aspect-ratio: .95; border-radius: 10px; display: flex; flex-direction: column; align-items: center; padding-top: 6px; gap: 4px; cursor: pointer; border: 1.5px solid transparent; background: none; }
 .cal .c.sel { background: var(--primary-c); } .cal .c.today { border-color: var(--primary); font-weight: 700; }
+.ztag { display: inline-block; flex: none; max-width: 45%; font-size: 11px; color: var(--muted); background: var(--surface-high); border-radius: 99px; padding: 1px 8px 1px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ztag .dot { width: 7px; height: 7px; vertical-align: 0; margin-right: 4px; }
 .cal .c .dots { display: flex; gap: 2px; } .cal .c .dot { width: 6px; height: 6px; }
 .chart { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .chart svg { display: block; width: 100%; overflow: visible; }

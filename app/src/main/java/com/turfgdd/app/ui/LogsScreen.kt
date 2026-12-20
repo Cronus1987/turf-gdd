@@ -24,7 +24,7 @@ import com.turfgdd.app.gdd.nBudget
 data class EditTarget(val tab: Int, val id: Long?, val zone: Long? = null)
 
 @Composable
-fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit) {
+fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit) {
     // logical ids: 0 Primo, 1 Mowing, 2 Inputs, 3 Water, 4 Products, 5 Calendar
     val tabs = listOf(
         Triple(5, "Calendar", Icons.Filled.CalendarMonth), Triple(0, "PGR", Icons.Filled.Spa),
@@ -49,7 +49,7 @@ fun LogsScreen(data: AppData, all: AppData, engine: Engine, tab: Int, onTab: (In
                 Tab(selected = tab == id, onClick = { onTab(id) }, text = { Text(t) }, icon = { Icon(ic, null) })
             }
         }
-        if (tab == 5) { CalendarView(data, engine); return@Column }
+        if (tab == 5) { CalendarView(data, all, zoneId, engine); return@Column }
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(),

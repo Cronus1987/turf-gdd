@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     Screen.TRENDS -> ChartsScreen(view, wx, engine)
-                    Screen.LOGS -> LogsScreen(view, allData, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) })
+                    Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) })
                     Screen.SETTINGS -> SettingsScreen(allData, onLocationChanged)
                 }
             }
