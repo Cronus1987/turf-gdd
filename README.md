@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.15** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.16** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -23,6 +23,7 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 
 ### Plant growth regulator (PGR)
 - **Cycle gauge** on Home: GDD since your last PGR application, with one coloured ring per lawn zone and a key (tap a zone to switch to it), a status (taking effect, peak, reapply soon, due, overdue) and a predicted reapply date. A badge shows whether the date comes from measured, forecast or climate-average data.
+- **Grass types**: pick couch/bermuda (TifTuf), buffalo, zoysia, kikuyu, perennial ryegrass, Kentucky bluegrass, tall fescue or bentgrass in Settings, or give each lawn zone its own grass. Each sets the zone's GDD base temperature, reapply interval and growth potential curve.
 - **Dose calculator**: product needed for your area, L/ha, g a.i./ha and optional cost.
 - **Outlook (30 d to 1 yr)**: projected regulation cycles with reapply dates, an estimated **growth regulation %**, growth potential, daily GDD and temperature outlook. The first 16 days come from the Open-Meteo forecast. After that the app uses a 10-year climate average, shown dashed and labelled.
 - **History**: actual regulation cycles with application markers, temperatures (max, min and soil), growth potential, daily GDD, rain and irrigation.
@@ -65,6 +66,22 @@ Daily GDD = max(0, (Tmax + Tmin) / 2 − base). The default is base **10 °C** w
 - The **growth regulation %** is an estimate shaped from that research. It peaks at interval ÷ 1.3, fades afterwards and shows a mild rebound if you don't reapply. It is not a measured clipping reduction.
 
 All values can be changed in Settings, with presets for tighter and more relaxed home-lawn intervals.
+
+### Grass types
+Each lawn zone can use its own grass (Settings > Lawn zones). Zones left on "Lawn default" use the model in Settings > GDD model.
+
+| Grass | Base | Reapply at | Evidence |
+|---|---|---|---|
+| Couch / bermuda (TifTuf) | 10 °C | 220 GDD | Studied: Reasor et al. 2018; Brown et al. 2021 |
+| Buffalo (St Augustine) | 10 °C | 220 GDD | No GDD study. Uses the couch model; suppression lasts ~4 weeks like couch (McCarty et al. 2004) |
+| Zoysia | 10 °C | 220 GDD | No GDD study. Uses the couch model; suppression lasted 4–6 weeks (Qian & Engelke 1999) |
+| Kikuyu | 10 °C | 220 GDD | No PGR timing study. Uses the couch model |
+| Perennial ryegrass | 0 °C | 200 GDD | No study. Uses the bentgrass/Poa model (Kreuser & Soldat 2011) |
+| Kentucky bluegrass | 0 °C | 200 GDD | Partly studied: PGRs work less well and intervals stretch at high rates (Henke, Soldat & Kreuser 2017) |
+| Tall fescue | 0 °C | 200 GDD | No GDD study. Uses the cool-season model |
+| Bentgrass | 0 °C | 200 GDD | Studied: Kreuser & Soldat 2011 |
+
+Cool-season grasses use the cool-season growth potential curve (best at a 20 °C daily mean, Gelernter & Stowell 2005); warm-season grasses use the 31 °C curve. Where there is no study, fine-tune the interval against your own clippings.
 
 Weather data comes from [Open-Meteo](https://open-meteo.com/) (free, no key, CC BY 4.0).
 

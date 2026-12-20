@@ -130,4 +130,39 @@ class EngineTest {
         assertEquals("L", l.measure); assertEquals(0.1, l.total.qty, 1e-9); assertNull(l.packs)
         assertNull(productNeeded(0.0, "g/m²", zones))
     }
+
+    @Test fun zoneGrassModels() {
+        val back = Zone(2, "Back", 50.0, modelPreset = ModelPreset.RYEGRASS.id, baseTempC = 0.0, reapplyGdd = 200.0)
+        val front = Zone(1, "Front", 50.0)
+        val all = AppData(zones = listOf(front, back),
+            primo = listOf(PrimoApp(1, today.minusDays(9).toString(), 1.0, 100.0)))
+        val e = Engine(wx(20.0), all.settings, today) // lawn default couch: 10 GDD/day
+        // Front follows the lawn default (base 10)
+        assertEquals(100.0, e.cycle(all.forZone(front)).gddSince, 1e-6)
+        assertEquals(220.0, e.cycle(all.forZone(front)).threshold, 1e-9)
+        // Back is ryegrass: base 0 -> 20 GDD/day, interval 200
+        val c = e.cycle(all.forZone(back))
+        assertEquals(200.0, c.gddSince, 1e-6)
+        assertEquals(200.0, c.threshold, 1e-9)
+        assertTrue(all.forZone(back).settings.coolSeason())
+        assertFalse(all.forZone(front).settings.coolSeason())
+        // Sibling engines are cached and cool-season days use the cool GP curve
+        val ce = e.forSettings(all.forZone(back).settings)
+        assertSame(ce, e.forSettings(all.forZone(back).settings))
+        assertEquals(100.0, ce.day(today).gp()!!, 1e-6) // mean 20°C = cool-season optimum
+        assertTrue(e.day(today).gp()!! < 50.0)
+        // A single zone always uses the lawn default
+        val single = AppData(zones = listOf(back))
+        assertEquals(10.0, single.forZone(back).settings.baseTempC, 1e-9)
+    }
+
+    @Test fun grassPresets() {
+        listOf(ModelPreset.BUFFALO, ModelPreset.ZOYSIA, ModelPreset.KIKUYU).forEach {
+            assertEquals(10.0, it.base, 1e-9); assertEquals(220.0, it.threshold, 1e-9); assertFalse(it.cool)
+        }
+        listOf(ModelPreset.RYEGRASS, ModelPreset.KBG, ModelPreset.TALL_FESCUE).forEach {
+            assertEquals(0.0, it.base, 1e-9); assertEquals(200.0, it.threshold, 1e-9); assertTrue(it.cool)
+        }
+        assertEquals(100.0, growthPotential(20.0, cool = true), 1e-9)
+    }
 }

@@ -104,11 +104,12 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit }) {
     const list = desc(data.primo);
     const yr = list.filter(p => p.date > addDays(engine.today, -365));
     const asc = [...list].reverse();
-    const ints = asc.slice(1).map((p, i) => engine.gddBetween(asc[i].date, addDays(p.date, -1)));
+    const ze = engine.forSettings(data.settings); // this zone's grass model
+    const ints = asc.slice(1).map((p, i) => ze.gddBetween(asc[i].date, addDays(p.date, -1)));
     body = !list.length ? html`<${Empty} icon="flower-2" title="No applications yet" text="Tap + to log your PGR application and rate." />` : html`
       <${Card} cls="sec"><div class="label">Last 12 months</div><div class="title" style="font-size:17px">${yr.length} applications · ${num(yr.reduce((a, p) => a + p.rateMlPer100m2 * p.areaM2 / 100, 0), 0)} mL product used</div>
         ${ints.length > 0 && html`<div class="small">Average interval ${num(ints.reduce((a, b) => a + b, 0) / ints.length, 0)} GDD (target ${num(data.settings.reapplyGdd)})</div>`}<//>
-      ${list.map((p, i) => { const prev = list[i + 1]; const iv = prev ? engine.gddBetween(prev.date, addDays(p.date, -1)) : null;
+      ${list.map((p, i) => { const prev = list[i + 1]; const iv = prev ? ze.gddBetween(prev.date, addDays(p.date, -1)) : null;
         return html`<${LogCard} key=${p.id} icon="flower-2" title=${fmt.pretty(p.date)} photos=${p.photos}
           line=${`${num(p.rateMlPer100m2)} mL/100 m² over ${num(p.areaM2)} m² · ${num(p.rateMlPer100m2 * p.areaM2 / 100, 1)} mL product`}
           extra=${[zl(p.zoneId), iv != null ? `${num(iv, 0)} GDD after previous application` : null, p.notes || null].filter(Boolean).join('\n') || null}

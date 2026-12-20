@@ -1,5 +1,5 @@
 import { html, useState, useEffect, useRef, Card, Icon, Badge, Bar, Modal } from './ui.js';
-import { ZONES, forZone, zoneList, multiZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01 } from './engine.js';
+import { ZONES, forZone, zoneList, multiZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName } from './engine.js';
 
 export const COLORS = { warn: '#F9A825', danger: '#D32F2F', rain: '#1E88E5', irrigation: '#00897B', hot: '#E53935', cold: '#1E88E5', soil: '#8D6E63', forecast: '#2E7D32', normal: '#9E9E9E', actual: '#6A1B9A' };
 
@@ -212,7 +212,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
         <${Stat} title="Growth potential (7 d)" value=${`${num(gp7, 0)}%`} sub=${gpLabel(gp7)} icon="sprout" color="var(--primary)" />
         <${Stat} title="Water balance 7 d" value=${`${bal >= 0 ? '+' : ''}${num(bal, 0)} mm`} sub=${`Rain ${num(rain7, 0)} + irrig ${num(irr7, 0)} − use ${num(use7, 0)}`} icon="droplets" color=${bal < -10 ? COLORS.danger : COLORS.rain} />
       </div>`;
-    if (bal < -15) W.water = html`<${Card} cls="ter"><p>Your couch has used about ${num(-bal, 0)} mm more water than it received in the last week. Consider a deep irrigation of ~${num(-bal * 0.7, 0)} mm.</p><//>`;
+    if (bal < -15) W.water = html`<${Card} cls="ter"><p>Your lawn has used about ${num(-bal, 0)} mm more water than it received in the last week. Consider a deep irrigation of ~${num(-bal * 0.7, 0)} mm.</p><//>`;
     if (timing) W.timing = html`<${Card} title=${timing.title} icon="thermometer" cls=${timing.active ? 'ter' : ''}><p>${timing.body}</p><//>`;
     W.nitrogen = html`<${Card} title="Nitrogen this season" icon="leaf">
         <div class="row wrap"><span class="big">${num(nb.applied, 2)}</span><span class="muted grow">of ${num(nb.target, 2)} kg N/100 m²</span>
@@ -252,7 +252,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
     ${W.nitrogen && html`<div>${W.nitrogen}</div>`}
     ${W.timing && html`<div class="span2 col">${W.timing}</div>`}
     <div class="span2"><${RadarCard} s=${s} /></div>
-    <p class="tiny muted center span2">${s.locationName} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD${wx && wx.recentFetched ? ' · updated ' + new Date(wx.recentFetched).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</p>
+    <p class="tiny muted center span2">${s.locationName} · ${grassName(s)} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD${wx && wx.recentFetched ? ' · updated ' + new Date(wx.recentFetched).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</p>
   </div>`;
 }
 export { clamp01, daysBetween };

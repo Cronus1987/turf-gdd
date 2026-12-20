@@ -38,7 +38,7 @@ class TurfWidget : AppWidgetProvider() {
                 val zone = all.currentZone()
                 val data = all.forZone(zone)
                 val wx = Repo.weather.value
-                val engine = Engine(wx, data.settings.baseTempC)
+                val engine = Engine(wx, data.settings)
                 val c = engine.cycle(data)
                 val today = LocalDate.now()
                 if (c.last == null) {

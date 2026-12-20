@@ -5,6 +5,8 @@ import com.turfgdd.app.data.InputCategory
 import com.turfgdd.app.data.InputEntry
 import com.turfgdd.app.data.PrimoApp
 import com.turfgdd.app.data.ReminderMode
+import com.turfgdd.app.data.Settings
+import com.turfgdd.app.data.coolSeason
 import com.turfgdd.app.data.WeatherCache
 import com.turfgdd.app.data.WeatherDay
 import java.time.LocalDate
@@ -23,6 +25,8 @@ data class DayVal(
     val rain: Double? = null,
     val et0: Double? = null,
     val soil: Double? = null,
+    /** Cool-season grass model (picks the growth potential curve). */
+    val cool: Boolean = false,
 )
 
 enum class Zone(val label: String, val detail: String) {
@@ -52,7 +56,28 @@ data class Due(val entry: InputEntry, val date: LocalDate?, val progress: Double
 /** GDD = max(0, (Tmax + Tmin) / 2 - base). Simple averaging method used in the turf PGR research. */
 fun dailyGdd(tMax: Double, tMin: Double, base: Double) = max(0.0, (tMax + tMin) / 2.0 - base)
 
-class Engine(wx: WeatherCache?, val base: Double, val today: LocalDate = LocalDate.now()) {
+/**
+ * GDD maths for one base temperature. [cool] = cool-season grass (growth potential curve). Zones can use different
+ * grass models: [forSettings] returns a sibling engine for another base, sharing the same weather, and the cycle /
+ * projection / history functions switch to the right sibling automatically from the data's settings.
+ */
+class Engine(
+    private val wx: WeatherCache?,
+    val base: Double,
+    val today: LocalDate = LocalDate.now(),
+    val cool: Boolean = base < 5.0,
+    private val siblings: HashMap<Pair<Double, Boolean>, Engine> = HashMap(),
+) {
+    constructor(wx: WeatherCache?, s: Settings, today: LocalDate = LocalDate.now()) : this(wx, s.baseTempC, today, s.coolSeason())
+
+    init { siblings[base to cool] = this }
+
+    /** Engine for another grass model (same weather). */
+    fun forModel(b: Double, c: Boolean): Engine =
+        if (b == base && c == cool) this else siblings.getOrPut(b to c) { Engine(wx, b, today, c, siblings) }
+
+    fun forSettings(s: Settings): Engine = forModel(s.baseTempC, s.coolSeason())
+
     private val byDate = HashMap<LocalDate, WeatherDay>()
     val forecastEnd: LocalDate?
     val earliest: LocalDate?
@@ -105,11 +130,11 @@ class Engine(wx: WeatherCache?, val base: Double, val today: LocalDate = LocalDa
         val w = byDate[d]
         if (w?.tMax != null && w.tMin != null) {
             val src = if (d.isBefore(today)) Src.ACTUAL else Src.FORECAST
-            return DayVal(d, w.tMax, w.tMin, dailyGdd(w.tMax, w.tMin, base), src, w.rain, w.et0, w.soil)
+            return DayVal(d, w.tMax, w.tMin, dailyGdd(w.tMax, w.tMin, base), src, w.rain, w.et0, w.soil, cool)
         }
         val i = idx(d)
-        return if (hasNormals) DayVal(d, nMax[i], nMin[i], nGdd[i], Src.NORMAL, nRain[i])
-        else DayVal(d, null, null, 0.0, Src.NORMAL)
+        return if (hasNormals) DayVal(d, nMax[i], nMin[i], nGdd[i], Src.NORMAL, nRain[i], cool = cool)
+        else DayVal(d, null, null, 0.0, Src.NORMAL, cool = cool)
     }
 
     fun range(from: LocalDate, toIncl: LocalDate): List<DayVal> {
@@ -137,6 +162,7 @@ class Engine(wx: WeatherCache?, val base: Double, val today: LocalDate = LocalDa
     }
 
     fun cycle(data: AppData): Cycle {
+        forSettings(data.settings).let { if (it !== this) return it.cycle(data) }
         val s = data.settings
         val last = data.primo.maxByOrNull { it.date }
         if (last == null) return Cycle(null, 0.0, s.reapplyGdd, null, null, Zone.NONE)
@@ -157,6 +183,7 @@ class Engine(wx: WeatherCache?, val base: Double, val today: LocalDate = LocalDa
 
     /** Projection of "GDD since application" for the next [days], assuming you reapply each time the interval is reached. */
     fun projection(data: AppData, days: Int): List<ProjPoint> {
+        forSettings(data.settings).let { if (it !== this) return it.projection(data, days) }
         val s = data.settings
         val last = data.primo.maxByOrNull { it.date }
         var cum = if (last == null) 0.0 else gddBetween(LocalDate.parse(last.date), today.minusDays(1))
@@ -173,6 +200,7 @@ class Engine(wx: WeatherCache?, val base: Double, val today: LocalDate = LocalDa
 
     /** Actual "GDD since last application" for each past day (null before the first application). */
     fun history(data: AppData, from: LocalDate, toIncl: LocalDate): List<Pair<DayVal, Double?>> {
+        forSettings(data.settings).let { if (it !== this) return it.history(data, from, toIncl) }
         val apps = data.primo.map { LocalDate.parse(it.date) }.sorted()
         val firstNeeded = apps.lastOrNull { !it.isAfter(from) }
         var cum: Double? = if (firstNeeded != null) gddBetween(firstNeeded, from.minusDays(1)) else null
@@ -221,6 +249,7 @@ class Engine(wx: WeatherCache?, val base: Double, val today: LocalDate = LocalDa
      * interval. Overlapping applications: the stronger effect wins.
      */
     fun regulationOutlook(data: AppData, days: Int): List<Pair<DayVal, Double>> {
+        forSettings(data.settings).let { if (it !== this) return it.regulationOutlook(data, days) }
         val s = data.settings
         val proj = projection(data, days)
         val last = data.primo.maxByOrNull { it.date }?.let { LocalDate.parse(it.date) }

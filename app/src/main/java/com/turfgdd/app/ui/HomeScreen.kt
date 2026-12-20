@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.AppData
 import com.turfgdd.app.data.WeatherCache
+import com.turfgdd.app.data.grassName
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.Src
 import com.turfgdd.app.gdd.Zone
@@ -207,7 +208,7 @@ fun HomeScreen(
             }
             if (balance < -15) {
                 SectionCard(container = MaterialTheme.colorScheme.tertiaryContainer) {
-                    Text("Your couch has used about ${num(-balance, 0)} mm more water than it received in the last week. " +
+                    Text("Your lawn has used about ${num(-balance, 0)} mm more water than it received in the last week. " +
                         "Consider a deep irrigation of ~${num(-balance * 0.7, 0)} mm.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 }
@@ -310,7 +311,7 @@ fun HomeScreen(
         // ---------- rain radar (Windy), right at the bottom ----------
         RadarCard(s.latitude, s.longitude, s.locationName)
         Text(
-            "${s.locationName} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD" +
+            "${s.locationName} · ${s.grassName()} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD" +
                 (wx?.recentFetched?.takeIf { it > 0 }?.let {
                     " · updated " + java.text.SimpleDateFormat("d MMM h:mm a", java.util.Locale.getDefault()).format(java.util.Date(it))
                 } ?: ""),
