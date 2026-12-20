@@ -11,6 +11,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.AppData
 import com.turfgdd.app.data.WeatherCache
@@ -58,6 +62,21 @@ private fun split(values: List<Double?>, srcs: List<Src>): Pair<List<Double?>, L
     return a to b
 }
 
+/** All areas: one PGR cycle per zone, in the same colours as the Home gauge. */
+private class ZoneSet(val name: String, val color: Color, val data: AppData)
+
+private fun zoneSets(data: AppData): List<ZoneSet>? =
+    if (!data.allAreas) null else data.zoneList().mapIndexed { i, z -> ZoneSet(z.name, ZoneColors[i % ZoneColors.size], data.forZone(z)) }
+
+/** Forecast part solid, climate-average part dashed, one legend entry per zone. */
+private fun zoneLines(zs: List<ZoneSet>, values: (ZoneSet) -> List<Double?>, srcs: List<Src>, unit: String) = zs.flatMap { z ->
+    val (f, n) = split(values(z), srcs)
+    listOf(ChartSeries(z.name, f, z.color, unit = unit), ChartSeries("${z.name} (avg)", n, z.color, dashed = true, legend = false, unit = unit))
+}
+
+@Composable
+private fun ZoneDot(color: Color) = Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+
 @Composable
 private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
     val s = data.settings
@@ -69,8 +88,42 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
     val (fc, nm) = split(proj.map { it.cum }, srcs)
     val reIdx = proj.indices.filter { proj[it].reapply }
     val fEnd = proj.indexOfLast { it.src != Src.NORMAL }
+    val zs = remember(data) { zoneSets(data) }
+    val zProj = remember(data, wx, horizon) { zs?.map { engine.projection(it.data, horizon) } }
+    val zReg = remember(data, wx, horizon) { zs?.map { engine.regulationOutlook(it.data, horizon) } }
+    val zApps = zs?.indices?.flatMap { k -> zProj!![k].indices.filter { zProj[k][it].reapply }.map { it to zs[k] } }?.sortedBy { it.first }
+    val zMarkers = zApps?.associate { (i, z) -> i to z.color } ?: emptyMap()
 
-    SectionCard(title = "Growth regulation outlook", icon = Icons.Filled.Spa) {
+    if (zs != null) SectionCard(title = "Growth regulation outlook", icon = Icons.Filled.Spa) {
+        Text(
+            "GDD since each zone's last PGR application, assuming you reapply each time you hit ${num(s.reapplyGdd)} GDD. One line per zone.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        TimeChart(
+            dates, zoneLines(zs, { z -> zProj!![zs.indexOf(z)].map { it.cum } }, srcs, " GDD"),
+            hLines = listOf(HLine(s.reapplyGdd, Palette.danger, "Reapply ${num(s.reapplyGdd)}")),
+            markers = zApps!!.map { it.first }, markerColors = zMarkers, height = 240.dp,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text("${zApps.size} projected application${if (zApps.size == 1) "" else "s"} in the next $horizon days",
+            style = MaterialTheme.typography.titleSmall)
+        zApps.take(12).forEach { (i, z) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                ZoneDot(z.color)
+                Spacer(Modifier.width(8.dp))
+                Text("${z.name} · ${dates[i].pretty()}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                if (srcs[i] == Src.NORMAL) SourceBadge("climate avg", Palette.normal) else SourceBadge("forecast", Palette.forecast)
+            }
+        }
+        if (zApps.size > 12) Text("…and ${zApps.size - 12} more", style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Solid = Open-Meteo forecast (up to ${if (fEnd >= 0) fEnd + 1 else 0} days). Dashed = 10-year climate average for each " +
+                "day of the year. The further ahead, the less certain.",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else SectionCard(title = "Growth regulation outlook", icon = Icons.Filled.Spa) {
         Text(
             "GDD since your last PGR application, assuming you reapply each time you hit ${num(s.reapplyGdd)} GDD.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -105,6 +158,18 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
     }
 
     SectionCard(title = "Growth regulation %", icon = Icons.Filled.Speed) {
+        if (zs != null) {
+            Text(
+                if (data.primo.isEmpty()) "Log an application to see the regulation estimate." else
+                    "About " + zs.indices.joinToString(", ") { k -> "${zs[k].name} ${num(zReg!![k].firstOrNull()?.second ?: 0.0, 0)}%" } +
+                        " of peak regulation today. Assumes you reapply at ${num(s.reapplyGdd)} GDD each time.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            TimeChart(dates, zoneLines(zs, { z -> zReg!![zs.indexOf(z)].map { it.second } }, srcs, "%"),
+                hLines = listOf(HLine(100.0, MaterialTheme.colorScheme.outline, "Peak")),
+                markers = zApps!!.map { it.first }, markerColors = zMarkers, height = 200.dp)
+        } else {
         val reg = remember(data, wx, horizon) { engine.regulationOutlook(data, horizon) }
         val (rf, rn) = split(reg.map { it.second }, srcs)
         val now = reg.firstOrNull()?.second ?: 0.0
@@ -118,6 +183,7 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
             ChartSeries("Forecast", rf, Palette.forecast, fill = true, unit = "%"),
             ChartSeries("Climate average", rn, Palette.normal, dashed = true, fill = true, unit = "%"),
         ), hLines = listOf(HLine(100.0, MaterialTheme.colorScheme.outline, "Peak")), markers = reIdx, height = 200.dp)
+        }
         Text(
             "Estimated from GDD since each application. Regulation peaks at about ${num(s.reapplyGdd / 1.3, 0)} GDD " +
                 "(your interval ÷ 1.3), fades after that, and can turn negative (rebound growth) if you don't reapply. " +
@@ -175,11 +241,27 @@ private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
     val dates = hist.map { it.first.date }
     val days = hist.map { it.first }
     val appIdx = data.primo.mapNotNull { p -> dates.indexOf(p.date.toDate()).takeIf { it >= 0 } }
+    val zs = remember(data) { zoneSets(data) }
+    val zHist = remember(data, wx, range) { zs?.map { z -> engine.history(z.data, from, to).map { it.second } } }
 
     SectionCard(title = "Actual growth regulation", icon = Icons.Filled.Spa) {
         if (data.primo.isEmpty()) {
             Text("Log a PGR application to see your actual regulation cycles here.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (zs != null) {
+            Text("Measured GDD since each zone's last application, one line per zone. Peaks above the red line mean the interval was exceeded.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            val marks = zs.flatMap { z -> z.data.primo.mapNotNull { p -> dates.indexOf(p.date.toDate()).takeIf { it >= 0 }?.let { it to z.color } } }
+            TimeChart(dates, zs.indices.map { k -> ChartSeries(zs[k].name, zHist!![k], zs[k].color, unit = " GDD") },
+                hLines = listOf(HLine(s.reapplyGdd, Palette.danger, "Reapply ${num(s.reapplyGdd)}")),
+                markers = marks.map { it.first }, markerColors = marks.toMap(), height = 220.dp)
+            val ints = zs.mapNotNull { z ->
+                val own = z.data.primo.filter { it.date.toDate().let { d -> !d.isBefore(from) && !d.isAfter(to) } }.sortedBy { it.date }
+                own.zipWithNext { a, b -> engine.gddBetween(a.date.toDate(), b.date.toDate().minusDays(1)) }
+                    .takeIf { it.isNotEmpty() }?.let { "${z.name} ${num(it.average(), 0)} GDD" }
+            }
+            if (ints.isNotEmpty()) Text("Average interval between applications: " + ints.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
         } else {
             Text("Measured GDD since each application. Peaks above the red line mean the interval was exceeded.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

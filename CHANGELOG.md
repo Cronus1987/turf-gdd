@@ -2,6 +2,7 @@
 
 ## 2.14
 - **All areas in Trends and Logs.** The zone drop-down under the Trends and Logs heading now has an "All areas" choice at the top, and both screens open on it. It shows every PGR application, mow, input and irrigation from all your zones together, each tagged with its zone. Pick a zone from the drop-down to see just that one, as before.
+- **Each zone's own PGR cycle in All areas.** On Trends, the growth regulation outlook, growth regulation % and actual growth regulation charts show one line per zone, in the same colours as the Home gauge, each following that zone's own applications. Application markers and the projected application list are coloured and named by zone, and the average interval is shown per zone.
 - Picking a zone in Trends or Logs no longer changes the zone shown on Home. Home still switches zones from the gauge key.
 - In All areas, the nitrogen figure on the Inputs tab is per 100 m² of the whole lawn: an input on one zone counts for that zone's share of the total area.
 - New logs started from Logs while All areas is showing default to "All zones". From a single zone, they default to that zone.

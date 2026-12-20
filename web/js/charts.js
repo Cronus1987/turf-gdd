@@ -75,7 +75,7 @@ export function TimeChart({ dates, series, hLines = [], markers = [], markerColo
     <svg height=${height} viewBox=${`0 0 ${w} ${height}`}>
       ${ticks.map(t => html`<g><line x1=${L} x2=${w - R} y1=${y(t)} y2=${y(t)} stroke="var(--line)" stroke-width="1" />
         <text x=${L - 5} y=${y(t) + 3} font-size="10" text-anchor="end" fill="var(--muted)">${num(t, 1)}</text></g>`)}
-      ${markers.map(i => html`<line x1=${x(i)} x2=${x(i)} y1=${T} y2=${T + ph} stroke=${markerColor} stroke-width="1.5" stroke-dasharray="3 3" opacity="0.8" />`)}
+      ${markers.map(m => (typeof m === 'number' ? { i: m, color: markerColor } : m)).map(({ i, color }) => html`<line x1=${x(i)} x2=${x(i)} y1=${T} y2=${T + ph} stroke=${color} stroke-width="1.5" stroke-dasharray="3 3" opacity="0.8" />`)}
       ${paths}
       ${hLines.map(h => html`<g><line x1=${L} x2=${w - R} y1=${y(h.y)} y2=${y(h.y)} stroke=${h.color} stroke-width="1.5" stroke-dasharray="6 4" />
         <text x=${w - R - 2} y=${y(h.y) - 4} font-size="10" text-anchor="end" fill=${h.color}>${h.label}</text></g>`)}
@@ -84,6 +84,6 @@ export function TimeChart({ dates, series, hLines = [], markers = [], markerColo
     </svg>
     ${hover != null && html`<div class="tip" style=${{ left: tipLeft + 'px' }}><b>${fmt.pretty(dates[hover])}</b>
       ${series.filter(s => s.values[hover] != null).map(s => html`<div><span class="dot" style=${{ background: s.color, width: '8px', height: '8px' }}></span> ${s.name}: ${num(s.values[hover], 1)}${s.unit || ''}</div>`)}</div>`}
-    <div class="legend">${series.filter(s => s.values.some(v => v != null)).map(s => html`<span><i style=${{ background: s.color }}></i>${s.name}</span>`)}</div>
+    <div class="legend">${series.filter(s => s.legend !== false && s.values.some(v => v != null)).map(s => html`<span><i style=${{ background: s.color }}></i>${s.name}</span>`)}</div>
   </div>`;
 }
