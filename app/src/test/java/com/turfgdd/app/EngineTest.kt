@@ -166,6 +166,42 @@ class EngineTest {
         assertEquals(100.0, growthPotential(20.0, cool = true), 1e-9)
     }
 
+    @Test fun productStock() {
+        val at = 1_764_547_200_000L // stocktake time
+        val prod = Product(7, "Fert", rate = 2.5, rateUnit = "kg/100 m²", packSize = 10.0, packUnit = "kg",
+            stockTracked = true, stockQty = 20.0, stockDate = "2026-12-01", stockAt = at)
+        val zones = listOf(com.turfgdd.app.data.Zone(1, "Front", 100.0), com.turfgdd.app.data.Zone(2, "Back", 200.0))
+        fun log(id: Long, date: String, rate: Double, unit: String, zone: Long) =
+            InputEntry(id, date, product = "Fert", rate = rate, rateUnit = unit, zoneId = zone, productId = 7)
+        val before = log((at - 1000) * 1000, "2026-12-01", 2.5, "kg/100 m²", 1)
+        val old = log(5, "2026-11-20", 2.5, "kg/100 m²", ALL_ZONES)
+        val back = log((at + 1000) * 1000, "2026-12-02", 2.5, "kg/100 m²", 2)
+        val ml = log((at + 2000) * 1000, "2026-12-03", 50.0, "mL/100 m²", 1)
+        var d = AppData(zones = zones, products = listOf(prod), inputs = listOf(before, old, back, ml))
+        var s = stockOf(prod, d)!!
+        assertEquals(15.0, s.left, 1e-9); assertEquals(1, s.unknown); assertEquals(7.5, s.warnAt, 1e-9)
+        assertEquals(StockStatus.OK, s.status)
+        val all = log((at + 3000) * 1000, "2026-12-04", 2.5, "kg/100 m²", ALL_ZONES)
+        d = AppData(zones = zones, products = listOf(prod), inputs = listOf(back, all, all.copy(id = all.id + 1000)))
+        s = stockOf(prod, d)!!
+        assertEquals(0.0, s.left, 1e-9); assertEquals(StockStatus.OUT, s.status)
+        assertEquals(10.0, stockOf(prod.boughtMore(10.0), d)!!.left, 1e-9)
+        assertEquals(StockStatus.LOW, stockOf(prod.copy(lowStockAt = 16.0), AppData(zones = zones, products = listOf(prod), inputs = listOf(back)))!!.status)
+        assertNull(stockOf(prod.copy(stockTracked = false), d))
+        val low = runningLow(AppData(zones = zones, products = listOf(prod), inputs = listOf(back, all, back.copy(id = back.id + 5))), listOf(all))
+        assertEquals(1, low.size); assertEquals(2.5, low[0].left, 1e-9); assertEquals(7.5, low[0].need, 1e-9)
+        assertEquals("stock-7-out-2026-12-01-20.000", stockAlertKey(prod, s))
+    }
+
+    @Test fun pgrStock() {
+        val pgr = Product(9, "PGR", packUnit = "L", packSize = 1.0, stockTracked = true, stockQty = 0.015, stockDate = "2026-11-01")
+        val apps = listOf(PrimoApp(1, "2026-11-10", 2.0, 300.0), PrimoApp(2, "2026-12-01", 2.0, 300.0))
+        val d = AppData(settings = Settings(pgrProductId = 9, lawnAreaM2 = 300.0), products = listOf(pgr), primo = apps)
+        val s = stockOf(pgr, d)!!
+        assertEquals(0.003, s.left, 1e-9); assertEquals(0.006, s.warnAt, 1e-9); assertEquals(StockStatus.LOW, s.status)
+        assertEquals(1, runningLow(d, emptyList()).size)
+    }
+
     @Test fun diseaseRisk() {
         val today = java.time.LocalDate.of(2026, 12, 5)
         fun hours(f: (Int) -> Pair<Double, Double>) = (-6..5).flatMap { k ->

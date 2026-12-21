@@ -292,3 +292,9 @@ table.hours td.left, table.hours th.left { text-align: left; }
 .alert-banner b { display: block; font-size: 15px; }
 .stress-mk { gap: 1px; justify-content: center; }
 .stress-mk .icon { width: 15px; height: 15px; }
+/* Product stock */
+.stock-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; vertical-align: 2px; margin-left: 4px; }
+.stock-tag.low { background: var(--warn); color: #3e2c00; } .stock-tag.out { background: var(--danger); color: #fff; }
+.stock-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.stock-row .chip { padding: 5px 12px; font-size: 13px; }
+.stock-bad { color: var(--danger); }

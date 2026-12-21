@@ -45,6 +45,14 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
         android.widget.Toast.makeText(ctx, "${p.name} copied to your products. Tap it there to change the rate or price.", android.widget.Toast.LENGTH_LONG).show()
     }
     libView?.let { p -> LibraryProductDialog(p, onCopy = { copyToMine(p) }, onDismiss = { libView = null }) }
+    var shedOnly by remember { mutableStateOf(false) }
+    // Product + true for "Bought more", false for "Stocktake".
+    var stockEdit by remember { mutableStateOf<Pair<Product, Boolean>?>(null) }
+    stockEdit?.let { (p, bought) ->
+        val save: (Product) -> Unit = { np -> Repo.update { d -> d.copy(products = d.products.map { if (it.id == np.id) np else it }) }; stockEdit = null }
+        if (bought) BoughtMoreDialog(p, save) { stockEdit = null }
+        else StocktakeDialog(p, com.turfgdd.app.gdd.stockOf(p, all), save) { stockEdit = null }
+    }
     Column(Modifier.fillMaxSize()) {
         ReportButton(onReport)
         PrimaryScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0), edgePadding = 8.dp) {
@@ -119,13 +127,25 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                         }
                     }
                     4 -> {
-                        val shared = visibleLibrary(all.products, library.items)
-                        val list = searchProducts(all.products, pq)
+                        val shed = com.turfgdd.app.gdd.shedList(all)
+                        val only = shedOnly && shed.isNotEmpty()
+                        val shared = if (only) emptyList() else visibleLibrary(all.products, library.items)
+                        val list = if (only) searchProducts(shed.map { it.first }, pq).sortedBy { p -> shed.indexOfFirst { it.first.id == p.id } }
+                            else searchProducts(all.products, pq)
                         val libList = searchProducts(shared, pq)
                         val total = all.products.size + shared.size
                         if (total > 0) item(key = "product-search") {
                             OutlinedTextField(pq, { pq = it }, placeholder = { Text("Search $total products") },
                                 leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
+                        if (shed.isNotEmpty()) item(key = "shed-filter") {
+                            val low = shed.count { it.second.status != com.turfgdd.app.gdd.StockStatus.OK }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FilterChip(!only, { shedOnly = false }, label = { Text("All products") })
+                                FilterChip(only, { shedOnly = true }, label = { Text("In the shed (${shed.size})") },
+                                    leadingIcon = { Icon(Icons.Filled.Inventory2, null, Modifier.size(18.dp)) })
+                                if (low > 0) Text("$low low", style = MaterialTheme.typography.labelMedium, color = Palette.danger)
+                            }
                         }
                         if (total > 0 && list.isEmpty() && libList.isEmpty()) item { Text("No products match \"$pq\".", style = MaterialTheme.typography.bodyMedium) }
                         if (shared.isNotEmpty()) item(key = "mine-head") {
@@ -134,13 +154,14 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (total == 0) item { EmptyState(Icons.Filled.Inventory2, "No products saved", "Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you.") }
-                        val showBrands = list.any { it.brand.isNotBlank() }
-                        list.groupBy { it.brand.trim().ifBlank { "" } }.entries.forEach { (brandName, group) ->
+                        val showBrands = !only && list.any { it.brand.isNotBlank() }
+                        (if (only) mapOf("" to list) else list.groupBy { it.brand.trim().ifBlank { "" } }).entries.forEach { (brandName, group) ->
                         if (showBrands) item(key = "brand-$brandName") {
                             Text(brandName.ifBlank { "No brand" }, style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp))
                         }
                         items(group, key = { it.id }) { p ->
+                            val st = com.turfgdd.app.gdd.stockOf(p, all)
                             LogCard(
                                 if (p.form == InputForm.LIQUID) Icons.Filled.Opacity else Icons.Filled.Grain, p.name,
                                 listOfNotNull(InputCategory.of(p.category).label, p.npk.ifBlank { null }?.let { "NPK $it" }).joinToString(" · "),
@@ -152,6 +173,26 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                                 onClick = { onEdit(EditTarget(4, p.id)) },
                                 onDelete = { toDelete = "this product" to { Repo.update { d -> d.copy(products = d.products.filter { it.id != p.id }) } } },
                                 tag = if (p.rateFromWebsite) "Check label" else null,
+                                stock = st?.status,
+                                bottom = {
+                                    Row(Modifier.padding(top = 6.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            if (st != null) stockLine(p, st) + if (all.settings.pgrProductId == p.id) " · PGR" else "" else "Stock not tracked",
+                                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
+                                            color = when (st?.status) {
+                                                com.turfgdd.app.gdd.StockStatus.OUT, com.turfgdd.app.gdd.StockStatus.LOW -> Palette.danger
+                                                null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            },
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (st != null) AssistChip(onClick = { stockEdit = p to true }, label = { Text("Bought more") },
+                                            leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)) })
+                                        AssistChip(onClick = { stockEdit = p to false }, label = { Text(if (st != null) "Stocktake" else "Track stock") },
+                                            leadingIcon = { Icon(Icons.Filled.Inventory2, null, Modifier.size(18.dp)) })
+                                    }
+                                },
                             )
                         }
                         }
@@ -266,7 +307,8 @@ private fun MowSummary(list: List<MowEntry>, guide: com.turfgdd.app.gdd.MowPlan?
 @Composable
 private fun LogCard(icon: ImageVector, title: String, line: String, extra: String?, onClick: () -> Unit, onDelete: (() -> Unit)?,
                     trailing: (@Composable () -> Unit)? = null, photos: List<String> = emptyList(),
-                    bottom: (@Composable ColumnScope.() -> Unit)? = null, tag: String? = null, onCopy: (() -> Unit)? = null) {
+                    bottom: (@Composable ColumnScope.() -> Unit)? = null, tag: String? = null, onCopy: (() -> Unit)? = null,
+                    stock: com.turfgdd.app.gdd.StockStatus? = null) {
     Card(
         Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
@@ -282,6 +324,7 @@ private fun LogCard(icon: ImageVector, title: String, line: String, extra: Strin
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f, fill = false))
                         if (tag != null) ProductTag(tag)
+                        StockTag(stock)
                     }
                     Text(line, style = MaterialTheme.typography.bodyMedium)
                     if (extra != null) Text(extra, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

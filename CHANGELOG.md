@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.25
+- **Product stock in the shed.** Edit a product in Logs > Products and turn on **Stock in the shed**. Enter how much you have (in kg or L, the same unit as the pack size) and, if you like, a **Warn me below** level. Leave the warning level blank to be warned when there's less than one application left at your usual rate.
+- **Each log takes off what it used**: rate × area, so 2.5 kg/100 m² on a 300 m² lawn takes off 7.5 kg, and an "All zones" log uses your whole lawn. Tick **This is my plant growth regulator** on your PGR product and PGR logs take their mL off it too.
+- Stock is worked out from your last stocktake, so editing or deleting a log puts the product back by itself. Logs dated before the stocktake don't come off.
+- **Bought more** on a product adds packs (one pack by default). **Stocktake** sets the exact amount you counted in the shed.
+- While you log, a line under the product shows what it uses and what's left, e.g. "Uses 7.5 kg · 11 kg left after this", in red if it leaves you low or short.
+- **Warnings**: an amber **Low** or red **Out** tag on the product, a **Running low** line in Home's Upcoming card when a product coming due (or your PGR) can't cover its next application, and one notification when a product drops below its warning level or runs out.
+- Logs > Products has an **In the shed** filter that lists only the products you hold, out and low ones first.
+- Stock syncs between the phone and the iPad with the products. Same on both.
+- iPad notifications for low stock need the updated send-reminders function pasted into Supabase (docs/IPAD-SETUP.md).
+
 ## 2.24
 - **Heat and frost stress alerts.** A new **Stress watch** card on Home, under the spray card, lists the hot and frosty days in the 14-day forecast and what to hold off on, such as "Thu 24 Dec, 39°C high: hold PGR, herbicide, liquid fertiliser and granular fertiliser". Hot days that only affect herbicide share one line. With nothing coming up it shows one line: "No heat or frost stress in the forecast".
 - **Due dates that clash** get an amber banner on the card, for example "PGR due now. 36°C high Wed 23 Dec. Best to wait until Fri 25 Dec."

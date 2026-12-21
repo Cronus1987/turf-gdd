@@ -1,7 +1,7 @@
 import { html, useState, useEffect, useRef, Card, Icon, Badge, Bar, Modal } from './ui.js';
 import { StressCard } from './alerts.js';
 import { DiseaseCard } from './disease.js';
-import { Stress, ZONES, forZone, zoneList, multiZone, currentZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName, planDues, planTitle, planKind, zoneName, mowPlans, mowDue, mowFrequencyText, mowRangeText, STRESS_TEXT } from './engine.js';
+import { Stress, ZONES, forZone, zoneList, multiZone, currentZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName, planDues, planTitle, planKind, zoneName, mowPlans, mowDue, mowFrequencyText, mowRangeText, STRESS_TEXT, runningLow, fmtAmount } from './engine.js';
 import { waterPlan, planSummary, minLabel, WATER_DOW, MIN_RAIN } from './irrigation.js';
 
 export const COLORS = { warn: '#F9A825', danger: '#D32F2F', rain: '#1E88E5', irrigation: '#00897B', hot: '#E53935', cold: '#1E88E5', soil: '#8D6E63', forecast: '#2E7D32', normal: '#9E9E9E', actual: '#6A1B9A' };
@@ -303,6 +303,10 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
       <div class="grow"><div>${planTitle(d.item)}</div><div class="tiny muted">${[`Planned ${d.date < today ? `for ${fmt.dmy(d.date)}` : relDays(d.date, today)}`,
         multiZone(all) ? zoneName(all, d.item.zoneId ?? 0) : null, d.basis].filter(Boolean).join(' · ')}</div></div>
       ${onLogPlan && html`<button class="btn text" onClick=${() => onLogPlan(d.item)}>${d.item.kind === 'PGR' ? 'Log PGR' : 'Log it'}</button>`}</div>`; })}
+    ${runningLow(all, dues.map(d => d.entry)).map(l => html`<div class="list-item">
+      <${Icon} name="package" style=${{ color: COLORS.danger }} />
+      <div class="grow"><div>Running low: ${l.product.name}</div><div class="tiny muted">${fmtAmount(l.left, l.product.packUnit || 'kg')} left · next application needs ${fmtAmount(l.need, l.product.packUnit || 'kg')}</div></div>
+      <span class="label" style=${{ color: COLORS.danger }}>${l.left <= 1e-9 ? 'Out' : 'Low'}</span></div>`)}
     ${lastMow && html`<div class="list-item"><${Icon} name="scissors" style="color:var(--primary)" />
       <div class="grow"><div>Last mowed at ${num(lastMow.heightMm)} mm</div><div class="tiny muted">${num(engine.gddBetween(addDays(lastMow.date, 1), today), 0)} GDD of growth since</div></div>
       <span class="label">${relDays(lastMow.date, today)}</span></div>`}

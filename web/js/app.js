@@ -155,7 +155,10 @@ function App() {
       const recent = [...data.inputs].sort((a, b) => b.date.localeCompare(a.date)).filter(e => { const k = e.product.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
       dialog = html`<${InputDialog} initial=${all.inputs.find(x => x.id === edit.id)} all=${all} wx=${st.wx} zone=${edit.zone} library=${st.library} recent=${recent} onClose=${close}
         onSave=${(e, np) => { update(d => ({ ...d, inputs: [...d.inputs.filter(x => x.id !== e.id), e], products: np ? [...d.products, np] : d.products })); close(); }} />`;
-    } else if (t === 4) dialog = html`<${ProductDialog} initial=${all.products.find(x => x.id === edit.id)} onSave=${p => put('products', p)} onClose=${close} />`;
+    } else if (t === 4) dialog = html`<${ProductDialog} initial=${all.products.find(x => x.id === edit.id)} all=${all} onClose=${close}
+      onSave=${(p, pgr) => { update(d => { const cur = d.settings.pgrProductId || 0;
+        const pgrId = pgr ? p.id : String(cur) === String(p.id) ? 0 : cur;
+        return { ...d, products: [...d.products.filter(x => x.id !== p.id), p], settings: { ...d.settings, pgrProductId: pgrId } }; }); close(); }} />`;
     else dialog = html`<${WaterDialog} initial=${all.water.find(x => x.id === edit.id)} all=${all} zone=${edit.zone} onSave=${w => put('water', w)} onClose=${close} />`;
   }
 

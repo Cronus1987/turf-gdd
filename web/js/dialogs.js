@@ -3,6 +3,8 @@ import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, area
 import { today } from './store.js';
 import { SOILS, soilOf, WATER_DOW } from './irrigation.js';
 import { visibleLibrary, needsLabelCheck } from './library.js';
+import { StockAfterLine } from './stock.js';
+import { stockOf, oneApplication, stocktake, fmt } from './engine.js';
 import { StressLogWarning } from './alerts.js';
 import { Hold, Stress } from './engine.js';
 
@@ -29,8 +31,10 @@ export function PrimoDialog({ initial, all, wx, zone, settings, lastRate, onSave
   const [photos, setPhotos] = useState(initial ? initial.photos || [] : []);
   const r = parseNum(rate), a = parseNum(area);
   const ok = r != null && r > 0 && a != null && a > 0;
+  const [entryId] = useState(() => (initial ? initial.id : newId()));
+  const pgr = all.settings.pgrProductId ? all.products.find(p => String(p.id) === String(all.settings.pgrProductId)) : null;
   return html`<${EntryDialog} title=${initial ? 'Edit application' : 'Log PGR'} canSave=${ok} onClose=${onClose}
-    onSave=${() => onSave({ id: initial ? initial.id : newId(), date, rateMlPer100m2: r, areaM2: a, notes: notes.trim(), zoneId, photos })}>
+    onSave=${() => onSave({ id: entryId, date, rateMlPer100m2: r, areaM2: a, notes: notes.trim(), zoneId, photos })}>
     <${DateField} label="Date applied" value=${date} onInput=${setDate} />
     ${!initial && html`<${StressLogWarning} all=${all} wx=${wx} zoneId=${zoneId} date=${date} hold=${Hold.PGR} />`}
     <${ZoneField} all=${all} zoneId=${zoneId} onChange=${z => { setZone(z); setArea(num(areaFor(all, z))); }} />
@@ -39,6 +43,8 @@ export function PrimoDialog({ initial, all, wx, zone, settings, lastRate, onSave
     ${ok && html`<div class="card sec"><div class="strong">Product needed: ${num(r * a / 100, 2)} mL</div>
       <div class="small">= ${num(r / 10, 3)} L/ha · ${num(r / 10 * settings.primoConcGPerL, 1)} g a.i./ha (at ${num(settings.primoConcGPerL)} g/L)</div>
       ${settings.primoPricePerL > 0 && html`<div class="small">Cost ≈ $${num(r * a / 100 / 1000 * settings.primoPricePerL, 2)}</div>`}</div>`}
+    ${ok && pgr && html`<${StockAfterLine} product=${pgr} before=${all} countedIn="mL"
+      after=${{ ...all, primo: [...all.primo.filter(x => x.id !== entryId), { id: entryId, date, rateMlPer100m2: r, areaM2: a, zoneId }] }} />`}
     <${TextArea} label="Notes (water volume, tank mix…)" value=${notes} onInput=${setNotes} />
     <${PhotoEditor} photos=${photos} onChange=${setPhotos} />
     <p class="tiny muted">Always check the product label for the registered rate for your turf and situation.</p>
@@ -101,6 +107,7 @@ export function InputDialog({ initial, all, wx, zone, library = [], recent, onSa
   const [interval, setInterval_] = useState(initial && initial.intervalDays > 0 ? String(initial.intervalDays) : '');
   const [photos, setPhotos] = useState(initial ? initial.photos || [] : []);
   const [saveLib, setSaveLib] = useState(false);
+  const [entryId] = useState(() => (initial ? initial.id : newId()));
   const r = parseNum(rate); const iv = parseInt(interval, 10);
   const ok = product.trim() && r != null && r >= 0 && (mode !== ReminderMode.MANUAL || iv > 0);
   const choices = [...all.products, ...visibleLibrary(all.products, library)];
@@ -117,7 +124,7 @@ export function InputDialog({ initial, all, wx, zone, library = [], recent, onSa
   const save = () => {
     const np = saveLib && !lib ? { id: newId(), name: product.trim(), form, category: category.name, npk: npk.trim(), rate: r, rateUnit: unit, price: 0, packSize: 0,
       packUnit: form === InputForm.LIQUID ? 'L' : 'kg', reminderMode: mode, intervalDays: iv > 0 ? iv : 0, notes: '' } : null;
-    onSave({ id: initial ? initial.id : newId(), date, form, category: category.name, product: product.trim(), rate: r, rateUnit: unit, npk: npk.trim(), notes: notes.trim(),
+    onSave({ id: entryId, date, form, category: category.name, product: product.trim(), rate: r, rateUnit: unit, npk: npk.trim(), notes: notes.trim(),
       reminderMode: mode, intervalDays: iv > 0 ? iv : 0, reminderDone: initial ? !!initial.reminderDone : false, zoneId, photos, productId: np ? np.id : productId }, np);
   };
   return html`<${EntryDialog} title=${title || (initial ? 'Edit entry' : 'Log fertiliser / amendment')} canSave=${!!ok} onSave=${save} onClose=${onClose}>
@@ -137,6 +144,9 @@ export function InputDialog({ initial, all, wx, zone, library = [], recent, onSa
       supporting=${n != null && per != null ? `≈ ${num(per * n / 100, 3)} kg N per 100 m²${form === InputForm.LIQUID ? ' (assumes ~1 kg/L)' : ''}` : isFert ? 'Add the N figure to count it in your nitrogen budget' : null} />
     <${NeededBox} need=${r != null ? productNeeded(r, unit, zonesFor(all, zoneId), lib) : null} />
     ${cost != null && html`<div class="small" style="color:var(--primary)">Cost ≈ $${num(cost, 2)}</div>`}
+    ${(() => { const own = productId && r != null ? all.products.find(p => String(p.id) === String(productId)) : null;
+      return own && html`<${StockAfterLine} product=${own} before=${all} countedIn=${unit}
+        after=${{ ...all, inputs: [...all.inputs.filter(x => x.id !== entryId), { id: entryId, date, rate: r, rateUnit: unit, zoneId, productId: own.id }] }} />`; })()}
     <${TextArea} label="Notes" value=${notes} onInput=${setNotes} />
     <${PhotoEditor} photos=${photos} onChange=${setPhotos} />
     <hr /><div class="strong">Reminder to reapply</div>
@@ -166,7 +176,7 @@ export function WaterDialog({ initial, all, zone, onSave, onClose }) {
   <//>`;
 }
 
-export function ProductDialog({ initial, onSave, onClose }) {
+export function ProductDialog({ initial, all, onSave, onClose }) {
   const i = initial || {};
   const [name, setName] = useState(i.name || '');
   const [brand, setBrand] = useState(i.brand || '');
@@ -181,10 +191,25 @@ export function ProductDialog({ initial, onSave, onClose }) {
   const [mode, setMode] = useState(i.reminderMode || ReminderMode.AUTO);
   const [interval, setInterval_] = useState(i.intervalDays > 0 ? String(i.intervalDays) : '');
   const [notes, setNotes] = useState(i.notes || '');
-  return html`<${EntryDialog} title=${initial ? 'Edit product' : 'Add product'} canSave=${!!name.trim()} onClose=${onClose}
-    onSave=${() => onSave({ id: initial ? initial.id : newId(), name: name.trim(), form, category: category.name, npk: npk.trim(), rate: parseNum(rate) || 0, rateUnit: unit,
+  const [stockNow] = useState(() => (initial ? stockOf(initial, all) : null));
+  const stockStart = stockNow ? num(Math.max(0, stockNow.left), 3) : '';
+  const [tracked, setTracked] = useState(!!i.stockTracked);
+  const [stock, setStock] = useState(stockStart);
+  const [warnAt, setWarnAt] = useState(i.lowStockAt > 0 ? num(i.lowStockAt, 3) : '');
+  const [isPgr, setIsPgr] = useState(!!initial && String(all.settings.pgrProductId) === String(initial.id));
+  const stockOk = !tracked || parseNum(stock) >= 0;
+  const save = () => {
+    let p = { id: initial ? initial.id : newId(), name: name.trim(), form, category: category.name, npk: npk.trim(), rate: parseNum(rate) || 0, rateUnit: unit,
       price: parseNum(price) || 0, packSize: parseNum(pack) || 0, packUnit, reminderMode: mode, intervalDays: parseInt(interval, 10) || 0, notes: notes.trim(), brand: brand.trim(),
-      ...(i.libraryId ? { libraryId: i.libraryId, libraryRate: i.libraryRate, libraryRateUnit: i.libraryRateUnit } : {}) })}>
+      ...(i.libraryId ? { libraryId: i.libraryId, libraryRate: i.libraryRate, libraryRateUnit: i.libraryRateUnit } : {}),
+      stockTracked: tracked, stockQty: i.stockQty || 0, stockDate: i.stockDate || '', stockAt: i.stockAt || 0, lowStockAt: parseNum(warnAt) > 0 ? parseNum(warnAt) : 0 };
+    // A new amount (or a unit change) is a stocktake: logs from now on come off it.
+    if (tracked && (stock !== stockStart || !i.stockTracked || (i.packUnit || 'kg') !== packUnit)) p = stocktake(p, parseNum(stock) || 0);
+    onSave(p, isPgr && tracked);
+  };
+  const draft = { id: initial ? initial.id : -1, name, form, category: category.name, rate: parseNum(rate) || 0, rateUnit: unit, packUnit, stockTracked: true };
+  const one = tracked ? oneApplication(draft, isPgr ? { ...all, settings: { ...all.settings, pgrProductId: draft.id } } : all) : null;
+  return html`<${EntryDialog} title=${initial ? 'Edit product' : 'Add product'} canSave=${!!name.trim() && stockOk} onClose=${onClose} onSave=${save}>
     ${needsLabelCheck({ ...i, rate: parseNum(rate) || 0, rateUnit: unit }) && html`<${LabelWarning} />
       <p class="tiny muted" style="margin-top:-4px">Copied from the shared library. The warning goes away once you change the usual rate to the one on your label.</p>`}
     <${TextField} label="Product name" value=${name} onInput=${setName} />
@@ -197,6 +222,16 @@ export function ProductDialog({ initial, onSave, onClose }) {
     <div class="strong">Default reminder</div>
     <${Segments} options=${[ReminderMode.NONE, ReminderMode.MANUAL, ReminderMode.AUTO]} value=${mode} onChange=${setMode} labels=${modeLabel} />
     ${mode !== ReminderMode.NONE && html`<${NumberField} label=${mode === ReminderMode.MANUAL ? 'Every' : 'Max days (optional)'} value=${interval} onInput=${v => setInterval_(v.replace(/\D/g, ''))} suffix="days" decimal=${false} />`}
+    <hr />
+    <label class="switch"><div class="grow"><div class="strong">Stock in the shed</div><div class="small muted">Each log takes off what it used, and you're warned when it runs low.</div></div>
+      <input type="checkbox" checked=${tracked} onChange=${e => setTracked(e.target.checked)} /></label>
+    ${tracked && html`
+      <div class="row top"><${NumberField} label="In stock" value=${stock} onInput=${setStock} suffix=${packUnit} /><${NumberField} label="Warn me below" value=${warnAt} onInput=${setWarnAt} suffix=${packUnit} /></div>
+      <p class="small muted">${[!warnAt.trim() ? (one != null ? `Leave "Warn me below" blank to be warned when there's less than one application (${fmtAmount(one, packUnit)}).`
+          : 'Leave "Warn me below" blank to be warned only when it runs out. Set a usual rate to warn at one application.') : null,
+        i.stockTracked && i.stockDate ? `Last stocktake ${fmt.pretty(i.stockDate)}. Changing the amount starts a new stocktake.` : null].filter(Boolean).join(' ')}</p>
+      <label class="switch"><div class="grow">This is my plant growth regulator (PGR logs take it off)</div><input type="checkbox" checked=${isPgr} onChange=${e => setIsPgr(e.target.checked)} /></label>
+      ${isPgr && packUnit !== 'L' && html`<p class="small stock-bad">PGR logs are in mL, so set the form to Liquid to count it in L.</p>`}`}
     <${TextArea} label="Notes" value=${notes} onInput=${setNotes} />
   <//>`;
 }
