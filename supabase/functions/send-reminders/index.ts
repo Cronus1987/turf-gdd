@@ -70,6 +70,7 @@ const DEFAULT_SETTINGS = {
   amStartMin: 420, amEndMin: 600, pmStartMin: 1140, pmEndMin: 1230, maxWindKmh: 20.0, sprayAlerts: true,
   defaultTrendDays: 30, nTargetKgPer100m2: 0.0, nSeasonStartMonth: 1, soilAlerts: true,
   autoBackup: false, backupTreeUri: '', lastAutoBackup: 0, selectedZoneId: DEFAULT_ZONE_ID, primoPricePerL: 0.0,
+  pgrProductId: 0,
 };
 /** Settings that belong to one device and are never synced. */
 const DEVICE_SETTINGS = ['themeMode', 'dynamicColor', 'autoBackup', 'backupTreeUri', 'lastAutoBackup', 'selectedZoneId'];
@@ -244,6 +245,12 @@ class Engine {
     }
     this._cache.set(d, v);
     return v;
+  }
+  /** 10-year average for a calendar day, or null without normals. */
+  normalDay(d) {
+    if (!this.hasNormals) return null;
+    const i = leapIdx(d);
+    return { date: d, tMax: this.nMax[i], tMin: this.nMin[i], gdd: this.nGdd[i], rain: this.nRain[i] };
   }
   range(from, toIncl) { const out = []; for (let d = from; d <= toIncl; d = addDays(d, 1)) out.push(this.day(d)); return out; }
   gddBetween(from, toIncl) { if (toIncl < from) return 0; let s = 0; for (const v of this.range(from, toIncl)) s += v.gdd; return s; }
@@ -464,6 +471,94 @@ function inputCost(e, p, area) {
   return per * area / 100 * p.price / p.packSize;
 }
 
+// ---------------- product stock ----------------
+// Same rules as the Android app (gdd/Stock.kt). A product's stock is the amount counted at its last stocktake
+// (stockQty on stockDate, stockAt = epoch ms) less what every later log used. "Bought more" adds to stockQty without
+// moving the date, so editing or deleting a log puts the product back by itself.
+const StockStatus = { OK: 'OK', LOW: 'LOW', OUT: 'OUT' };
+const STATUS_ORDER = { OUT: 0, LOW: 1, OK: 2 };
+/** True when a log made on date with id came after the product's last stocktake. */
+function countsLog(p, date, id) {
+  const sd = p.stockDate || '';
+  return date > sd || (date === sd && Math.floor(Number(id) / 1000) > (p.stockAt || 0));
+}
+const packUnitOf = p => p.packUnit || 'kg';
+/** Product an input log used, in the product's pack unit (kg or L), or null if the units don't match. */
+function inputUse(e, p, d) {
+  const area = areaFor(d, e.zoneId ?? ALL_ZONES);
+  const per = productKgPer100(e.rate, e.rateUnit, area);
+  if (per == null || rateMeasure(e.rateUnit) !== packUnitOf(p)) return null;
+  return per * area / 100;
+}
+/** PGR a PGR log used, in L (null if the PGR product isn't counted in L). */
+function pgrUse(a, p) { return packUnitOf(p) !== 'L' ? null : a.rateMlPer100m2 * a.areaM2 / 100 / 1000; }
+const isPgrProduct = (d, p) => !!d.settings.pgrProductId && String(d.settings.pgrProductId) === String(p.id);
+const newest = arr => arr.reduce((b, x) => (!b || x.date > b.date || (x.date === b.date && x.id > b.id) ? x : b), null);
+/** Amount one application normally takes: the usual rate over the whole lawn, else the last log's amount. */
+function oneApplication(p, d) {
+  if (isPgrProduct(d, p)) {
+    const last = newest(d.primo); const q = last ? pgrUse(last, p) : null;
+    if (q > 0) return q;
+    const rate = d.settings.defaultRateMl;
+    return rate > 0 && packUnitOf(p) === 'L' ? rate * totalArea(d) / 100 / 1000 : null;
+  }
+  if (p.rate > 0 && rateMeasure(p.rateUnit) === packUnitOf(p)) {
+    const per = productKgPer100(p.rate, p.rateUnit, totalArea(d));
+    if (per != null) return per * totalArea(d) / 100;
+  }
+  const last = newest(d.inputs.filter(e => String(e.productId) === String(p.id)));
+  const q = last ? inputUse(last, p, d) : null;
+  return q > 0 ? q : null;
+}
+/** Stock on hand for a tracked product (null when not tracked). d = all logs, not one zone's view. */
+function stockOf(p, d) {
+  if (!p || !p.stockTracked) return null;
+  let used = 0, unknown = 0;
+  for (const e of d.inputs) if (String(e.productId) === String(p.id) && countsLog(p, e.date, e.id)) {
+    const q = inputUse(e, p, d); if (q == null) unknown++; else used += q;
+  }
+  if (isPgrProduct(d, p)) for (const a of d.primo) if (countsLog(p, a.date, a.id)) {
+    const q = pgrUse(a, p); if (q == null) unknown++; else used += q;
+  }
+  const left = (p.stockQty || 0) - used;
+  const auto = !(p.lowStockAt > 0);
+  const warnAt = auto ? (oneApplication(p, d) || 0) : p.lowStockAt;
+  const status = left <= 1e-9 ? StockStatus.OUT : left < warnAt ? StockStatus.LOW : StockStatus.OK;
+  return { left, used, unknown, warnAt, autoWarn: auto, status };
+}
+/** Tracked products with low ones first (out, then low, then the rest by name). */
+function shedList(d) {
+  return d.products.map(p => [p, stockOf(p, d)]).filter(x => x[1])
+    .sort((a, b) => STATUS_ORDER[a[1].status] - STATUS_ORDER[b[1].status] || a[0].name.toLowerCase().localeCompare(b[0].name.toLowerCase()));
+}
+/** Notification key: once per product per stock level reached (changes when stock is bought or counted again). */
+function stockAlertKey(p, s) { return `stock-${p.id}-${s.status.toLowerCase()}-${p.stockDate || ''}-${(p.stockQty || 0).toFixed(3)}`; }
+/** Sets the stock to what was counted in the shed just now (local date + time). */
+function stocktake(p, qty, now = new Date()) {
+  const pad = n => String(n).padStart(2, '0');
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return { ...p, stockTracked: true, stockQty: Math.max(0, qty), stockDate: date, stockAt: now.getTime() };
+}
+/** Adds stock just bought (the stocktake date stays, so earlier logs still count). */
+function boughtMore(p, qty) { return !p.stockTracked || !p.stockDate ? stocktake(p, qty) : { ...p, stockQty: (p.stockQty || 0) + qty }; }
+/** Products coming due (dueEntries = input logs with a reminder coming up) or the PGR that can't cover their next application. */
+function runningLow(d, dueEntries) {
+  const out = [];
+  for (const e of dueEntries) {
+    const p = d.products.find(x => String(x.id) === String(e.productId));
+    if (!p || out.some(o => o.product.id === p.id)) continue;
+    const s = stockOf(p, d); if (!s) continue;
+    const need = inputUse(e, p, d); if (need == null) continue;
+    if (s.left < need - 1e-9) out.push({ product: p, left: Math.max(0, s.left), need });
+  }
+  const pg = d.products.find(p => isPgrProduct(d, p));
+  if (pg && !out.some(o => o.product.id === pg.id)) {
+    const s = stockOf(pg, d); const need = oneApplication(pg, d);
+    if (s && need != null && s.left < need - 1e-9) out.push({ product: pg, left: Math.max(0, s.left), need });
+  }
+  return out;
+}
+
 // ---------------- spray conditions ----------------
 const Light = {
   GREEN: { id: 'GREEN', label: 'Good', rank: 0, color: '#2E7D32' },
@@ -579,6 +674,12 @@ function checkReminders(all, wx, nowLocal) {
       if (m) { const days = daysBetween(m.date, today); if (days >= s.mowReminderDays) once(`mow-${m.id}${sfx(m.zoneId ?? 0)}`, `${pre}Time to mow`, `It's been ${days} days since you mowed at ${num(m.heightMm)} mm.`); }
     }
   }
+  if (s.inputNotify) for (const [p, st] of shedList(all)) {
+    if (st.status === StockStatus.OUT) once(stockAlertKey(p, st), `Out of ${p.name}`,
+      `Your logs have used up the ${p.name} in the shed. Tap Bought more on the product once you've restocked.`);
+    else if (st.status === StockStatus.LOW) once(stockAlertKey(p, st), `Running low: ${p.name}`,
+      `${fmtAmount(Math.max(0, st.left), p.packUnit || 'kg')} left in the shed, below your warning level of ${fmtAmount(st.warnAt, p.packUnit || 'kg')}.`);
+  }
   if (s.weatherAlerts && engine.hasWeather) {
     const t = engine.day(addDays(today, 1));
     if (t.src !== Src.NORMAL) {
@@ -613,6 +714,7 @@ function parseDaily(j) {
     const r = { date: t, tMax: d.temperature_2m_max[i], tMin: d.temperature_2m_min[i], rain: d.precipitation_sum[i], et0: d.et0_fao_evapotranspiration[i] };
     if (d.weather_code) Object.assign(r, { code: at('weather_code', i), rainProb: at('precipitation_probability_max', i),
       wind: at('wind_speed_10m_max', i), gust: at('wind_gusts_10m_max', i), windDir: at('wind_direction_10m_dominant', i) });
+    else if (d.wind_speed_10m_max) Object.assign(r, { wind: at('wind_speed_10m_max', i), windDir: at('wind_direction_10m_dominant', i) });
     return r;
   });
 }
@@ -643,8 +745,11 @@ async function fetchRecent(lat, lon) {
   for (const d of days) { const s = soil.get(d.date); if (s && s.length >= 12) d.soil = s.reduce((a, b) => a + b, 0) / s.length; }
   return { days, currentTemp: j.current ? j.current.temperature_2m : null, hours, timezone: j.timezone, today };
 }
+/** Daily wind in the archive, for the report's spray record. */
+const ARCHIVE_EXTRA = 'wind_speed_10m_max,wind_direction_10m_dominant';
+const ARCHIVE_VERSION = 2;
 async function fetchArchive(lat, lon, start, end) {
-  const j = await getJson(`https://archive-api.open-meteo.com/v1/archive?latitude=${f4(lat)}&longitude=${f4(lon)}&start_date=${start}&end_date=${end}&daily=${DAILY}&timezone=auto`);
+  const j = await getJson(`https://archive-api.open-meteo.com/v1/archive?latitude=${f4(lat)}&longitude=${f4(lon)}&start_date=${start}&end_date=${end}&daily=${DAILY},${ARCHIVE_EXTRA}&wind_speed_unit=kmh&timezone=auto`);
   return parseDaily(j).filter(d => d.tMax != null && d.tMin != null);
 }
 
