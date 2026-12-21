@@ -31,8 +31,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
@@ -122,6 +121,16 @@ private fun SwitchRow(title: String, sub: String?, checked: Boolean, onChange: (
     }
 }
 
+/**
+ * Full-screen layer drawn over the app instead of a Dialog. A full-width Dialog window
+ * can run taller than the screen on some phones, which pushed the button bar off the bottom.
+ */
+@Composable
+private fun FullScreen(onBack: () -> Unit, content: @Composable () -> Unit) {
+    BackHandler(onBack = onBack)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
+}
+
 /** Create report: dates, areas, sections and look, then Preview or Share PDF. */
 @Composable
 fun ReportDialog(all: AppData, zoneId: Long, onDismiss: () -> Unit) {
@@ -147,10 +156,11 @@ fun ReportDialog(all: AppData, zoneId: Long, onDismiss: () -> Unit) {
     }
     preview?.let { (f, n) -> ReportPreview(f, n, o.title, onClose = { preview = null }); return }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FullScreen(onBack = onDismiss) {
         Scaffold(
             topBar = {
-                TopAppBar(title = { Text("Create report") }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Close") } })
+                TopAppBar(title = { Text("Create report") }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Close") } },
+                    actions = { TextButton(onClick = { run(false) }, enabled = !busy && !bad, modifier = Modifier.padding(end = 4.dp)) { Text("Preview") } })
             },
             bottomBar = {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -220,7 +230,7 @@ fun ReportDialog(all: AppData, zoneId: Long, onDismiss: () -> Unit) {
 private fun ReportPreview(f: File, pageCount: Int, title: String, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val pages by produceState<List<Bitmap>?>(null, f) { value = withContext(Dispatchers.IO) { runCatching { renderPages(f, 1240) }.getOrDefault(emptyList()) } }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FullScreen(onBack = onClose) {
         Scaffold(
             topBar = {
                 TopAppBar(
