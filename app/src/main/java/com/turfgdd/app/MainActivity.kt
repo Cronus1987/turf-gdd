@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.turfgdd.app.data.Repo
 import com.turfgdd.app.gdd.Engine
+import com.turfgdd.app.gdd.toEntry
 import com.turfgdd.app.notify.DailyCheckWorker
 import com.turfgdd.app.notify.Notifier
 import com.turfgdd.app.ui.*
@@ -77,6 +78,10 @@ class MainActivity : ComponentActivity() {
         var logTab by rememberSaveable { mutableIntStateOf(0) }
         var edit by remember { mutableStateOf<EditTarget?>(null) }
         var report by remember { mutableStateOf(false) }
+        var planLog by remember { mutableStateOf<com.turfgdd.app.data.PlanItem?>(null) }
+        val onLogPlan: (com.turfgdd.app.data.PlanItem) -> Unit = { p ->
+            if (com.turfgdd.app.gdd.PlanKind.of(p.kind) == com.turfgdd.app.gdd.PlanKind.PGR) edit = EditTarget(0, null, p.zoneId) else planLog = p
+        }
         val snackbar = remember { SnackbarHostState() }
         val engine = remember(wx, data.settings.baseTempC, data.settings.modelPreset) { Engine(wx, data.settings) }
 
@@ -142,16 +147,32 @@ class MainActivity : ComponentActivity() {
                                     java.time.LocalDate.now().toString(), mm.toDouble(), "Watering plan", zid)) }
                                 scope.launch { snackbar.showSnackbar("Logged $mm mm of irrigation") }
                             },
+                            onLogPlan = onLogPlan,
                         )
                     }
                     Screen.TRENDS -> ChartsScreen(view, wx, engine, allData.zoneList().firstOrNull { it.id == vzId } ?: allData.currentZone())
-                    Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) }, onReport = { report = true })
+                    Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) }, onReport = { report = true }, onLogPlan = onLogPlan)
                     Screen.SETTINGS -> SettingsScreen(allData, onLocationChanged)
                 }
             }
         }
 
         if (report) ReportDialog(allData, vzId, onDismiss = { report = false })
+
+        planLog?.let { p ->
+            val close = { planLog = null }
+            InputDialog(
+                p.toEntry(engine.today),
+                allData, p.zoneId, library.items, emptyList(),
+                onSave = { e, np ->
+                    Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != e.id } + e, products = d.products + listOfNotNull(np),
+                        plan = d.plan.map { if (it.id == p.id) it.copy(loggedId = e.id) else it }) }
+                    close()
+                },
+                onDismiss = close,
+                title = "Log planned ${com.turfgdd.app.gdd.PlanKind.of(p.kind).label.lowercase()}",
+            )
+        }
 
         edit?.let { t ->
             val close = { edit = null }
@@ -164,7 +185,7 @@ class MainActivity : ComponentActivity() {
                 )
                 1 -> MowDialog(
                     allData.mows.firstOrNull { it.id == t.id }, allData, t.zone,
-                    data.mows.maxByOrNull { it.date }?.heightMm ?: data.settings.defaultMowHeightMm,
+                    data.mows.maxByOrNull { it.date }?.heightMm ?: com.turfgdd.app.gdd.targetHeight(allData, allData.currentZone()),
                     onSave = { m -> Repo.update { d -> d.copy(mows = d.mows.filter { it.id != m.id } + m) }; close() },
                     onDismiss = close,
                 )

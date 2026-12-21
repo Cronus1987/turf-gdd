@@ -269,3 +269,18 @@ a { color: var(--primary); }
 .rp-pages { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px 12px calc(env(safe-area-inset-bottom) + 24px); display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .rp-page { width: 100%; max-width: 820px; box-shadow: 0 4px 18px rgba(0,0,0,.25); background: #fff; line-height: 0; }
 .rp-page svg { width: 100%; height: auto; display: block; }
+.disease { display: grid; grid-template-columns: minmax(0, 1fr) auto repeat(5, 24px); gap: 6px 8px; align-items: center; }
+.disease button { background: none; border: 0; padding: 2px 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.disease .dz-name { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disease .dz-today { font-size: 13px; display: flex; align-items: center; gap: 5px; }
+.disease .dz-dot { display: flex; justify-content: center; }
+table.hours td.left, table.hours th.left { text-align: left; }
+
+/* Season planner */
+.plan-grid { display: grid; grid-template-columns: 76px repeat(12, 1fr); gap: 3px 2px; align-items: center; }
+.plan-grid .h { text-align: center; font-size: 11px; color: var(--muted); }
+.plan-grid .lbl { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plan-grid .cell { height: 22px; border-radius: 4px; background: color-mix(in srgb, var(--muted) 12%, transparent); display: flex; align-items: center; justify-content: center; gap: 1px; }
+.plan-grid .cell .dot { width: 6px; height: 6px; }
+.plan-ic { width: 24px; height: 24px; border: 1.5px solid; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.plan-ic .icon { width: 14px; height: 14px; }

@@ -2,6 +2,7 @@
 import { html, useState, useEffect, Icon, Modal, Switch, DateField, TextField, toast } from './ui.js';
 import { state, today, photoUrl } from './store.js';
 import { ALL_ZONES, zoneList, multiZone, num, fmt } from './engine.js';
+import { CSV_FILES, DEFAULT_CSV, buildCsv } from './csv.js';
 import { SECTIONS, PRESETS, LAYOUTS, presetRange, restoreOptions, reportModel, layoutReport, photoList, toPdf, toSvg, jpegSize, ZONE_COLORS } from './report.js';
 
 const KEY = 'turfpilot-report';
@@ -49,6 +50,19 @@ async function share(bytes, opts) {
   download(bytes, fileName(opts)); return true;
 }
 
+/** Shares the CSV files at once where the browser can, otherwise downloads each. */
+async function shareCsv(files, opts) {
+  const fs = files.map(f => new File([f.text], f.name, { type: 'text/csv' }));
+  if (navigator.canShare && navigator.canShare({ files: fs })) {
+    try { await navigator.share({ files: fs, title: opts.title || 'Lawn records' }); return; } catch (e) { if (e.name === 'AbortError') return; if (e.name !== 'NotAllowedError') throw e; }
+  }
+  files.forEach((f, i) => setTimeout(() => {
+    const url = URL.createObjectURL(new Blob([f.text], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }, i * 400));
+}
+
 function Preview({ doc, opts, onClose }) {
   const [bytes] = useState(() => toPdf(doc));
   useEffect(() => { document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = ''; }; }, []);
@@ -75,6 +89,14 @@ export function ReportDialog({ all, zoneId, onClose }) {
   const zones = zoneList(all);
   const onCount = SECTIONS.filter(s => o.sections[s.id]).length;
   const bad = o.to < o.from;
+  const csv = { ...DEFAULT_CSV, ...(o.csv || {}) };
+  const csvCount = CSV_FILES.filter(f => csv[f.id]).length;
+  const exportCsv = async () => {
+    setBusy(true);
+    try { await shareCsv(buildCsv(all, state.wx, o, csv, today(), state.library || []), o); }
+    catch (e) { toast(`Couldn't export: ${e.message || e}`); }
+    setBusy(false);
+  };
   const run = async shareNow => {
     setBusy(true);
     try {
@@ -114,6 +136,11 @@ export function ReportDialog({ all, zoneId, onClose }) {
       <${TextField} label="Report title" value=${o.title} onInput=${v => set({ title: v })} />
       <${TextField} label="Prepared by (optional)" value=${o.preparedBy} onInput=${v => set({ preparedBy: v })} />
       <${TextField} label="Prepared for (optional)" value=${o.preparedFor} placeholder="e.g. client or property name" onInput=${v => set({ preparedFor: v })} />
+    </div>
+    <div class="rp-group"><div class="label">Spreadsheet (CSV) files</div>
+      <div class="tiny muted">Export CSV uses the dates and area above. Each ticked item is its own file for Excel, Numbers or Google Sheets.</div>
+      ${CSV_FILES.map(f => html`<${Switch} title=${f.label} sub=${f.sub} checked=${!!csv[f.id]} onChange=${v => set({ csv: { ...csv, [f.id]: v } })} />`)}
+      <button class="btn tonal" style="align-self:stretch;justify-content:center" disabled=${busy || bad || !csvCount} onClick=${exportCsv}><${Icon} name="download" />Export CSV</button>
     </div>
   <//>`;
 }

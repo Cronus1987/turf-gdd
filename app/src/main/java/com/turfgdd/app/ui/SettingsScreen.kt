@@ -285,7 +285,27 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 set { it.copy(primoPricePerL = v) }
             }
             Spacer(Modifier.height(8.dp))
-            SettingNumber("Usual mowing height", s.defaultMowHeightMm, "mm", min = 1.0) { v -> set { it.copy(defaultMowHeightMm = v) } }
+            val mp = com.turfgdd.app.gdd.mowProfile(s)
+            SettingNumber("Cut height", s.mowHeightMm, "mm", min = 0.0, max = 200.0,
+                supporting = "For the mowing guide. 0 = ${mp.grass.lowercase()} guide (${num(mp.defaultMm)} mm, range ${mp.rangeText})" +
+                    if (data.multiZone) ". Zones can have their own." else "") { v -> set { it.copy(mowHeightMm = v) } }
+        }
+
+        SectionCard(title = "Disease risk", icon = Icons.Filled.BugReport) {
+            Text("The Home card rates fungal disease risk from humidity and temperature. Brown patch shows for cool-season grass and large patch for warm-season grass.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val off = s.diseaseOff.split(',').filter { it.isNotBlank() }
+            com.turfgdd.app.gdd.Diseases.ALL.forEach { dz ->
+                SwitchRow(dz.name, null, dz.id !in off) { v ->
+                    set { st -> val o = st.diseaseOff.split(',').filter { it.isNotBlank() && it != dz.id }; st.copy(diseaseOff = (if (v) o else o + dz.id).joinToString(",")) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            SettingNumber("Dollar spot alert at", s.dollarSpotPct.toDouble(), "% chance",
+                supporting = "Smith-Kerns model. ${com.turfgdd.app.gdd.Diseases.DEFAULT_DOLLAR_SPOT_PCT}% is the published threshold; lower warns earlier", min = 5.0, max = 60.0) { v ->
+                set { it.copy(dollarSpotPct = v.toInt()) }
+            }
+            SwitchRow("Disease risk alerts", "A notification when a disease turns high within the next 3 days", s.diseaseAlerts) { v -> set { it.copy(diseaseAlerts = v) } }
         }
 
         SectionCard(title = "Notifications", icon = Icons.Filled.Notifications) {
@@ -300,7 +320,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 set { it.copy(waterHour = h) }; Scheduler.scheduleWater(ctx, replace = true)
             })
             Spacer(Modifier.height(8.dp))
-            SettingNumber("Mow reminder after", s.mowReminderDays.toDouble(), "days", supporting = "0 = off", min = 0.0, max = 60.0) { v ->
+            SwitchRow("Smart mow reminder", "On the day the mowing guide says the grass needs a cut (one-third rule)", s.mowReminderSmart) { v -> set { it.copy(mowReminderSmart = v) } }
+            if (!s.mowReminderSmart) SettingNumber("Mow reminder after", s.mowReminderDays.toDouble(), "days", supporting = "0 = off", min = 0.0, max = 60.0) { v ->
                 set { it.copy(mowReminderDays = v.toInt()) }
             }
             Spacer(Modifier.height(8.dp))
@@ -424,6 +445,9 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         var soil by remember(z) { mutableStateOf(Soil.of(z.soil)) }
         var rate by remember(z) { mutableStateOf(if (z.sprinklerMmHr > 0) num(z.sprinklerMmHr) else "") }
         var days by remember(z) { mutableStateOf(z.waterDays) }
+        var zMow by remember(z) { mutableStateOf(z.mowHeightMm?.let { num(it) } ?: "") }
+        val zm = zMow.trim().let { t -> if (t.isEmpty()) null else t.toDoubleOrNull()?.takeIf { it in 1.0..200.0 } }
+        val mowOk = zMow.isBlank() || zm != null
         AlertDialog(
             onDismissRequest = { editZone = null },
             title = { Text(if (z.id == 0L) "Add zone" else "Edit zone") },
@@ -439,6 +463,12 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                         NumberField("Reapply at", zInt, { zInt = it }, Modifier.weight(1f), suffix = "GDD")
                     }
                     if (data.multiZone || z.id == 0L) Text((grass ?: preset).note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (data.multiZone || z.id == 0L) {
+                        val gp = com.turfgdd.app.gdd.mowProfile(grass?.let { g -> s.copy(modelPreset = g.id, baseTempC = if (g == ModelPreset.CUSTOM) zb ?: s.baseTempC else g.base) } ?: s)
+                        NumberField("Cut height", zMow, { zMow = it }, suffix = "mm")
+                        Text("For the mowing guide. Blank = ${if (grass == null && s.mowHeightMm > 0) "lawn cut height (${num(s.mowHeightMm)} mm)" else "${gp.grass.lowercase()} guide (${num(gp.defaultMm)} mm, range ${gp.rangeText})"}.",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Text("Watering plan", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     Dropdown("Soil", Soil.entries.toList(), soil, { it.label }, { soil = it })
                     Text(soil.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -457,13 +487,14 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank() && a != null && a > 0 && customOk, onClick = {
+                TextButton(enabled = name.isNotBlank() && a != null && a > 0 && customOk && mowOk, onClick = {
                     val g = grass
                     val model: (Zone) -> Zone = { it.copy(
                         modelPreset = g?.id ?: "",
                         baseTempC = when { g == null -> null; g == ModelPreset.CUSTOM -> zb; else -> g.base },
                         reapplyGdd = when { g == null -> null; g == ModelPreset.CUSTOM -> zi; else -> g.threshold },
                         soil = soil.id, sprinklerMmHr = rate.toDoubleOrNull()?.takeIf { r -> r > 0 } ?: 0.0, waterDays = days.sorted(),
+                        mowHeightMm = zm,
                     ) }
                     Repo.update { d ->
                         val list = d.zoneList()

@@ -54,7 +54,15 @@ Do these once, in this order. Your data and notifications carry on as before.
 1. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the three parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off. No SQL changes this time.
 2. Until you do this, iPad reminders keep using the lawn's default grass model for every zone.
 
-## Updating to 2.19 (watering reminders)
+## Updating to 2.20 (season planner)
+1. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the three parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off. No SQL changes this time.
+2. Until you do this, the iPad shows the plan but doesn't get the 3-day reminders for planned items. The phone makes its own.
+
+## Updating to 2.22 (disease risk alerts)
+1. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the three parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off. No SQL changes this time.
+2. Without this the Disease risk card still works on the iPad, but disease alerts only come from the phone.
+
+## Updating to 2.23 (watering reminders)
 1. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the three parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off. No SQL changes this time.
 2. Until you do this, the iPad shows the watering plan but doesn't send the morning watering reminder.
 

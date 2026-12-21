@@ -24,7 +24,9 @@ import com.turfgdd.app.MainActivity
 import com.turfgdd.app.R
 import com.turfgdd.app.data.Repo
 import com.turfgdd.app.gdd.Engine
+import com.turfgdd.app.gdd.mowPlan
 import com.turfgdd.app.gdd.soilTiming
+import com.turfgdd.app.gdd.planReminders
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -178,7 +180,15 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                     }
                 }
 
-                if (s.mowReminderDays > 0) {
+                if (s.mowReminderSmart) {
+                    // Smart: on the mowing guide's predicted day (one-third rule).
+                    val p = engine.mowPlan(data, com.turfgdd.app.gdd.targetHeight(all, z))
+                    val m = p.last
+                    if (m != null && p.due(today)) {
+                        once("mow-smart-${m.id}${sfx(m.zoneId)}", "${pre}Time to mow",
+                            "The grass is about ${fmtNum(kotlin.math.round(p.heightNowMm ?: 0.0))} mm. Mow back to ${fmtNum(p.raiseToMm ?: p.targetMm)} mm, taking off no more than a third.")
+                    }
+                } else if (s.mowReminderDays > 0) {
                     data.mows.maxByOrNull { it.date }?.let { m ->
                         val days = ChronoUnit.DAYS.between(LocalDate.parse(m.date), today)
                         if (days >= s.mowReminderDays) {
@@ -188,6 +198,9 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                     }
                 }
             }
+
+            // Season planner: 3 days before each planned item (and on the day).
+            if (s.inputNotify) engine.planReminders(all).forEach { (key, title, text) -> once(key, title, text) }
 
             if (s.weatherAlerts && engine.hasWeather) {
                 val tmr = engine.day(today.plusDays(1))
@@ -207,6 +220,10 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 engine.soilTiming(s.latitude)?.let { t ->
                     if (t.active && t.alertKey != null) once(t.alertKey, t.title, t.body)
                 }
+            }
+
+            if (s.diseaseAlerts && engine.hasWeather) {
+                com.turfgdd.app.gdd.Diseases.alerts(all, Repo.weather.value, today).forEach { once(it.key, it.title, it.body) }
             }
 
             if (s.sprayAlerts && (primoSoonAny || liquidSoonAny)) {
