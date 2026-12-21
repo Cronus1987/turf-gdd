@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.18.1
+- **Fixed the missing Preview and Share PDF buttons on the phone.** On some phones the Create report screen ran past the bottom of the screen, so the buttons never showed and there was no way to make the report. The screen now fits the phone, with Preview and Share PDF along the bottom and a Preview button at the top as well.
+- The iPad was not affected.
+
 ## 2.18
 - **Shareable lawn report.** A new **Create report** button sits at the top of Logs, and there's a report icon in the top bar on Trends and Logs. It makes a professional A4 PDF you can send by email, Messages, WhatsApp, Drive and so on.
 - **Pick the dates**: last 30 days, this month, this season (the growing season since 1 September), last 90 days, year to date, or any custom From and To dates. Turn on **Compare with same dates last year** to show the change from last year.
