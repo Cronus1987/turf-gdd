@@ -141,10 +141,16 @@ class MainActivity : ComponentActivity() {
                             onOpenCharts = { screen = Screen.TRENDS },
                             onOpenInputs = { logTab = 2; screen = Screen.LOGS },
                             onSelectZone = { id -> Repo.update { it.copy(settings = it.settings.copy(selectedZoneId = id)) } },
+                            onWatered = { mm ->
+                                val zid = if (allData.multiZone) allData.currentZone().id else com.turfgdd.app.data.ALL_ZONES
+                                Repo.update { it.copy(water = it.water + com.turfgdd.app.data.WaterEntry(com.turfgdd.app.data.newId(),
+                                    java.time.LocalDate.now().toString(), mm.toDouble(), "Watering plan", zid)) }
+                                scope.launch { snackbar.showSnackbar("Logged $mm mm of irrigation") }
+                            },
                             onLogPlan = onLogPlan,
                         )
                     }
-                    Screen.TRENDS -> ChartsScreen(view, wx, engine)
+                    Screen.TRENDS -> ChartsScreen(view, wx, engine, allData.zoneList().firstOrNull { it.id == vzId } ?: allData.currentZone())
                     Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) }, onReport = { report = true }, onLogPlan = onLogPlan)
                     Screen.SETTINGS -> SettingsScreen(allData, onLocationChanged)
                 }

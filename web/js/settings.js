@@ -5,6 +5,7 @@ import { signOut, syncNow, changeEmail, setNewPassword, confirmPassword, deleteA
 import { publishLibrary } from './library.js';
 import { pushSupported, enablePush, disablePush, currentSubscription, requestServer, lastRun, isIos, isStandalone } from './push.js';
 import { ZoneDialog } from './dialogs.js';
+import { soilOf } from './irrigation.js';
 import { TREND_RANGES } from './trends.js';
 import { searchPlaces, nameFor, currentPosition, geoSupported } from './geo.js';
 
@@ -130,6 +131,8 @@ function PushCard({ s }) {
     <${Switch} title="Fertiliser & amendments" sub="When an input with a reminder is due" checked=${s.inputNotify} onChange=${v => setS(x => ({ ...x, inputNotify: v }))} />
     <${Switch} title="Weather alerts" sub="Frost, heat (38°C+), heavy rain near a PGR due date" checked=${s.weatherAlerts} onChange=${v => setS(x => ({ ...x, weatherAlerts: v }))} />
     <${Switch} title="Seasonal timing alerts" sub="Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window" checked=${s.soilAlerts} onChange=${v => setS(x => ({ ...x, soilAlerts: v }))} />
+    <${Switch} title="Watering days" sub="Morning reminder when the watering plan says to water" checked=${s.waterNotify !== false} onChange=${v => setS(x => ({ ...x, waterNotify: v }))} />
+    ${s.waterNotify !== false && html`<${Select} label="Watering reminder time" options=${[...Array(9).keys()].map(i => i + 4)} value=${s.waterHour ?? 6} display=${hourLabel} onChange=${h => setS(x => ({ ...x, waterHour: h }))} />`}
     <${Switch} title="Smart mow reminder" sub="On the day the mowing guide says the grass needs a cut (one-third rule)" checked=${!!s.mowReminderSmart} onChange=${v => setS(x => ({ ...x, mowReminderSmart: v }))} />
     <div class="row top mt">${!s.mowReminderSmart && html`<${SettingNumber} label="Mow reminder after" value=${s.mowReminderDays} suffix="days" supporting="0 = off" min=${0} max=${60} decimal=${false} onSet=${v => setS(x => ({ ...x, mowReminderDays: Math.round(v) }))} />`}
       <${Select} label="Daily check time" options=${[...Array(17).keys()].map(i => i + 5)} value=${s.notifyHour} display=${hourLabel} onChange=${h => setS(x => ({ ...x, notifyHour: h }))} /></div>
@@ -216,8 +219,8 @@ export function SettingsScreen({ data, onLocationChanged }) {
       <p class="tiny muted">Daily GDD = max(0, (max temp + min temp) ÷ 2 − base). Summed from the day of application.</p>
     <//>
     <${Card} title="Lawn zones" icon="layers" action=${html`<button class="btn text" onClick=${() => setZone({ id: 0, name: '', areaM2: 50 })}>Add</button>`}>
-      <p class="small muted">Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, grass type, PGR cycle and logs. Entries logged to "All zones" count for every zone.</p>
-      ${zoneList(data).map(z => html`<div class="list-item"><div class="grow"><div>${z.name}</div><div class="small muted">${num(z.areaM2)} m²${multiZone(data) ? ' · ' + zoneGrassLabel(z, s) : ''}</div></div>
+      <p class="small muted">Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, grass type, PGR cycle, watering plan and logs. Entries logged to "All zones" count for every zone.</p>
+      ${zoneList(data).map(z => html`<div class="list-item"><div class="grow"><div>${z.name}</div><div class="small muted">${num(z.areaM2)} m²${multiZone(data) ? ' · ' + zoneGrassLabel(z, s) : ''} · ${soilOf(z.soil).label} soil${z.sprinklerMmHr > 0 ? ` · ${num(z.sprinklerMmHr, 1)} mm/h` : ''}</div></div>
         <button class="iconbtn" onClick=${() => setZone(z)}><${Icon} name="pencil" /></button>
         ${zoneList(data).length > 1 && html`<button class="iconbtn" onClick=${() => update(d => {
           const fix = id => (id === z.id ? ALL_ZONES : id);

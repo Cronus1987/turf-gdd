@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.23
+- **Irrigation scheduler.** Home now tells you when to water and how much, for the zone you're looking at, in place of the 7-day water balance tile. It reads like "23 mm today, about 77 min at 18 mm/h", with a dot for each of the next 7 days (teal = water, blue = rain due) and a **Done** button that logs the irrigation in one tap. Tap the tile for the 14-day plan and how full the soil is each morning.
+- **How it works**: each zone keeps a daily soil-water bucket. It loses the lawn's water use (evaporation, ET0, × 0.6 for warm-season grass or × 0.8 for cool-season) and gains rain and the irrigation you log. When the root zone is half dry, it says to water enough to fill it again. It uses the 16-day forecast the app already downloads. Rain under 2 mm doesn't count, and forecast rain only counts at 60% chance or more. When rain due in the next two days will top the soil back up, it says wait.
+- **Per-zone watering settings** in Settings > Lawn zones: soil type (sandy, loam or clay sets how much water the soil holds), sprinkler rate in mm/h (to show minutes) and watering days (for water restrictions or a set roster).
+- **Watering reminder**: a notification on the morning of a watering day, at 6 am by default (Settings > Notifications > Watering days). The iPad needs the reminder function updated first (see docs/IPAD-SETUP.md, "Updating to 2.19").
+- Trends > History shows the watering plan for the next 7 days under Rain & irrigation.
+- Same on the phone and the iPad.
+
 ## 2.22
 - **Disease risk on Home.** A new **Disease risk** card under Spray conditions shows one line per disease with today's risk (low, moderate or high) and a dot for each of the next 5 days. Tap a disease to see why it's flagged, the next few days with the numbers behind them, and what to do when it's high.
 - **Dollar spot** uses the published Smith-Kerns model: the 5-day average humidity and temperature give a % chance, high at 20% (you can change this in Settings). It was built on bentgrass, so on couch it's a guide.

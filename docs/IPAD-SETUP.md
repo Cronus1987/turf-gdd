@@ -62,6 +62,10 @@ Do these once, in this order. Your data and notifications carry on as before.
 1. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the three parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off. No SQL changes this time.
 2. Without this the Disease risk card still works on the iPad, but disease alerts only come from the phone.
 
+## Updating to 2.23 (watering reminders)
+1. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the three parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off. No SQL changes this time.
+2. Until you do this, the iPad shows the watering plan but doesn't send the morning watering reminder.
+
 ## How it works
 - Each log entry, product, zone and the shared settings is one row in the `records` table. Row-level security means an account can only read and write its own rows. Photos go to a private `photos` storage bucket.
 - Shared product library: the `library_products` table. Every signed-in account can read it, and nobody can write to it directly. The owner (`library_owner` in `app_config`) replaces it with `publish_library()`, which the apps call from Settings. Users' copies of library products are ordinary rows in their own `records`.

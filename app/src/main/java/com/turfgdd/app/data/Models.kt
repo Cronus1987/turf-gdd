@@ -22,6 +22,9 @@ data class Settings(
     val inputNotify: Boolean = true,
     val weatherAlerts: Boolean = true,
     val mowReminderDays: Int = 0,
+    /** Morning reminder on watering days from the irrigation scheduler, at [waterHour]. */
+    val waterNotify: Boolean = true,
+    val waterHour: Int = 6,
     val defaultMowHeightMm: Double = 15.0, // no longer used (2.19 mowing guide uses mowHeightMm)
     /** Lawn cut height for the mowing guide. 0 = the grass type's guide height. */
     val mowHeightMm: Double = 0.0,
@@ -72,6 +75,11 @@ data class Zone(
     val modelPreset: String = "",
     val baseTempC: Double? = null,
     val reapplyGdd: Double? = null,
+    /** Irrigation scheduler: soil type id (sandy, loam, clay; blank = loam), sprinkler rate (0 = unknown) and
+     *  allowed watering days (0 = Monday … 6 = Sunday; empty = any day). */
+    val soil: String = "",
+    val sprinklerMmHr: Double = 0.0,
+    val waterDays: List<Int> = emptyList(),
     /** Cut height for the mowing guide; null = lawn cut height / grass guide. */
     val mowHeightMm: Double? = null,
 ) {
