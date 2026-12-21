@@ -199,7 +199,7 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
     var form by remember { mutableStateOf(initial?.form ?: InputForm.GRANULAR) }
     var category by remember { mutableStateOf(InputCategory.of(initial?.category ?: InputCategory.FERT_GRANULAR.name)) }
     var product by remember { mutableStateOf(initial?.product ?: "") }
-    var rate by remember { mutableStateOf(initial?.rate?.let { num(it, 3) } ?: "") }
+    var rate by remember { mutableStateOf(initial?.rate?.takeIf { title == null || it > 0 }?.let { num(it, 3) } ?: "") }
     var unit by remember { mutableStateOf(initial?.rateUnit ?: "g/m²") }
     var npk by remember { mutableStateOf(initial?.npk ?: "") }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
