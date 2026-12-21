@@ -20,7 +20,7 @@ Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`),
 The icon is a grass tuft inside a growth ring on a dark green tile. Android uses an adaptive icon (`app/src/main/res/mipmap-*/ic_launcher_foreground.png` and `ic_launcher_monochrome.png` for themed icons, background colour `ic_launcher_background`). The web app uses `web/icons/` (`icon-192.png` and `icon-512.png` with rounded corners, full-square `icon-512-maskable.png` and `apple-touch-icon.png`).
 
 ## Home screen
-Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and Trends, the Log mow / input / irrigation buttons, today's tiles (min/max, soil temp, growth potential, 7-day water balance), spray conditions, the 14-day forecast, Upcoming reminders, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
+Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and Trends, the Log mow / input / irrigation buttons, today's tiles (min/max, soil temp, growth potential, next watering), spray conditions, the 14-day forecast, Upcoming reminders, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
 
 ## Features
 
@@ -45,7 +45,8 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 
 ### Lawn records
 - **Mowing log** (date, height in mm, clippings) with an optional mow reminder.
-- **Irrigation log** (mm) feeding a 7-day water balance (rain + irrigation − 0.6 × ET₀).
+- **Irrigation log** (mm).
+- **Irrigation scheduler**: a daily soil-water bucket for each zone. It loses ET₀ × 0.6 (warm-season) or × 0.8 (cool-season) each day and gains rain (2 mm or more, and 60%+ chance for forecasts) and logged irrigation. When the root zone is half dry it says "Water X mm on <day>", enough to fill it back up, using the 16-day forecast. It waits when rain due in the next two days will do the job. Each zone has a soil type (sandy, loam or clay sets the bucket size), an optional sprinkler rate (shows minutes) and optional watering days. The Home tile shows the next watering, 7 day dots and a **Done** button that logs it; tap it for the 14-day plan. Trends > History shows the plan for the next 7 days. A morning reminder (default 6 am) goes out on watering days.
 - **Photos** on any entry, from the gallery or the camera.
 - **Calendar** of everything logged plus upcoming due dates. With more than one zone, each entry for the picked day has a small tag with the zone name and its Home gauge colour.
 - **Lawn report**: tap **Create report** at the top of Logs (or the report icon on Trends and Logs) to make a professional PDF to share. Pick the dates (last 30 days, this month, this season, last 90 days, year to date or custom), all areas or one zone, and tick the sections you want: summary tiles and highlights, PGR program, inputs, nitrogen budget, mowing, weather (vs the 10-year normal), irrigation and water balance (rain + irrigation vs ET₀), spray record (wind, temperature and rain on each spray day), costs, photos, what's coming up and your notes. Options: compare with the same dates last year, break down by area, Detailed / One page / Table only, and a title, "prepared by" and "prepared for". Preview it, then share it through the phone's share sheet or save it on the iPad.
