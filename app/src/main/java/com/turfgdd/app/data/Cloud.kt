@@ -84,7 +84,7 @@ data class LibraryState(
 object Cloud {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true; isLenient = true }
     private val DEVICE_SETTINGS = setOf("themeMode", "dynamicColor", "autoBackup", "backupTreeUri", "lastAutoBackup", "selectedZoneId")
-    private val LIST_KINDS = listOf("zone", "product", "primo", "mow", "input", "water")
+    private val LIST_KINDS = listOf("zone", "product", "primo", "mow", "input", "water", "plan")
 
     private lateinit var file: File
     private lateinit var libFile: File
@@ -332,6 +332,7 @@ object Cloud {
         d.mows.forEach { m["mow/${it.id}"] = json.encodeToJsonElement(it) }
         d.inputs.forEach { m["input/${it.id}"] = json.encodeToJsonElement(it) }
         d.water.forEach { m["water/${it.id}"] = json.encodeToJsonElement(it) }
+        d.plan.forEach { m["plan/${it.id}"] = json.encodeToJsonElement(it) }
         return m
     }
 
@@ -353,6 +354,7 @@ object Cloud {
             "mow" -> d.copy(mows = d.mows.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<MowEntry>(data)))
             "input" -> d.copy(inputs = d.inputs.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<InputEntry>(data)))
             "water" -> d.copy(water = d.water.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<WaterEntry>(data)))
+            "plan" -> d.copy(plan = d.plan.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<PlanItem>(data)))
             else -> d
         }
     }
