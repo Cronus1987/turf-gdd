@@ -1,9 +1,12 @@
 import { html, useState, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Segments, PhotoEditor, parseNum, Modal, Icon } from './ui.js';
-import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, sortProducts, productLabel, searchProducts, parseN, productKgPer100, inputCost, productNeeded, fmtAmount, MODEL_PRESETS, presetOf, zoneModel } from './engine.js';
+import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, sortProducts, productLabel, searchProducts, parseN, productKgPer100, inputCost, productNeeded, fmtAmount, MODEL_PRESETS, presetOf, zoneModel, mowProfile, targetHeight, mowRangeText } from './engine.js';
 import { today } from './store.js';
+import { SOILS, soilOf, WATER_DOW } from './irrigation.js';
 import { visibleLibrary, needsLabelCheck } from './library.js';
 import { StockAfterLine } from './stock.js';
 import { stockOf, oneApplication, stocktake, fmt } from './engine.js';
+import { StressLogWarning } from './alerts.js';
+import { Hold, Stress } from './engine.js';
 
 /** Bright amber banner shown whenever a rate comes from a brand's website (shared library products). */
 export function LabelWarning() {
@@ -18,7 +21,7 @@ function ZoneField({ all, zoneId, onChange }) {
 }
 const modeLabel = m => (m === ReminderMode.NONE ? 'None' : m === ReminderMode.MANUAL ? 'Manual' : 'Auto');
 
-export function PrimoDialog({ initial, all, zone, settings, lastRate, onSave, onClose }) {
+export function PrimoDialog({ initial, all, wx, zone, settings, lastRate, onSave, onClose }) {
   const [date, setDate] = useState(initial ? initial.date : today());
   const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all, zone));
   const def = initial ? initial.rateMlPer100m2 : lastRate ?? (settings.defaultRateMl > 0 ? settings.defaultRateMl : null);
@@ -33,6 +36,7 @@ export function PrimoDialog({ initial, all, zone, settings, lastRate, onSave, on
   return html`<${EntryDialog} title=${initial ? 'Edit application' : 'Log PGR'} canSave=${ok} onClose=${onClose}
     onSave=${() => onSave({ id: entryId, date, rateMlPer100m2: r, areaM2: a, notes: notes.trim(), zoneId, photos })}>
     <${DateField} label="Date applied" value=${date} onInput=${setDate} />
+    ${!initial && html`<${StressLogWarning} all=${all} wx=${wx} zoneId=${zoneId} date=${date} hold=${Hold.PGR} />`}
     <${ZoneField} all=${all} zoneId=${zoneId} onChange=${z => { setZone(z); setArea(num(areaFor(all, z))); }} />
     <${NumberField} label="Rate" value=${rate} onInput=${setRate} suffix="mL / 100 m²" />
     <${NumberField} label="Area treated" value=${area} onInput=${setArea} suffix="m²" />
@@ -60,6 +64,9 @@ export function MowDialog({ initial, all, zone, defaultHeight, onSave, onClose }
     <${DateField} label="Date mowed" value=${date} onInput=${setDate} />
     <${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />
     <${NumberField} label="Height of cut" value=${height} onInput=${setHeight} suffix="mm" />
+    ${(() => { const zn = zoneList(all).find(x => x.id === zoneId) || currentZone(all);
+      const mp = mowProfile(multiZone(all) ? zoneModel(all.settings, zn) : all.settings);
+      return html`<p class="tiny muted">Suggested ${num(targetHeight(all, zn), 0)} mm (${mp.grass.toLowerCase()} guide ${mowRangeText(mp)}). Take off no more than a third of the leaf at once.</p>`; })()}
     <label class="switch"><div class="grow">Clippings collected</div><input type="checkbox" checked=${clip} onChange=${e => setClip(e.target.checked)} /></label>
     <${TextArea} label="Notes" value=${notes} onInput=${setNotes} />
     <${PhotoEditor} photos=${photos} onChange=${setPhotos} />
@@ -85,14 +92,14 @@ function NeededBox({ need }) {
     <table class="need"><tbody>${need.rows.map(z => row(z.name, z.areaM2, z.qty, z.cost))}${row('Total', need.total.areaM2, need.total.qty, need.total.cost, true)}</tbody></table>${packs}</div>`;
 }
 
-export function InputDialog({ initial, all, zone, library = [], recent, onSave, onClose }) {
+export function InputDialog({ initial, all, wx, zone, library = [], recent, onSave, onClose, title }) {
   const [date, setDate] = useState(initial ? initial.date : today());
   const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all, zone));
   const [productId, setProductId] = useState(initial ? initial.productId || 0 : 0);
   const [form, setForm] = useState(initial ? initial.form || InputForm.GRANULAR : InputForm.GRANULAR);
   const [category, setCategory] = useState(categoryOf(initial ? initial.category : 'FERT_GRANULAR'));
   const [product, setProduct] = useState(initial ? initial.product : '');
-  const [rate, setRate] = useState(initial ? num(initial.rate, 3) : '');
+  const [rate, setRate] = useState(initial && !(title && !initial.rate) ? num(initial.rate, 3) : ''); // a planned item with no rate starts blank
   const [unit, setUnit] = useState(initial ? initial.rateUnit || 'g/m²' : 'g/m²');
   const [npk, setNpk] = useState(initial ? initial.npk || '' : '');
   const [notes, setNotes] = useState(initial ? initial.notes || '' : '');
@@ -120,13 +127,14 @@ export function InputDialog({ initial, all, zone, library = [], recent, onSave, 
     onSave({ id: entryId, date, form, category: category.name, product: product.trim(), rate: r, rateUnit: unit, npk: npk.trim(), notes: notes.trim(),
       reminderMode: mode, intervalDays: iv > 0 ? iv : 0, reminderDone: initial ? !!initial.reminderDone : false, zoneId, photos, productId: np ? np.id : productId }, np);
   };
-  return html`<${EntryDialog} title=${initial ? 'Edit entry' : 'Log fertiliser / amendment'} canSave=${!!ok} onSave=${save} onClose=${onClose}>
+  return html`<${EntryDialog} title=${title || (initial ? 'Edit entry' : 'Log fertiliser / amendment')} canSave=${!!ok} onSave=${save} onClose=${onClose}>
     ${choices.length ? html`<${ProductSearch} products=${choices} selected=${lib} onPick=${fill} onClear=${() => setProductId(0)} />`
       : html`<p class="small muted">Your product library is empty. Add products in Logs > Products (or import a spreadsheet there) to pick them here.</p>`}
     ${needsLabelCheck(lib) && html`<${LabelWarning} />`}
     ${!choices.length && !initial && recent.length > 0 && html`<div><div class="label muted mb">Repeat a previous product</div><div class="row wrap">
         ${recent.slice(0, 6).map(p => html`<button class="chip" onClick=${() => fill({ ...p, id: 0 })}>${p.product}</button>`)}</div></div>`}
     <${DateField} label="Date applied" value=${date} onInput=${setDate} />
+    ${!initial && html`<${StressLogWarning} all=${all} wx=${wx} zoneId=${zoneId} date=${date} hold=${Stress.holdOf(category.name, form)} />`}
     <${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />
     <${Segments} options=${InputForm.all} value=${form} onChange=${f => { setForm(f); if (f === InputForm.LIQUID && unit.startsWith('g')) setUnit('mL/100 m²'); }} />
     <${Select} label="Type" options=${CATEGORIES} value=${category} display=${c => c.label} onChange=${setCategory} />
@@ -241,18 +249,36 @@ export function ZoneDialog({ zone, lawn, showGrass = true, onSave, onClose }) {
   const zb = parseNum(zBase), zi = parseNum(zInt);
   const custom = grass && grass.id === 'custom';
   const customOk = !custom || (zb >= -5 && zb <= 20 && zi >= 20 && zi <= 2000);
+  const [mow, setMow] = useState(zone.mowHeightMm ? num(zone.mowHeightMm) : '');
+  const zm = mow.trim() ? parseNum(mow) : null;
+  const mowOk = !mow.trim() || (zm >= 1 && zm <= 200);
+  const mp = mowProfile(grass ? { ...lawn, modelPreset: grass.id, baseTempC: custom && zb != null ? zb : grass.base } : lawn);
+  const [soil, setSoil] = useState(soilOf(zone.soil));
+  const [rate, setRate] = useState(zone.sprinklerMmHr > 0 ? num(zone.sprinklerMmHr, 1) : '');
+  const [days, setDays] = useState(zone.waterDays || []);
+  const r = parseNum(rate);
   const save = () => onSave({ ...zone, name: name.trim(), areaM2: a, modelPreset: grass ? grass.id : '',
-    baseTempC: !grass ? null : custom ? zb : grass.base, reapplyGdd: !grass ? null : custom ? zi : grass.threshold });
+    baseTempC: !grass ? null : custom ? zb : grass.base, reapplyGdd: !grass ? null : custom ? zi : grass.threshold, mowHeightMm: zm,
+    soil: soil.id, sprinklerMmHr: r > 0 ? r : 0, waterDays: [...days].sort() });
   return html`<${Modal} title=${zone.id ? 'Edit zone' : 'Add zone'} onClose=${onClose} actions=${html`
     <button class="btn text" onClick=${onClose}>Cancel</button>
-    <button class="btn text" disabled=${!name.trim() || !(a > 0) || !customOk} onClick=${save}>Save</button>`}>
+    <button class="btn text" disabled=${!name.trim() || !(a > 0) || !customOk || !mowOk} onClick=${save}>Save</button>`}>
     <${TextField} label="Name" value=${name} onInput=${setName} />
     <${NumberField} label="Area" value=${area} onInput=${setArea} suffix="m²" />
     ${showGrass && html`<${Select} label="Grass type" options=${[null, ...MODEL_PRESETS]} value=${grass}
       display=${p => (p ? p.label : `Lawn default (${presetOf(lawn.modelPreset).short})`)} onChange=${setGrass} />
     ${custom && html`<div class="row top"><${NumberField} label="Base temp" value=${zBase} onInput=${setZBase} suffix="°C" />
       <${NumberField} label="Reapply at" value=${zInt} onInput=${setZInt} suffix="GDD" /></div>`}
-    <p class="tiny muted">${(grass || presetOf(lawn.modelPreset)).note}</p>`}
+    <p class="tiny muted">${(grass || presetOf(lawn.modelPreset)).note}</p>
+    <${NumberField} label="Cut height" value=${mow} onInput=${setMow} suffix="mm" />
+    <p class="tiny muted">For the mowing guide. Blank = ${!grass && lawn.mowHeightMm > 0 ? `lawn cut height (${num(lawn.mowHeightMm)} mm)` : `${mp.grass.toLowerCase()} guide (${mp.defaultMm} mm, range ${mowRangeText(mp)})`}.</p>`}
+    <div class="label muted mt">Watering plan</div>
+    <${Select} label="Soil" options=${SOILS} value=${soil} display=${x => x.label} onChange=${setSoil} />
+    <p class="tiny muted">${soil.note}</p>
+    <${NumberField} label="Sprinkler rate (optional)" value=${rate} onInput=${setRate} suffix="mm/h" supporting="Run the sprinkler 15 min into a few tuna cans, then multiply the mm by 4" />
+    <div class="small">Watering days</div>
+    <div class="chips">${WATER_DOW.map((d, i) => html`<button class=${'chip' + (days.includes(i) ? ' on' : '')} onClick=${() => setDays(days.includes(i) ? days.filter(x => x !== i) : [...days, i])}>${d}</button>`)}</div>
+    <p class="tiny muted">${days.length ? 'Watering only goes on these days.' : 'None picked: any day.'} Use this for water restrictions or a set roster.</p>
   <//>`;
 }
 

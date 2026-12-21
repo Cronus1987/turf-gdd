@@ -1,10 +1,11 @@
 import { html, useState, useEffect, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, Modal, toast } from './ui.js';
-import { num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel } from './engine.js';
+import { num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel, mowProfile, mowRangeText, DISEASES, DEFAULT_DOLLAR_SPOT_PCT } from './engine.js';
 import { state, update, replaceData } from './store.js';
 import { signOut, syncNow, changeEmail, setNewPassword, confirmPassword, deleteAccount, sb, reloadLibrary } from './sync.js';
 import { publishLibrary } from './library.js';
 import { pushSupported, enablePush, disablePush, currentSubscription, requestServer, lastRun, isIos, isStandalone } from './push.js';
 import { ZoneDialog } from './dialogs.js';
+import { soilOf } from './irrigation.js';
 import { TREND_RANGES } from './trends.js';
 import { searchPlaces, nameFor, currentPosition, geoSupported } from './geo.js';
 
@@ -128,9 +129,12 @@ function PushCard({ s }) {
     <hr />
     <${Switch} title="PGR reapply" sub="Early warning and when the interval is reached" checked=${s.primoNotify} onChange=${v => setS(x => ({ ...x, primoNotify: v }))} />
     <${Switch} title="Fertiliser & amendments" sub="When an input with a reminder is due" checked=${s.inputNotify} onChange=${v => setS(x => ({ ...x, inputNotify: v }))} />
-    <${Switch} title="Weather alerts" sub="Frost, heat (38°C+), heavy rain near a PGR due date" checked=${s.weatherAlerts} onChange=${v => setS(x => ({ ...x, weatherAlerts: v }))} />
+    <${Switch} title="Weather alerts" sub="Frost and heat the day before (with what to hold off on), heavy rain near a PGR due date" checked=${s.weatherAlerts} onChange=${v => setS(x => ({ ...x, weatherAlerts: v }))} />
     <${Switch} title="Seasonal timing alerts" sub="Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window" checked=${s.soilAlerts} onChange=${v => setS(x => ({ ...x, soilAlerts: v }))} />
-    <div class="row top mt"><${SettingNumber} label="Mow reminder after" value=${s.mowReminderDays} suffix="days" supporting="0 = off" min=${0} max=${60} decimal=${false} onSet=${v => setS(x => ({ ...x, mowReminderDays: Math.round(v) }))} />
+    <${Switch} title="Watering days" sub="Morning reminder when the watering plan says to water" checked=${s.waterNotify !== false} onChange=${v => setS(x => ({ ...x, waterNotify: v }))} />
+    ${s.waterNotify !== false && html`<${Select} label="Watering reminder time" options=${[...Array(9).keys()].map(i => i + 4)} value=${s.waterHour ?? 6} display=${hourLabel} onChange=${h => setS(x => ({ ...x, waterHour: h }))} />`}
+    <${Switch} title="Smart mow reminder" sub="On the day the mowing guide says the grass needs a cut (one-third rule)" checked=${!!s.mowReminderSmart} onChange=${v => setS(x => ({ ...x, mowReminderSmart: v }))} />
+    <div class="row top mt">${!s.mowReminderSmart && html`<${SettingNumber} label="Mow reminder after" value=${s.mowReminderDays} suffix="days" supporting="0 = off" min=${0} max=${60} decimal=${false} onSet=${v => setS(x => ({ ...x, mowReminderDays: Math.round(v) }))} />`}
       <${Select} label="Daily check time" options=${[...Array(17).keys()].map(i => i + 5)} value=${s.notifyHour} display=${hourLabel} onChange=${h => setS(x => ({ ...x, notifyHour: h }))} /></div>
     <p class="tiny muted">These settings are shared with the Android app.</p>
   <//>`;
@@ -215,8 +219,8 @@ export function SettingsScreen({ data, onLocationChanged }) {
       <p class="tiny muted">Daily GDD = max(0, (max temp + min temp) ÷ 2 − base). Summed from the day of application.</p>
     <//>
     <${Card} title="Lawn zones" icon="layers" action=${html`<button class="btn text" onClick=${() => setZone({ id: 0, name: '', areaM2: 50 })}>Add</button>`}>
-      <p class="small muted">Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, grass type, PGR cycle and logs. Entries logged to "All zones" count for every zone.</p>
-      ${zoneList(data).map(z => html`<div class="list-item"><div class="grow"><div>${z.name}</div><div class="small muted">${num(z.areaM2)} m²${multiZone(data) ? ' · ' + zoneGrassLabel(z, s) : ''}</div></div>
+      <p class="small muted">Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, grass type, PGR cycle, watering plan and logs. Entries logged to "All zones" count for every zone.</p>
+      ${zoneList(data).map(z => html`<div class="list-item"><div class="grow"><div>${z.name}</div><div class="small muted">${num(z.areaM2)} m²${multiZone(data) ? ' · ' + zoneGrassLabel(z, s) : ''} · ${soilOf(z.soil).label} soil${z.sprinklerMmHr > 0 ? ` · ${num(z.sprinklerMmHr, 1)} mm/h` : ''}</div></div>
         <button class="iconbtn" onClick=${() => setZone(z)}><${Icon} name="pencil" /></button>
         ${zoneList(data).length > 1 && html`<button class="iconbtn" onClick=${() => update(d => {
           const fix = id => (id === z.id ? ALL_ZONES : id);
@@ -231,11 +235,24 @@ export function SettingsScreen({ data, onLocationChanged }) {
         supporting=${`0 = default ${num(DEFAULT_N_TARGET)} kg (Lawn Solutions Australia's maximum for TifTuf)`} onSet=${v => setS(x => ({ ...x, nTargetKgPer100m2: v }))} />
       <div class="mt"><${Select} label="Season starts" options=${[...Array(12).keys()].map(i => i + 1)} value=${s.nSeasonStartMonth} display=${fmt.month} onChange=${v => setS(x => ({ ...x, nSeasonStartMonth: v }))} /></div>
     <//>
+    <${Card} title="Heat and frost stress" icon="thermometer">
+      <${Switch} title="Stress watch" sub="Home card, forecast markers, log warnings and notifications" checked=${s.stressAlerts} onChange=${v => setS(x => ({ ...x, stressAlerts: v }))} />
+      ${s.stressAlerts && html`<div class="col mt">
+        <${SettingNumber} label="Hold herbicide from" value=${s.herbHeatC} suffix="°C high" min=${20} max=${50} onSet=${v => setS(x => ({ ...x, herbHeatC: v }))} />
+        <${SettingNumber} label="Hold PGR from" value=${s.pgrHeatC} suffix="°C high" min=${20} max=${50} onSet=${v => setS(x => ({ ...x, pgrHeatC: v }))} />
+        <${SettingNumber} label="Hold liquid fertiliser and iron from" value=${s.liquidHeatC} suffix="°C high" min=${20} max=${50} onSet=${v => setS(x => ({ ...x, liquidHeatC: v }))} />
+        <${SettingNumber} label="Hold granular fertiliser from" value=${s.granularHeatC} suffix="°C high" supporting="Unless you water it in" min=${20} max=${50} onSet=${v => setS(x => ({ ...x, granularHeatC: v }))} />
+        <${SettingNumber} label="Frost at or below" value=${s.frostC} suffix="°C low" supporting="Holds PGR, herbicide and liquid fertiliser" min=${-10} max=${10} onSet=${v => setS(x => ({ ...x, frostC: v }))} />
+      </div>
+      <p class="tiny muted">Counts the day you apply and the 2 days after. Zones with a cool-season grass hold 4°C lower.</p>`}
+    <//>
     <${Card} title="Lawn & product" icon="sprout"><div class="col">
       <${SettingNumber} label="Usual PGR rate" value=${s.defaultRateMl} suffix="mL/100 m²" supporting="Pre-fills new applications. 0 = use last rate" min=${0} onSet=${v => setS(x => ({ ...x, defaultRateMl: v }))} />
       <${SettingNumber} label="Product concentration" value=${s.primoConcGPerL} suffix="g/L TE" min=${1} onSet=${v => setS(x => ({ ...x, primoConcGPerL: v }))} />
       <${SettingNumber} label="PGR price" value=${s.primoPricePerL} suffix="$ per litre" supporting="Optional, for season cost. 0 = off" min=${0} onSet=${v => setS(x => ({ ...x, primoPricePerL: v }))} />
-      <${SettingNumber} label="Usual mowing height" value=${s.defaultMowHeightMm} suffix="mm" min=${1} onSet=${v => setS(x => ({ ...x, defaultMowHeightMm: v }))} />
+      ${(() => { const mp = mowProfile(s); return html`<${SettingNumber} label="Cut height" value=${s.mowHeightMm || 0} suffix="mm" min=${0} max=${200}
+        supporting=${`For the mowing guide. 0 = ${mp.grass.toLowerCase()} guide (${mp.defaultMm} mm, range ${mowRangeText(mp)})${multiZone(data) ? '. Zones can have their own.' : ''}`}
+        onSet=${v => setS(x => ({ ...x, mowHeightMm: v }))} />`; })()}
     </div><//>
     <${Card} title="Spray windows" icon="wind">
       <p class="small muted">When you usually spray liquids. The traffic light on the home screen rates these times.</p>
@@ -245,6 +262,14 @@ export function SettingsScreen({ data, onLocationChanged }) {
         <${Select} label="to" options=${times} value=${s.pmEndMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, pmEndMin: v }))} /></div>
       <div class="mt"><${SettingNumber} label="Max wind speed" value=${s.maxWindKmh} suffix="km/h" supporting="Red above this; amber above 75% of it, or when gusty" min=${5} max=${60} onSet=${v => setS(x => ({ ...x, maxWindKmh: v }))} /></div>
       <${Switch} title="Good spray window alerts" sub="When PGR or a liquid input is due within 3 days and a green window is coming up" checked=${s.sprayAlerts} onChange=${v => setS(x => ({ ...x, sprayAlerts: v }))} />
+    <//>
+    <${Card} title="Disease risk" icon="triangle-alert">
+      <p class="small muted">The Home card rates fungal disease risk from humidity and temperature. Brown patch shows for cool-season grass and large patch for warm-season grass.</p>
+      ${DISEASES.map(dz => { const off = String(s.diseaseOff || '').split(',').filter(Boolean); return html`<${Switch} title=${dz.name} checked=${!off.includes(dz.id)}
+        onChange=${v => setS(x => { const o = String(x.diseaseOff || '').split(',').filter(id => id && id !== dz.id); return { ...x, diseaseOff: (v ? o : [...o, dz.id]).join(',') }; })} />`; })}
+      <div class="mt"><${SettingNumber} label="Dollar spot alert at" value=${s.dollarSpotPct} suffix="% chance" min=${5} max=${60} decimal=${false}
+        supporting=${`Smith-Kerns model. ${DEFAULT_DOLLAR_SPOT_PCT}% is the published threshold; lower warns earlier`} onSet=${v => setS(x => ({ ...x, dollarSpotPct: Math.round(v) }))} /></div>
+      <${Switch} title="Disease risk alerts" sub="A notification when a disease turns high within the next 3 days" checked=${s.diseaseAlerts} onChange=${v => setS(x => ({ ...x, diseaseAlerts: v }))} />
     <//>
     <${Card} title="Trends & appearance" icon="palette">
       <${Select} label="Default trend range" options=${TREND_RANGES.map(r => r[0])} value=${s.defaultTrendDays} display=${d => (TREND_RANGES.find(r => r[0] === d) || [0, `${d} d`])[1]} onChange=${v => setS(x => ({ ...x, defaultTrendDays: v }))} />

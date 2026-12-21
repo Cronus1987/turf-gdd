@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.ALL_ZONES
 import com.turfgdd.app.data.AppData
 import com.turfgdd.app.gdd.Engine
+import com.turfgdd.app.gdd.end
+import com.turfgdd.app.gdd.planDate
+import com.turfgdd.app.gdd.start
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -32,7 +35,8 @@ import java.time.format.DateTimeFormatter
 /** Zone tag on a calendar entry: zone name + its Home gauge colour (null colour = "All zones"). */
 private data class ZoneTag(val name: String, val color: Color?)
 
-private data class CalEvent(val color: Color, val text: String, val planned: Boolean, val photos: List<String> = emptyList(), val zone: ZoneTag? = null)
+private data class CalEvent(val color: Color, val text: String, val planned: Boolean, val photos: List<String> = emptyList(), val zone: ZoneTag? = null,
+                            val plan: com.turfgdd.app.data.PlanItem? = null)
 
 private fun zoneTag(all: AppData, id: Long): ZoneTag? {
     if (!all.multiZone) return null
@@ -58,11 +62,23 @@ private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine): M
     val pred = if (data.allAreas) all.zoneList().map { engine.cycle(all.forZone(it)) to it.id } else listOf(engine.cycle(data) to zoneId)
     pred.forEach { (c, id) -> c.predicted?.let { if (!it.isBefore(engine.today)) add(it, CalEvent(cPrimo, "PGR reapply due (predicted)", true, zone = zt(id))) } }
     engine.activeDues(data).forEach { d -> d.date?.let { add(it, CalEvent(cInput, "${d.entry.product} due", true, zone = zt(d.entry.zoneId))) } }
+    // Season planner: items still to do (with Log it), and the PGR window opening and closing.
+    data.plan.forEach { p ->
+        val k = com.turfgdd.app.gdd.PlanKind.of(p.kind)
+        if (k == com.turfgdd.app.gdd.PlanKind.PGR) {
+            add(p.start, CalEvent(cPrimo, "PGR window opens (planned)", true, zone = zt(p.zoneId)))
+            add(p.end, CalEvent(cPrimo, "PGR window closes (planned)", true, zone = zt(p.zoneId)))
+        } else {
+            val d = engine.planDate(p).date
+            if (com.turfgdd.app.gdd.matchEntry(p, data.inputs, d) == null)
+                add(d, CalEvent(cInput, "Planned: ${k.label.lowercase()}" + (p.product.ifBlank { null }?.let { " ($it)" } ?: ""), true, zone = zt(p.zoneId), plan = p))
+        }
+    }
     return m
 }
 
 @Composable
-fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine) {
+fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLogPlan: (com.turfgdd.app.data.PlanItem) -> Unit = {}) {
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val ym = YearMonth.parse(month)
     var selected by remember { mutableStateOf(engine.today) }
@@ -144,6 +160,7 @@ fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine) {
                     Spacer(Modifier.width(10.dp))
                     Text(e.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     e.zone?.let { ZoneChip(it) }
+                    e.plan?.let { p -> TextButton(onClick = { onLogPlan(p) }) { Text("Log it") } }
                 }
                 if (e.photos.isNotEmpty()) PhotoStrip(e.photos, 56.dp)
             }

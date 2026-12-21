@@ -24,7 +24,7 @@ import com.turfgdd.app.gdd.Src
 import com.turfgdd.app.gdd.gp
 
 @Composable
-fun ChartsScreen(data: AppData, wx: WeatherCache?, homeEngine: Engine) {
+fun ChartsScreen(data: AppData, wx: WeatherCache?, homeEngine: Engine, zone: com.turfgdd.app.data.Zone? = null) {
     // GDD and growth potential for the grass of the zone being viewed (All areas: the lawn default).
     val engine = homeEngine.forSettings(data.settings)
     var mode by rememberSaveable { mutableIntStateOf(0) }
@@ -42,7 +42,7 @@ fun ChartsScreen(data: AppData, wx: WeatherCache?, homeEngine: Engine) {
         }
         if (!engine.hasWeather) {
             EmptyState(Icons.Filled.CloudOff, "No weather data yet", "Connect to the internet and refresh to load forecasts and history.")
-        } else if (mode == 0) OutlookCharts(data, wx, engine) else HistoryCharts(data, wx, engine)
+        } else if (mode == 0) OutlookCharts(data, wx, engine) else HistoryCharts(data, wx, engine, zone)
         Spacer(Modifier.height(96.dp))
     }
 }
@@ -253,7 +253,7 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
 }
 
 @Composable
-private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
+private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine, zone: com.turfgdd.app.data.Zone? = null) {
     val s = data.settings
     var range by rememberSaveable { mutableIntStateOf(s.defaultTrendDays) }
     RangeChips(trendRanges, range) { range = it }
@@ -346,5 +346,20 @@ private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
         val et = days.sumOf { it.et0 ?: 0.0 }
         Text("Rain ${num(rain, 0)} mm · irrigation ${num(irr.sumOf { it ?: 0.0 }, 0)} mm · evapotranspiration (ET₀) ${num(et, 0)} mm",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val plan = remember(data, wx, zone) { waterPlanLine(data, engine, zone) }
+        if (plan != null) Text(plan, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/** Watering plan for the next 7 days, one part per zone in All areas. */
+private fun waterPlanLine(data: AppData, engine: Engine, zone: com.turfgdd.app.data.Zone?): String? {
+    fun one(d: AppData, z: com.turfgdd.app.data.Zone?): String? {
+        val sm = com.turfgdd.app.gdd.Irrigation.summary(com.turfgdd.app.gdd.Irrigation.plan(engine, d, z), engine.today) ?: return null
+        val n = sm.next ?: return "none needed"
+        return "${sm.waterings} watering${if (sm.waterings > 1) "s" else ""}, ${sm.totalMm} mm (next ${n.mm} mm " +
+            (if (n.date == engine.today) "today" else n.date.format(dayFmt)) + ")"
+    }
+    val parts = if (data.allAreas) data.zoneList().mapNotNull { z -> one(data.forZone(z), z)?.let { "${z.name}: $it" } }
+    else listOfNotNull(one(data, zone))
+    return if (parts.isEmpty()) null else "Watering plan, next 7 days: " + parts.joinToString(" · ")
 }

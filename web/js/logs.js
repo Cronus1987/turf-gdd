@@ -1,14 +1,16 @@
 import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip, Modal, toast } from './ui.js';
 import { readProductFile, mergeProducts } from './importer.js';
-import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts, stockOf, shedList, StockStatus } from './engine.js';
+import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts, mowPlan, targetHeight, currentZone, mowFrequencyText, stockOf, shedList, StockStatus } from './engine.js';
 import { update, state } from './store.js';
 import { visibleLibrary, findProduct, copyOfLibrary } from './library.js';
 import { LibraryProductDialog } from './dialogs.js';
 import { StockTag, stockLine, BoughtMoreDialog, StocktakeDialog } from './stock.js';
 import { COLORS, ZONE_COLORS } from './home.js';
 import { ReportButton } from './reportui.js';
+import { PlannerView } from './planner.js';
+import { planKind, planEnd, planDate, matchEntry } from './engine.js';
 
-export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [0, 'PGR', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
+export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [6, 'Planner', 'calendar-range'], [0, 'PGR', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
 const FAB = { 0: 'Log PGR', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 4: 'Add product' };
 
 function LogCard({ icon, title, tag, stock, line, extra, photos, onClick, onDelete, onCopy, bottom }) {
@@ -40,10 +42,20 @@ function events(data, engine, all, zoneId) {
   const pred = data.allAreas ? zoneList(all).map(z => [engine.cycle(forZone(all, z)), z.id]) : [[engine.cycle(data), zoneId]];
   pred.forEach(([c, id]) => { if (c.predicted && c.predicted >= engine.today) add(c.predicted, { color: CAL.primo, text: 'PGR reapply due (predicted)', planned: true, zone: zt(id) }); });
   engine.activeDues(data).forEach(d => { if (d.date) add(d.date, { color: CAL.input, text: `${d.entry.product} due`, planned: true, zone: zt(d.entry.zoneId) }); });
+  // Season planner: items still to do (with Log it), and the PGR window opening and closing.
+  (data.plan || []).forEach(p => {
+    if (p.kind === 'PGR') {
+      add(p.date, { color: CAL.primo, text: 'PGR window opens (planned)', planned: true, zone: zt(p.zoneId) });
+      add(planEnd(p), { color: CAL.primo, text: 'PGR window closes (planned)', planned: true, zone: zt(p.zoneId) });
+    } else {
+      const d = planDate(engine, p).date;
+      if (!matchEntry(p, data.inputs, d)) add(d, { color: CAL.input, text: `Planned: ${planKind(p).label.toLowerCase()}${p.product ? ` (${p.product})` : ''}`, planned: true, zone: zt(p.zoneId), plan: p });
+    }
+  });
   return m;
 }
 
-function CalendarView({ data, all, engine, zoneId }) {
+function CalendarView({ data, all, engine, zoneId, onLogPlan }) {
   const [month, setMonth] = useState(engine.today.slice(0, 7));
   const [sel, setSel] = useState(engine.today);
   const ev = events(data, engine, all, zoneId);
@@ -74,14 +86,14 @@ function CalendarView({ data, all, engine, zoneId }) {
     <//>
     <${Card} title=${fmt.long(sel)}>
       ${!list.length && html`<p class="small muted">Nothing logged.</p>`}
-      ${list.map(e => html`<div class="row" style="padding:4px 0"><span class=${'dot' + (e.planned ? ' o' : '')} style=${{ background: e.color, borderColor: e.color }}></span><span class="grow">${e.text}</span>${e.zone && html`<span class="ztag"><span class=${'dot' + (e.zone.color ? '' : ' o')} style=${{ background: e.zone.color, borderColor: 'var(--muted)' }}></span>${e.zone.name}</span>`}</div>
+      ${list.map(e => html`<div class="row" style="padding:4px 0"><span class=${'dot' + (e.planned ? ' o' : '')} style=${{ background: e.color, borderColor: e.color }}></span><span class="grow">${e.text}</span>${e.zone && html`<span class="ztag"><span class=${'dot' + (e.zone.color ? '' : ' o')} style=${{ background: e.zone.color, borderColor: 'var(--muted)' }}></span>${e.zone.name}</span>`}${e.plan && onLogPlan && html`<button class="btn text" onClick=${() => onLogPlan(e.plan)}>Log it</button>`}</div>
         <${PhotoStrip} photos=${e.photos} size=${56} />`)}
       ${w.tMax != null && html`<p class="tiny muted mt">Weather: ${num(w.tMin || 0, 0)}–${num(w.tMax, 0)}°C · ${num(w.gdd, 1)} GDD${(w.rain || 0) >= 0.5 ? ` · ${num(w.rain, 0)} mm rain` : ''}</p>`}
     <//>
   </div>`;
 }
 
-export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onReport }) {
+export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onReport, onLogPlan }) {
   const [del, setDel] = useState(null);
   const [imp, setImp] = useState(null);
   const [pq, setPq] = useState('');
@@ -104,7 +116,8 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
   const remove = (key, id, what) => setDel({ what, run: () => update(d => ({ ...d, [key]: d[key].filter(x => x.id !== id) })) });
   const desc = arr => [...arr].sort((a, b) => b.date.localeCompare(a.date));
   let body;
-  if (tab === 5) body = html`<${CalendarView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} />`;
+  if (tab === 5) body = html`<${CalendarView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLogPlan=${onLogPlan} />`;
+  else if (tab === 6) body = html`<${PlannerView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLog=${onLogPlan} />`;
   else if (tab === 0) {
     const list = desc(data.primo);
     const yr = list.filter(p => p.date > addDays(engine.today, -365));
@@ -123,9 +136,12 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
     const list = desc(data.mows);
     const l30 = list.filter(m => m.date > addDays(engine.today, -30));
     const gaps = list.slice(0, 11).slice(1).map((m, i) => daysBetween(m.date, list[i].date));
+    const guide = data.allAreas || !engine.hasWeather ? null
+      : mowPlan(engine, data, targetHeight(all, zoneList(all).find(z => z.id === zoneId) || currentZone(all)));
     body = !list.length ? html`<${Empty} icon="scissors" title="No mows logged" text="Tap + to record when you mowed and the height of cut." />` : html`
       <${Card} cls="sec"><div class="label">Last 30 days</div><div class="title" style="font-size:17px">${l30.length} mows${l30.length ? ` · avg height ${num(l30.reduce((a, m) => a + m.heightMm, 0) / l30.length, 1)} mm` : ''}</div>
-        ${gaps.length > 0 && html`<div class="small">Typical gap ${num(gaps.reduce((a, b) => a + b, 0) / gaps.length, 1)} days between mows</div>`}<//>
+        ${gaps.length > 0 && html`<div class="small">Typical gap ${num(gaps.reduce((a, b) => a + b, 0) / gaps.length, 1)} days between mows</div>`}
+        ${guide && html`<div class="small">Guide right now: ${mowFrequencyText(guide.intervalDays)} at ${num(guide.targetMm, 0)} mm${guide.intervalDays != null && guide.intervalDays <= 21 ? ` (a gap of about ${num(guide.intervalDays, 0)} days)` : ''}</div>`}<//>
       ${list.map(m => html`<${LogCard} key=${m.id} icon="scissors" title=${fmt.pretty(m.date)} photos=${m.photos}
         line=${`${num(m.heightMm)} mm · clippings ${m.clippingsCollected ? 'collected' : 'returned'}`}
         extra=${[zl(m.zoneId), m.notes || null].filter(Boolean).join(' · ') || null}
@@ -213,7 +229,7 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
     ${onReport && html`<${ReportButton} onClick=${onReport} />`}
     <div class="tabs">${LOG_TABS.map(([id, l, ic]) => html`<button class=${'chip' + (tab === id ? ' on' : '')} onClick=${() => setTab(id)}><${Icon} name=${ic} />${l}</button>`)}</div>
     <div class=${tab === 5 ? '' : 'col'} style=${{ maxWidth: tab === 5 ? 'none' : '760px', margin: '0 auto' }}>${body}</div>
-    ${tab !== 5 && html`<button class="btn fab" onClick=${() => edit(tab, null)}><${Icon} name="plus" />${FAB[tab]}</button>`}
+    ${tab !== 5 && tab !== 6 && html`<button class="btn fab" onClick=${() => edit(tab, null)}><${Icon} name="plus" />${FAB[tab]}</button>`}
     ${imp && (() => { const names = new Set(all.products.map(p => p.name.trim().toLowerCase().replace(/\s+/g, ' ')));
       const upd = imp.products.filter(p => names.has(p.name.trim().toLowerCase().replace(/\s+/g, ' '))).length;
       const brands = new Set(imp.products.map(p => p.brand).filter(Boolean)).size;

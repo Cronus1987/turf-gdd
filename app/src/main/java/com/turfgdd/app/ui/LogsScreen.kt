@@ -19,15 +19,17 @@ import com.turfgdd.app.data.*
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.clamp01
 import com.turfgdd.app.gdd.nBudget
+import com.turfgdd.app.gdd.mowPlan
+import com.turfgdd.app.gdd.targetHeight
 
 /** Which dialog is open: tab index + entry id (null id = new entry). */
 data class EditTarget(val tab: Int, val id: Long?, val zone: Long? = null)
 
 @Composable
-fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit, onReport: () -> Unit = {}) {
-    // logical ids: 0 Primo, 1 Mowing, 2 Inputs, 3 Water, 4 Products, 5 Calendar
+fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit, onReport: () -> Unit = {}, onLogPlan: (PlanItem) -> Unit = {}) {
+    // logical ids: 0 Primo, 1 Mowing, 2 Inputs, 3 Water, 4 Products, 5 Calendar, 6 Planner
     val tabs = listOf(
-        Triple(5, "Calendar", Icons.Filled.CalendarMonth), Triple(0, "PGR", Icons.Filled.Spa),
+        Triple(5, "Calendar", Icons.Filled.CalendarMonth), Triple(6, "Planner", Icons.Filled.Event), Triple(0, "PGR", Icons.Filled.Spa),
         Triple(1, "Mowing", Icons.Filled.ContentCut), Triple(2, "Inputs", Icons.Filled.Science),
         Triple(3, "Water", Icons.Filled.WaterDrop), Triple(4, "Products", Icons.Filled.Inventory2),
     )
@@ -58,7 +60,8 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                 Tab(selected = tab == id, onClick = { onTab(id) }, text = { Text(t) }, icon = { Icon(ic, null) })
             }
         }
-        if (tab == 5) { CalendarView(data, all, zoneId, engine); return@Column }
+        if (tab == 5) { CalendarView(data, all, zoneId, engine, onLogPlan); return@Column }
+        if (tab == 6) { PlannerView(data, all, zoneId, engine, onLogPlan); return@Column }
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(),
@@ -90,7 +93,13 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                         val list = data.mows.sortedByDescending { it.date }
                         if (list.isEmpty()) item { EmptyState(Icons.Filled.ContentCut, "No mows logged", "Tap + to record when you mowed and the height of cut.") }
                         else {
-                            item { MowSummary(list) }
+                            item {
+                                val guide = if (data.allAreas || !engine.hasWeather) null else {
+                                    val z = all.zoneList().firstOrNull { it.id == zoneId } ?: all.currentZone()
+                                    engine.mowPlan(data, targetHeight(all, z))
+                                }
+                                MowSummary(list, guide)
+                            }
                             items(list, key = { it.id }) { m ->
                                 LogCard(
                                     Icons.Filled.ContentCut, m.date.toDate().pretty(),
@@ -276,7 +285,7 @@ private fun InputSummary(data: AppData, all: AppData, library: List<Product>, en
 }
 
 @Composable
-private fun MowSummary(list: List<MowEntry>) {
+private fun MowSummary(list: List<MowEntry>, guide: com.turfgdd.app.gdd.MowPlan?) {
     val last30 = list.filter { it.date.toDate().isAfter(java.time.LocalDate.now().minusDays(30)) }
     SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
         Text("Last 30 days", style = MaterialTheme.typography.labelLarge)
@@ -285,6 +294,12 @@ private fun MowSummary(list: List<MowEntry>) {
         if (list.size >= 2) {
             val gaps = list.zipWithNext { a, b -> java.time.temporal.ChronoUnit.DAYS.between(b.date.toDate(), a.date.toDate()) }.take(10)
             Text("Typical gap ${num(gaps.average(), 1)} days between mows", style = MaterialTheme.typography.bodySmall)
+        }
+        if (guide != null) {
+            val freq = com.turfgdd.app.gdd.mowFrequencyText(guide.intervalDays)
+            Text("Guide right now: $freq at ${num(guide.targetMm, 0)} mm" +
+                (guide.intervalDays?.takeIf { it <= 21 }?.let { " (a gap of about ${num(it, 0)} days)" } ?: ""),
+                style = MaterialTheme.typography.bodySmall)
         }
     }
 }

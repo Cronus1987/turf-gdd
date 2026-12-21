@@ -67,6 +67,11 @@ async function handle(body, req) {
     const tests = requests.filter(r => r.kind === 'test');
     const checks = requests.filter(r => r.kind === 'check');
     const dailyDue = job.last_daily !== nowDevice.slice(0, 10) && +nowDevice.slice(11, 13) >= settings.notifyHour;
+    // Watering reminders go out in their own hour (default 6 am). A "water-chk-<date>" key marks the day as checked,
+    // so the weather is only fetched once.
+    const waterOn = settings.waterNotify !== false;
+    const waterHour = +nowDevice.slice(11, 13) === (settings.waterHour ?? 6);
+    const waterKey = `water-chk-${nowDevice.slice(0, 10)}`;
     const keys = []; let err = null; let daily = null;
 
     const pushAll = async (payload) => {
@@ -85,15 +90,21 @@ async function handle(body, req) {
 
     if (tests.length) await pushAll({ title: 'Turf Pilot', body: 'Notifications are working.', tag: `test-${Date.now()}` });
 
-    if (dailyDue || checks.length) {
+    if (dailyDue || checks.length || (waterOn && waterHour)) {
       try {
         const ud = await rpc('cron_user_data', { uid: job.user_id });
+        const done = new Set(ud.notified || []);
+        const full = dailyDue || checks.length;
+        if (!full && done.has(waterKey)) continue;
         const all = fromRecords(ud.records || []);
         all.settings = { ...settings, ...all.settings };
         const wx = await loadWeather(all.settings);
         const nowLawn = localNow(wx.timezone || tz);
-        const done = new Set(ud.notified || []);
-        const due = checkReminders(all, wx, nowLawn).filter(r => !done.has(r.key));
+        const lawnToday = nowLawn.slice(0, 10);
+        const waterTime = waterOn && +nowDevice.slice(11, 13) >= (settings.waterHour ?? 6);
+        const water = waterTime ? waterReminders(all, new Engine(wx, all.settings, lawnToday), lawnToday) : [];
+        if (waterTime) keys.push(waterKey);
+        const due = [...(full ? checkReminders(all, wx, nowLawn) : []), ...water].filter(r => !done.has(r.key));
         for (const r of due) {
           if (await pushAll({ title: r.title, body: r.body, tag: r.key }) > 0) keys.push(r.key);
         }

@@ -1,6 +1,7 @@
 package com.turfgdd.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.AppData
+import com.turfgdd.app.data.PlanItem
 import com.turfgdd.app.data.WeatherCache
 import com.turfgdd.app.data.grassName
 import com.turfgdd.app.gdd.Engine
@@ -30,6 +32,9 @@ import com.turfgdd.app.gdd.avgGp
 import com.turfgdd.app.gdd.gpLabel
 import com.turfgdd.app.gdd.nBudget
 import com.turfgdd.app.gdd.soilTiming
+import com.turfgdd.app.gdd.planDues
+import com.turfgdd.app.gdd.planKind
+import com.turfgdd.app.gdd.title
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -55,6 +60,8 @@ fun HomeScreen(
     onOpenCharts: () -> Unit,
     onOpenInputs: () -> Unit,
     onSelectZone: (Long) -> Unit = {},
+    onWatered: (Int) -> Unit = {},
+    onLogPlan: (PlanItem) -> Unit = {},
 ) {
     val s = data.settings
     val today = engine.today
@@ -172,6 +179,9 @@ fun HomeScreen(
             QuickAction("Irrigation", Icons.Filled.WaterDrop, onLogWater, Modifier.weight(1f))
         }
 
+        // ---------- mowing guide ----------
+        if (engine.hasWeather) MowCard(allData, wx, engine)
+
         if (!engine.hasWeather) {
             SectionCard {
                 Text("No weather data yet. Pull down or tap refresh when you have internet.",
@@ -183,11 +193,7 @@ fun HomeScreen(
         if (engine.hasWeather) {
             val t = engine.day(today)
             val last7 = engine.range(today.minusDays(7), today.minusDays(1))
-            val rain7 = last7.sumOf { it.rain ?: 0.0 }
-            val irr7 = data.water.filter { val d = it.date.toDate(); !d.isBefore(today.minusDays(7)) && d.isBefore(today) }.sumOf { it.mm }
-            val et7 = last7.sumOf { it.et0 ?: 0.0 }
-            val use7 = et7 * 0.6
-            val balance = rain7 + irr7 - use7
+            val plan = remember(data, wx, allData.zones) { com.turfgdd.app.gdd.Irrigation.plan(engine, data, allData.currentZone()) }
             val soil = t.soil ?: last7.lastOrNull { it.soil != null }?.soil
             val gp7 = engine.avgGp(7)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -199,24 +205,21 @@ fun HomeScreen(
                     if (soil == null) null else if (soil < 10) "Too cool for growth" else if (soil < 18) "Slow growth" else "Active",
                     Icons.Filled.Thermostat, Palette.soil, Modifier.weight(1f))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile("Growth potential (7 d)", "${num(gp7, 0)}%", gpLabel(gp7), Icons.Filled.Grass,
-                    MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                StatTile("Water balance 7 d", "${if (balance >= 0) "+" else ""}${num(balance, 0)} mm",
-                    "Rain ${num(rain7, 0)} + irrig ${num(irr7, 0)} − use ${num(use7, 0)}",
-                    Icons.Filled.WaterDrop, if (balance < -10) Palette.danger else Palette.rain, Modifier.weight(1f))
-            }
-            if (balance < -15) {
-                SectionCard(container = MaterialTheme.colorScheme.tertiaryContainer) {
-                    Text("Your lawn has used about ${num(-balance, 0)} mm more water than it received in the last week. " +
-                        "Consider a deep irrigation of ~${num(-balance * 0.7, 0)} mm.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                }
+                    MaterialTheme.colorScheme.primary, Modifier.weight(1f).fillMaxHeight())
+                plan?.let { WaterTile(it, today, onWatered, Modifier.weight(1f).fillMaxHeight()) }
             }
         }
 
         // ---------- spray conditions (today's go / no-go), then the forecast ----------
         SprayCard(wx, s)
+
+        // ---------- heat and frost stress ----------
+        if (engine.hasWeather && s.stressAlerts) StressCard(engine, data)
+
+        // ---------- disease risk ----------
+        DiseaseCard(allData, wx)
 
         if (engine.hasWeather) {
             ForecastCard(engine, wx, data.settings)
@@ -225,9 +228,10 @@ fun HomeScreen(
         // ---------- reminders ----------
         val dues = remember(data, wx) { engine.activeDues(data) }
         val lastMow = data.mows.maxByOrNull { it.date }
+        val planned = remember(data, wx) { engine.planDues(data) }
         SectionCard(title = "Upcoming", icon = Icons.Filled.NotificationsActive,
             action = { TextButton(onClick = onOpenInputs) { Text("All") } }) {
-            if (dues.isEmpty() && lastMow == null) {
+            if (dues.isEmpty() && lastMow == null && planned.isEmpty()) {
                 Text("Log fertiliser or amendments with a reminder and they'll show here.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -249,6 +253,7 @@ fun HomeScreen(
                     )
                 }
             }
+            planned.take(4).forEach { d -> PlannedRow(d, today, allData.multiZone, allData) { onLogPlan(d.item) } }
             val low = remember(allData, dues) { com.turfgdd.app.gdd.runningLow(allData, dues.map { it.entry }) }
             low.forEach { l ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -348,3 +353,24 @@ private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector
 
 @Suppress("unused")
 private fun LocalDate.isPast() = isBefore(LocalDate.now())
+
+/** A season planner item in Upcoming: hollow icon, "Planned" and a Log it button. */
+@Composable
+private fun PlannedRow(d: com.turfgdd.app.gdd.PlanDue, today: java.time.LocalDate, multiZone: Boolean, all: AppData, onLog: () -> Unit) {
+    val k = d.item.planKind
+    val late = d.date.isBefore(today)
+    val color = if (k == com.turfgdd.app.gdd.PlanKind.PGR) planPgrColor else planInputColor
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(24.dp).border(1.5.dp, color, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+            Icon(k.icon(), null, Modifier.size(14.dp), tint = color)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(d.item.title(), style = MaterialTheme.typography.bodyLarge)
+            Text(listOfNotNull("Planned " + (if (late) "for ${d.date.format(shortFmt)}" else relDays(d.date, today)),
+                if (multiZone) all.zoneName(d.item.zoneId) else null, d.basis).joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = onLog) { Text(if (k == com.turfgdd.app.gdd.PlanKind.PGR) "Log PGR" else "Log it") }
+    }
+}
