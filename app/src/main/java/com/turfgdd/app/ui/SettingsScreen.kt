@@ -36,6 +36,8 @@ import com.turfgdd.app.data.ALL_ZONES
 import com.turfgdd.app.data.DEFAULT_N_TARGET
 import com.turfgdd.app.data.newId
 import com.turfgdd.app.notify.Notifier
+import com.turfgdd.app.gdd.Soil
+import com.turfgdd.app.gdd.WATER_DOW
 import com.turfgdd.app.notify.Scheduler
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -236,14 +238,15 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         SectionCard(title = "Lawn zones", icon = Icons.Filled.Layers,
             action = { TextButton(onClick = { editZone = Zone(0, "", 50.0) }) { Text("Add") } }) {
             Text("Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, " +
-                "grass type, PGR cycle and logs. Entries logged to \"All zones\" count for every zone.",
+                "grass type, PGR cycle, watering plan and logs. Entries logged to \"All zones\" count for every zone.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             data.zoneList().forEach { z ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(z.name, style = MaterialTheme.typography.bodyLarge)
-                        Text("${num(z.areaM2)} m²" + (if (data.multiZone) " · " + zoneGrassLabel(z, s) else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${num(z.areaM2)} m²" + (if (data.multiZone) " · " + zoneGrassLabel(z, s) else "") + " · ${Soil.of(z.soil).label} soil" +
+                            (if (z.sprinklerMmHr > 0) " · ${num(z.sprinklerMmHr)} mm/h" else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { editZone = z }) { Icon(Icons.Filled.Edit, "Edit zone") }
                     if (data.zoneList().size > 1) IconButton(onClick = {
@@ -290,6 +293,12 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             SwitchRow("Fertiliser & amendments", "When an input with a reminder is due", s.inputNotify) { v -> set { it.copy(inputNotify = v) } }
             SwitchRow("Weather alerts", "Frost, heat (38°C+), heavy rain near a PGR due date", s.weatherAlerts) { v -> set { it.copy(weatherAlerts = v) } }
             SwitchRow("Seasonal timing alerts", "Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window", s.soilAlerts) { v -> set { it.copy(soilAlerts = v) } }
+            SwitchRow("Watering days", "Morning reminder when the watering plan says to water", s.waterNotify) { v ->
+                set { it.copy(waterNotify = v) }; Scheduler.scheduleWater(ctx, replace = true)
+            }
+            if (s.waterNotify) Dropdown("Watering reminder time", (4..12).toList(), s.waterHour, { h -> "%d:00 %s".format(if (h % 12 == 0) 12 else h % 12, if (h < 12) "am" else "pm") }, { h ->
+                set { it.copy(waterHour = h) }; Scheduler.scheduleWater(ctx, replace = true)
+            })
             Spacer(Modifier.height(8.dp))
             SettingNumber("Mow reminder after", s.mowReminderDays.toDouble(), "days", supporting = "0 = off", min = 0.0, max = 60.0) { v ->
                 set { it.copy(mowReminderDays = v.toInt()) }
@@ -412,11 +421,14 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         val zb = zBase.toDoubleOrNull()?.takeIf { it in -5.0..20.0 }
         val zi = zInt.toDoubleOrNull()?.takeIf { it in 20.0..2000.0 }
         val customOk = grass != ModelPreset.CUSTOM || (zb != null && zi != null)
+        var soil by remember(z) { mutableStateOf(Soil.of(z.soil)) }
+        var rate by remember(z) { mutableStateOf(if (z.sprinklerMmHr > 0) num(z.sprinklerMmHr) else "") }
+        var days by remember(z) { mutableStateOf(z.waterDays) }
         AlertDialog(
             onDismissRequest = { editZone = null },
             title = { Text(if (z.id == 0L) "Add zone" else "Edit zone") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     NumberField("Area", area, { area = it }, suffix = "m²")
                     // Grass per zone only matters once there are 2+ zones (a single lawn uses the GDD model card).
@@ -427,6 +439,21 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                         NumberField("Reapply at", zInt, { zInt = it }, Modifier.weight(1f), suffix = "GDD")
                     }
                     if (data.multiZone || z.id == 0L) Text((grass ?: preset).note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Watering plan", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Dropdown("Soil", Soil.entries.toList(), soil, { it.label }, { soil = it })
+                    Text(soil.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    NumberField("Sprinkler rate (optional)", rate, { rate = it }, suffix = "mm/h")
+                    Text("Run the sprinkler 15 min into a few tuna cans, then multiply the mm by 4.",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Watering days", style = MaterialTheme.typography.bodyMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        WATER_DOW.forEachIndexed { i, d ->
+                            FilterChip(selected = i in days, onClick = { days = if (i in days) days - i else (days + i).sorted() }, label = { Text(d) })
+                        }
+                    }
+                    Text((if (days.isEmpty()) "None picked: any day." else "Watering only goes on these days.") +
+                        " Use this for water restrictions or a set roster.",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = {
@@ -436,6 +463,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                         modelPreset = g?.id ?: "",
                         baseTempC = when { g == null -> null; g == ModelPreset.CUSTOM -> zb; else -> g.base },
                         reapplyGdd = when { g == null -> null; g == ModelPreset.CUSTOM -> zi; else -> g.threshold },
+                        soil = soil.id, sprinklerMmHr = rate.toDoubleOrNull()?.takeIf { r -> r > 0 } ?: 0.0, waterDays = days.sorted(),
                     ) }
                     Repo.update { d ->
                         val list = d.zoneList()

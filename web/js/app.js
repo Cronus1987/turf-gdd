@@ -2,7 +2,7 @@ import { html, useState, useEffect, Icon, Toaster, PhotoViewer, TextField, toast
 import { render } from '../vendor/preact-htm.mjs';
 import { state, subscribe, init, update, refreshWeather, today } from './store.js';
 import { loadLibraryCache } from './library.js';
-import { Engine, forZone, forView, currentZone, zoneList, multiZone, latest, num, ALL_ZONES } from './engine.js';
+import { Engine, forZone, forView, currentZone, zoneList, multiZone, latest, num, newId, ALL_ZONES } from './engine.js';
 import { configured, initAuth, signIn, signUp, signOut, sendPasswordReset, setNewPassword } from './sync.js';
 import { HomeScreen } from './home.js';
 import { TrendsScreen } from './trends.js';
@@ -163,8 +163,9 @@ function App() {
     </header>
     <main>
       ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit}
-        onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))} />`}
-      ${screen === 'trends' && html`<${TrendsScreen} data=${view} engine=${engine} />`}
+        onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))}
+        onWatered=${mm => { put('water', { id: newId(), date: today(), mm, notes: 'Watering plan', zoneId: multiZone(all) ? zone.id : ALL_ZONES, photos: [] }); toast(`Logged ${mm} mm of irrigation`); }} />`}
+      ${screen === 'trends' && html`<${TrendsScreen} data=${view} engine=${engine} zone=${zoneList(all).find(z => z.id === vzId) || currentZone(all)} />`}
       ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} onReport=${() => setReport(true)} />`}
       ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} />`}
     </main>

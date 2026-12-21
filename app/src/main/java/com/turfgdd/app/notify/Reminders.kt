@@ -40,7 +40,7 @@ object Notifier {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Turf reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "PGR reapplication, fertiliser, mowing and weather reminders"
+                    description = "PGR reapplication, fertiliser, mowing, watering and weather reminders"
                 }
             )
         }
@@ -83,6 +83,23 @@ object Scheduler {
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
             DAILY, if (replace) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP, req
         )
+        scheduleWater(ctx, replace)
+    }
+
+    private const val WATER = "water_turf_check"
+
+    /** Morning watering reminder at Settings.waterHour, separate from the daily check. */
+    fun scheduleWater(ctx: Context, replace: Boolean = false) {
+        val wm = WorkManager.getInstance(ctx)
+        val st = Repo.settings
+        if (!st.waterNotify) { wm.cancelUniqueWork(WATER); return }
+        val now = LocalDateTime.now()
+        var next = now.toLocalDate().atTime(st.waterHour, 0)
+        if (!next.isAfter(now)) next = next.plusDays(1)
+        val req = PeriodicWorkRequestBuilder<WaterCheckWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(Duration.between(now, next).toMinutes(), TimeUnit.MINUTES)
+            .build()
+        wm.enqueueUniquePeriodicWork(WATER, if (replace) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
     fun runNow(ctx: Context) {
@@ -204,6 +221,10 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 }
             }
 
+            if (s.waterNotify && java.time.LocalTime.now().hour >= s.waterHour) {
+                com.turfgdd.app.gdd.Irrigation.reminders(all, engine).forEach { once(it.key, it.title, it.body) }
+            }
+
             if (fired.isNotEmpty()) {
                 // keep the set bounded
                 Repo.update { it.copy(notified = (it.notified + fired).toList().takeLast(400).toSet()) }
@@ -211,6 +232,29 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
             runCatching { com.turfgdd.app.widget.TurfWidget.updateAll(ctx) }
         }
 
+        /** Watering reminders only (the morning check at Settings.waterHour). */
+        fun checkWater(ctx: Context) {
+            val all = Repo.data.value
+            if (!all.settings.waterNotify) return
+            val fired = com.turfgdd.app.gdd.Irrigation.reminders(all, Engine(Repo.weather.value, all.settings))
+                .filter { it.key !in all.notified }
+                .onEach { Notifier.show(ctx, it.key, it.title, it.body) }
+                .map { it.key }
+            if (fired.isNotEmpty()) Repo.update { it.copy(notified = (it.notified + fired).toList().takeLast(400).toSet()) }
+        }
+
         fun fmtNum(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.2f".format(v).trimEnd('0').trimEnd('.')
+    }
+}
+
+class WaterCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        Repo.init(ctx)
+        com.turfgdd.app.data.Cloud.init(ctx)
+        com.turfgdd.app.data.Cloud.sync() // pick up irrigation logged on the iPad
+        Repo.refreshWeather(maxAgeMin = 120)
+        DailyCheckWorker.checkWater(ctx)
+        return Result.success()
     }
 }

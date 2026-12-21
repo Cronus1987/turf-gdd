@@ -55,6 +55,7 @@ fun HomeScreen(
     onOpenCharts: () -> Unit,
     onOpenInputs: () -> Unit,
     onSelectZone: (Long) -> Unit = {},
+    onWatered: (Int) -> Unit = {},
 ) {
     val s = data.settings
     val today = engine.today
@@ -183,11 +184,7 @@ fun HomeScreen(
         if (engine.hasWeather) {
             val t = engine.day(today)
             val last7 = engine.range(today.minusDays(7), today.minusDays(1))
-            val rain7 = last7.sumOf { it.rain ?: 0.0 }
-            val irr7 = data.water.filter { val d = it.date.toDate(); !d.isBefore(today.minusDays(7)) && d.isBefore(today) }.sumOf { it.mm }
-            val et7 = last7.sumOf { it.et0 ?: 0.0 }
-            val use7 = et7 * 0.6
-            val balance = rain7 + irr7 - use7
+            val plan = remember(data, wx, allData.zones) { com.turfgdd.app.gdd.Irrigation.plan(engine, data, allData.currentZone()) }
             val soil = t.soil ?: last7.lastOrNull { it.soil != null }?.soil
             val gp7 = engine.avgGp(7)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -199,19 +196,10 @@ fun HomeScreen(
                     if (soil == null) null else if (soil < 10) "Too cool for growth" else if (soil < 18) "Slow growth" else "Active",
                     Icons.Filled.Thermostat, Palette.soil, Modifier.weight(1f))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatTile("Growth potential (7 d)", "${num(gp7, 0)}%", gpLabel(gp7), Icons.Filled.Grass,
-                    MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                StatTile("Water balance 7 d", "${if (balance >= 0) "+" else ""}${num(balance, 0)} mm",
-                    "Rain ${num(rain7, 0)} + irrig ${num(irr7, 0)} − use ${num(use7, 0)}",
-                    Icons.Filled.WaterDrop, if (balance < -10) Palette.danger else Palette.rain, Modifier.weight(1f))
-            }
-            if (balance < -15) {
-                SectionCard(container = MaterialTheme.colorScheme.tertiaryContainer) {
-                    Text("Your lawn has used about ${num(-balance, 0)} mm more water than it received in the last week. " +
-                        "Consider a deep irrigation of ~${num(-balance * 0.7, 0)} mm.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                }
+                    MaterialTheme.colorScheme.primary, Modifier.weight(1f).fillMaxHeight())
+                plan?.let { WaterTile(it, today, onWatered, Modifier.weight(1f).fillMaxHeight()) }
             }
         }
 

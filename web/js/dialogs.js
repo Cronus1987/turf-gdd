@@ -1,6 +1,7 @@
 import { html, useState, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Segments, PhotoEditor, parseNum, Modal, Icon } from './ui.js';
 import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, sortProducts, productLabel, searchProducts, parseN, productKgPer100, inputCost, productNeeded, fmtAmount, MODEL_PRESETS, presetOf, zoneModel } from './engine.js';
 import { today } from './store.js';
+import { SOILS, soilOf, WATER_DOW } from './irrigation.js';
 import { visibleLibrary, needsLabelCheck } from './library.js';
 
 /** Bright amber banner shown whenever a rate comes from a brand's website (shared library products). */
@@ -206,8 +207,13 @@ export function ZoneDialog({ zone, lawn, showGrass = true, onSave, onClose }) {
   const zb = parseNum(zBase), zi = parseNum(zInt);
   const custom = grass && grass.id === 'custom';
   const customOk = !custom || (zb >= -5 && zb <= 20 && zi >= 20 && zi <= 2000);
+  const [soil, setSoil] = useState(soilOf(zone.soil));
+  const [rate, setRate] = useState(zone.sprinklerMmHr > 0 ? num(zone.sprinklerMmHr, 1) : '');
+  const [days, setDays] = useState(zone.waterDays || []);
+  const r = parseNum(rate);
   const save = () => onSave({ ...zone, name: name.trim(), areaM2: a, modelPreset: grass ? grass.id : '',
-    baseTempC: !grass ? null : custom ? zb : grass.base, reapplyGdd: !grass ? null : custom ? zi : grass.threshold });
+    baseTempC: !grass ? null : custom ? zb : grass.base, reapplyGdd: !grass ? null : custom ? zi : grass.threshold,
+    soil: soil.id, sprinklerMmHr: r > 0 ? r : 0, waterDays: [...days].sort() });
   return html`<${Modal} title=${zone.id ? 'Edit zone' : 'Add zone'} onClose=${onClose} actions=${html`
     <button class="btn text" onClick=${onClose}>Cancel</button>
     <button class="btn text" disabled=${!name.trim() || !(a > 0) || !customOk} onClick=${save}>Save</button>`}>
@@ -218,6 +224,13 @@ export function ZoneDialog({ zone, lawn, showGrass = true, onSave, onClose }) {
     ${custom && html`<div class="row top"><${NumberField} label="Base temp" value=${zBase} onInput=${setZBase} suffix="°C" />
       <${NumberField} label="Reapply at" value=${zInt} onInput=${setZInt} suffix="GDD" /></div>`}
     <p class="tiny muted">${(grass || presetOf(lawn.modelPreset)).note}</p>`}
+    <div class="label muted mt">Watering plan</div>
+    <${Select} label="Soil" options=${SOILS} value=${soil} display=${x => x.label} onChange=${setSoil} />
+    <p class="tiny muted">${soil.note}</p>
+    <${NumberField} label="Sprinkler rate (optional)" value=${rate} onInput=${setRate} suffix="mm/h" supporting="Run the sprinkler 15 min into a few tuna cans, then multiply the mm by 4" />
+    <div class="small">Watering days</div>
+    <div class="chips">${WATER_DOW.map((d, i) => html`<button class=${'chip' + (days.includes(i) ? ' on' : '')} onClick=${() => setDays(days.includes(i) ? days.filter(x => x !== i) : [...days, i])}>${d}</button>`)}</div>
+    <p class="tiny muted">${days.length ? 'Watering only goes on these days.' : 'None picked: any day.'} Use this for water restrictions or a set roster.</p>
   <//>`;
 }
 
