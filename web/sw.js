@@ -2,7 +2,7 @@
 const VERSION = 'tp-24';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'vendor/supabase.js', 'vendor/preact-htm.mjs',
   'js/app.js', 'js/ui.js', 'js/icons.js', 'js/charts.js', 'js/engine.js', 'js/records.js', 'js/store.js', 'js/sync.js', 'js/push.js',
-  'js/webpush.js', 'js/home.js', 'js/trends.js', 'js/logs.js', 'js/dialogs.js', 'js/settings.js', 'js/config.js', 'js/importer.js', 'js/library.js', 'js/geo.js', 'js/report.js', 'js/reportui.js',
+  'js/webpush.js', 'js/home.js', 'js/trends.js', 'js/logs.js', 'js/dialogs.js', 'js/settings.js', 'js/config.js', 'js/importer.js', 'js/library.js', 'js/geo.js', 'js/report.js', 'js/reportui.js', 'js/csv.js',
   'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

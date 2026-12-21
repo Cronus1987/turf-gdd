@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -56,6 +57,24 @@ private fun makeReport(ctx: Context, all: AppData, wx: WeatherCache?, o: ReportO
     val f = File(dir, "Turf Pilot report ${model.from} to ${model.to}.pdf")
     f.outputStream().use { doc.writePdf(it) }
     return f to doc.pages.size
+}
+
+/** Writes the ticked CSV files to the app's cache and opens the share sheet with all of them. */
+private fun exportCsv(ctx: Context, all: AppData, wx: WeatherCache?, o: ReportOptions, library: List<Product>): List<File> {
+    val model = ReportModel(all, wx, o, LocalDate.now(), library)
+    val dir = File(ctx.cacheDir, "reports/csv").apply { mkdirs() }
+    dir.listFiles()?.forEach { it.delete() }
+    return buildCsv(model, CSV_FILES.associate { it.id to o.csvOn(it.id) }, library).map { (name, text) -> File(dir, name).apply { writeText(text) } }
+}
+
+private fun shareCsv(ctx: Context, files: List<File>, title: String) {
+    val uris = ArrayList(files.map { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", it) })
+    val send = if (uris.size == 1) Intent(Intent.ACTION_SEND).apply { putExtra(Intent.EXTRA_STREAM, uris[0]) }
+    else Intent(Intent.ACTION_SEND_MULTIPLE).apply { putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris) }
+    send.type = "text/csv"
+    send.putExtra(Intent.EXTRA_SUBJECT, title.ifBlank { "Lawn records" })
+    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    ctx.startActivity(Intent.createChooser(send, "Share CSV"))
 }
 
 private fun sharePdf(ctx: Context, f: File, title: String) {
@@ -154,6 +173,15 @@ fun ReportDialog(all: AppData, zoneId: Long, onDismiss: () -> Unit) {
                 .onFailure { Toast.makeText(ctx, "Couldn't make the report: ${it.message ?: it.javaClass.simpleName}", Toast.LENGTH_LONG).show() }
         }
     }
+    fun csv() {
+        busy = true
+        scope.launch {
+            val r = runCatching { withContext(Dispatchers.IO) { exportCsv(ctx, all, wx, o, library.items) } }
+            busy = false
+            r.onSuccess { shareCsv(ctx, it, o.title) }
+                .onFailure { Toast.makeText(ctx, "Couldn't export: ${it.message ?: it.javaClass.simpleName}", Toast.LENGTH_LONG).show() }
+        }
+    }
     preview?.let { (f, n) -> ReportPreview(f, n, o.title, onClose = { preview = null }); return }
 
     FullScreen(onBack = onDismiss) {
@@ -219,6 +247,14 @@ fun ReportDialog(all: AppData, zoneId: Long, onDismiss: () -> Unit) {
                     OutlinedTextField(o.preparedBy, { set(o.copy(preparedBy = it)) }, label = { Text("Prepared by (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(o.preparedFor, { set(o.copy(preparedFor = it)) }, label = { Text("Prepared for (optional)") }, placeholder = { Text("e.g. client or property name") },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                Group("Spreadsheet (CSV) files") {
+                    Text("Export CSV uses the dates and area above. Each ticked item is its own file for Excel, Numbers or Google Sheets.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    CSV_FILES.forEach { f -> SwitchRow(f.label, f.sub, o.csvOn(f.id)) { v -> set(o.copy(csv = o.csv + (f.id to v))) } }
+                    OutlinedButton(onClick = { csv() }, enabled = !busy && !bad && CSV_FILES.any { o.csvOn(it.id) }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.TableChart, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Export CSV")
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
             }
