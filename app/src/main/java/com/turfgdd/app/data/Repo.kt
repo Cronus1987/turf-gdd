@@ -82,7 +82,7 @@ object Repo {
             val today = LocalDate.now()
             val needRecent = force || cache.recent.isEmpty() || now - cache.recentFetched > maxAgeMin * 60_000 ||
                 cache.forecastFrom != today.toString()
-            val needArchive = cache.archive.isEmpty() || now - cache.archiveFetched > 5L * 24 * 3600_000
+            val needArchive = cache.archive.isEmpty() || now - cache.archiveFetched > 5L * 24 * 3600_000 || cache.archiveVersion != ARCHIVE_VERSION
             if (!needRecent && !needArchive) return@withLock Result.success(Unit)
             _loading.value = true
             try {
@@ -94,7 +94,7 @@ object Repo {
                 if (needArchive) {
                     runCatching {
                         val a = OpenMeteo.fetchArchive(s.latitude, s.longitude, today.minusYears(10).withDayOfMonth(1), today.minusDays(6))
-                        if (a.isNotEmpty()) next = next.copy(archive = a, archiveFetched = now)
+                        if (a.isNotEmpty()) next = next.copy(archive = a, archiveFetched = now, archiveVersion = ARCHIVE_VERSION)
                     }
                 }
                 _weather.value = next

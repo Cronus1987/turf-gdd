@@ -241,6 +241,12 @@ export class Engine {
     this._cache.set(d, v);
     return v;
   }
+  /** 10-year average for a calendar day, or null without normals. */
+  normalDay(d) {
+    if (!this.hasNormals) return null;
+    const i = leapIdx(d);
+    return { date: d, tMax: this.nMax[i], tMin: this.nMin[i], gdd: this.nGdd[i], rain: this.nRain[i] };
+  }
   range(from, toIncl) { const out = []; for (let d = from; d <= toIncl; d = addDays(d, 1)) out.push(this.day(d)); return out; }
   gddBetween(from, toIncl) { if (toIncl < from) return 0; let s = 0; for (const v of this.range(from, toIncl)) s += v.gdd; return s; }
   dateReaching(start, target, limit = 730) {
@@ -609,6 +615,7 @@ function parseDaily(j) {
     const r = { date: t, tMax: d.temperature_2m_max[i], tMin: d.temperature_2m_min[i], rain: d.precipitation_sum[i], et0: d.et0_fao_evapotranspiration[i] };
     if (d.weather_code) Object.assign(r, { code: at('weather_code', i), rainProb: at('precipitation_probability_max', i),
       wind: at('wind_speed_10m_max', i), gust: at('wind_gusts_10m_max', i), windDir: at('wind_direction_10m_dominant', i) });
+    else if (d.wind_speed_10m_max) Object.assign(r, { wind: at('wind_speed_10m_max', i), windDir: at('wind_direction_10m_dominant', i) });
     return r;
   });
 }
@@ -639,7 +646,10 @@ export async function fetchRecent(lat, lon) {
   for (const d of days) { const s = soil.get(d.date); if (s && s.length >= 12) d.soil = s.reduce((a, b) => a + b, 0) / s.length; }
   return { days, currentTemp: j.current ? j.current.temperature_2m : null, hours, timezone: j.timezone, today };
 }
+/** Daily wind in the archive, for the report's spray record. */
+const ARCHIVE_EXTRA = 'wind_speed_10m_max,wind_direction_10m_dominant';
+export const ARCHIVE_VERSION = 2;
 export async function fetchArchive(lat, lon, start, end) {
-  const j = await getJson(`https://archive-api.open-meteo.com/v1/archive?latitude=${f4(lat)}&longitude=${f4(lon)}&start_date=${start}&end_date=${end}&daily=${DAILY}&timezone=auto`);
+  const j = await getJson(`https://archive-api.open-meteo.com/v1/archive?latitude=${f4(lat)}&longitude=${f4(lon)}&start_date=${start}&end_date=${end}&daily=${DAILY},${ARCHIVE_EXTRA}&wind_speed_unit=kmh&timezone=auto`);
   return parseDaily(j).filter(d => d.tMax != null && d.tMin != null);
 }

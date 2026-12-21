@@ -24,7 +24,7 @@ import com.turfgdd.app.gdd.nBudget
 data class EditTarget(val tab: Int, val id: Long?, val zone: Long? = null)
 
 @Composable
-fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit) {
+fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit, onReport: () -> Unit = {}) {
     // logical ids: 0 Primo, 1 Mowing, 2 Inputs, 3 Water, 4 Products, 5 Calendar
     val tabs = listOf(
         Triple(5, "Calendar", Icons.Filled.CalendarMonth), Triple(0, "PGR", Icons.Filled.Spa),
@@ -44,6 +44,7 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
     }
     libView?.let { p -> LibraryProductDialog(p, onCopy = { copyToMine(p) }, onDismiss = { libView = null }) }
     Column(Modifier.fillMaxSize()) {
+        ReportButton(onReport)
         PrimaryScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0), edgePadding = 8.dp) {
             tabs.forEach { (id, t, ic) ->
                 Tab(selected = tab == id, onClick = { onTab(id) }, text = { Text(t) }, icon = { Icon(ic, null) })

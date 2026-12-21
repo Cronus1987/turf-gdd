@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.18
+- **Shareable lawn report.** A new **Create report** button sits at the top of Logs, and there's a report icon in the top bar on Trends and Logs. It makes a professional A4 PDF you can send by email, Messages, WhatsApp, Drive and so on.
+- **Pick the dates**: last 30 days, this month, this season (the growing season since 1 September), last 90 days, year to date, or any custom From and To dates. Turn on **Compare with same dates last year** to show the change from last year.
+- **Pick the area**: all areas or one zone. With all areas, **Break down by area** adds a row per zone to the nitrogen, mowing and irrigation tables.
+- **Pick the sections**: Summary (headline tiles and auto-written highlights), PGR program (GDD chart and every application with the GDD between sprays), Inputs (product, type, rate, kg N and cost), Nitrogen budget, Mowing, Weather (temperature and rain chart, monthly table against the 10-year normal, soil temperature), Irrigation & water balance (rain + irrigation vs evaporation, deficit or surplus), Spray record (wind, temperature and rain on each spray day), Costs, Photos, Coming up (next PGR and inputs due) and Notes from logs.
+- **Pick the look**: Detailed (charts and tables), One page (headline numbers, highlights and what's coming up) or Table only, plus your own title, "Prepared by" and "Prepared for".
+- **Preview** shows the pages before you send them. On the phone, Share PDF opens the share sheet. On the iPad, Share opens the share sheet and Save downloads the PDF. Your last choices are remembered.
+- The weather history now keeps daily wind for the spray record. It downloads once in the background after you update.
+- Same on the phone and the iPad.
+
 ## 2.17
 - **New app logo.** Turf Pilot has a new icon: a green grass tuft inside a growth ring on a dark green tile. It replaces the old sun-and-grass icon on the phone's home screen and app drawer, and on the iPad web app.
 - On Android it is an adaptive icon, so it fits whatever icon shape your launcher uses (circle, squircle or rounded square). With themed icons turned on, the ring and grass show in your theme colour.
