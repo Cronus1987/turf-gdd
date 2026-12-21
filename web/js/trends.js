@@ -2,6 +2,7 @@ import { html, useState, Card, Icon, Empty } from './ui.js';
 import { TimeChart } from './charts.js';
 import { COLORS, SourceBadge, ZONE_COLORS } from './home.js';
 import { Src, num, fmt, addDays, gp, zoneList, forZone, coolSeason, GP_WARM_OPT, GP_COOL_OPT } from './engine.js';
+import { waterPlan, planSummary } from './irrigation.js';
 
 // All areas: one PGR cycle per zone, in the same colours as the Home gauge.
 const zoneSets = data => (data.allAreas ? zoneList(data).map((z, i) => ({ name: z.name, color: ZONE_COLORS[i % ZONE_COLORS.length], d: forZone(data, z) })) : null);
@@ -116,7 +117,7 @@ function Outlook({ data, engine }) {
   </div>`;
 }
 
-function History({ data, engine }) {
+function History({ data, engine, zone }) {
   const s = data.settings;
   const [range, setRange] = useState(s.defaultTrendDays);
   const today = engine.today;
@@ -174,17 +175,28 @@ function History({ data, engine }) {
         { name: 'Rain', values: days.map(d => d.rain), color: COLORS.rain, bar: true, unit: ' mm' },
         { name: 'Irrigation', values: irr, color: COLORS.irrigation + 'CC', bar: true, unit: ' mm' }]} />
       <p class="small muted">Rain ${num(days.reduce((a, d) => a + (d.rain || 0), 0), 0)} mm · irrigation ${num(irr.reduce((a, v) => a + (v || 0), 0), 0)} mm · evapotranspiration (ET₀) ${num(days.reduce((a, d) => a + (d.et0 || 0), 0), 0)} mm</p>
+      <${PlanLine} data=${data} engine=${engine} zone=${zone} />
     <//>
   </div>`;
 }
 
-export function TrendsScreen({ data, engine: homeEngine }) {
+// Watering plan for the next 7 days, one line per zone in All areas.
+function PlanLine({ data, engine, zone }) {
+  const one = (d, z) => { const sm = planSummary(waterPlan(engine, d, z), engine.today);
+    return !sm ? null : sm.waterings ? `${sm.waterings} watering${sm.waterings > 1 ? 's' : ''}, ${num(sm.totalMm, 0)} mm (next ${num(sm.next.mm, 0)} mm ${sm.next.date === engine.today ? 'today' : fmt.pretty(sm.next.date)})` : 'none needed'; };
+  const parts = data.allAreas ? zoneList(data).map(z => { const t = one(forZone(data, z), z); return t && `${z.name}: ${t}`; }).filter(Boolean)
+    : [one(data, zone)].filter(Boolean);
+  if (!parts.length) return null;
+  return html`<p class="small"><span class="strong">Watering plan, next 7 days:</span> ${parts.join(' · ')}</p>`;
+}
+
+export function TrendsScreen({ data, engine: homeEngine, zone }) {
   // GDD and growth potential for the grass of the zone being viewed (All areas: the lawn default).
   const engine = homeEngine.forSettings(data.settings);
   const [mode, setMode] = useState(0);
   return html`<div class="col">
     <div class="seg">${['Outlook', 'History'].map((l, i) => html`<button class=${mode === i ? 'on' : ''} onClick=${() => setMode(i)}>${l}</button>`)}</div>
     ${!engine.hasWeather ? html`<${Empty} icon="cloud-off" title="No weather data yet" text="Connect to the internet and refresh to load forecasts and history." />`
-      : mode === 0 ? html`<${Outlook} data=${data} engine=${engine} />` : html`<${History} data=${data} engine=${engine} />`}
+      : mode === 0 ? html`<${Outlook} data=${data} engine=${engine} />` : html`<${History} data=${data} engine=${engine} zone=${zone} />`}
   </div>`;
 }

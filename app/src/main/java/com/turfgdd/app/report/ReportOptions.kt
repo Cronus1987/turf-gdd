@@ -53,10 +53,13 @@ data class ReportOptions(
     val title: String = "Lawn report",
     val preparedBy: String = "",
     val preparedFor: String = "",
+    /** CSV files ticked for Export CSV (logs, weather, products). */
+    val csv: Map<String, Boolean> = DEFAULT_CSV,
 ) {
     val fromDate: LocalDate get() = LocalDate.parse(from)
     val toDate: LocalDate get() = LocalDate.parse(to)
     fun on(id: String) = sections[id] ?: (id !in DEFAULT_OFF)
+    fun csvOn(id: String) = csv[id] ?: (DEFAULT_CSV[id] == true)
     fun withPreset(id: String, today: LocalDate, lat: Double): ReportOptions =
         presetRange(id, today, lat)?.let { (f, t) -> copy(preset = id, from = f.toString(), to = t.toString()) } ?: copy(preset = id)
 
@@ -68,7 +71,7 @@ data class ReportOptions(
         fun load(ctx: Context, today: LocalDate, lat: Double): ReportOptions {
             val saved = runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("options", null)?.let { json.decodeFromString<ReportOptions>(it) } }.getOrNull()
             var o = saved ?: ReportOptions()
-            o = o.copy(sections = ReportOptions().sections + o.sections)
+            o = o.copy(sections = ReportOptions().sections + o.sections, csv = DEFAULT_CSV + o.csv)
             o = presetRange(o.preset, today, lat)?.let { (f, t) -> o.copy(from = f.toString(), to = t.toString()) } ?: o
             if (runCatching { o.fromDate; o.toDate }.isFailure) o = o.withPreset("season", today, lat)
             return o

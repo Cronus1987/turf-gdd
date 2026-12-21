@@ -62,11 +62,12 @@ export const DEFAULT_SETTINGS = {
   modelPreset: 'couch_220', baseTempC: 10.0, reapplyGdd: 220.0, warnPercent: 90,
   lawnAreaM2: 100.0, primoConcGPerL: 120.0, defaultRateMl: 0.0,
   themeMode: 0, dynamicColor: false, notifyHour: 7,
-  primoNotify: true, inputNotify: true, weatherAlerts: true, mowReminderDays: 0, defaultMowHeightMm: 15.0,
+  primoNotify: true, inputNotify: true, weatherAlerts: true, mowReminderDays: 0, defaultMowHeightMm: 15.0, mowHeightMm: 0.0, mowReminderSmart: false, waterNotify: true, waterHour: 6,
   amStartMin: 420, amEndMin: 600, pmStartMin: 1140, pmEndMin: 1230, maxWindKmh: 20.0, sprayAlerts: true,
   defaultTrendDays: 30, nTargetKgPer100m2: 0.0, nSeasonStartMonth: 1, soilAlerts: true,
   stressAlerts: true, herbHeatC: 30.0, pgrHeatC: 35.0, liquidHeatC: 35.0, granularHeatC: 38.0, frostC: 2.0,
   autoBackup: false, backupTreeUri: '', lastAutoBackup: 0, selectedZoneId: DEFAULT_ZONE_ID, primoPricePerL: 0.0,
+  diseaseAlerts: true, diseaseOff: '', dollarSpotPct: 20,
 };
 /** Settings that belong to one device and are never synced. */
 export const DEVICE_SETTINGS = ['themeMode', 'dynamicColor', 'autoBackup', 'backupTreeUri', 'lastAutoBackup', 'selectedZoneId'];
@@ -136,13 +137,13 @@ export const RATE_UNITS = ['g/m²', 'kg/100 m²', 'kg total', 'mL/100 m²', 'L/1
 
 // ---------------- AppData helpers ----------------
 export function emptyData() {
-  return { version: 1, settings: { ...DEFAULT_SETTINGS }, primo: [], mows: [], inputs: [], water: [], notified: [], zones: [], products: [] };
+  return { version: 1, settings: { ...DEFAULT_SETTINGS }, primo: [], mows: [], inputs: [], water: [], notified: [], zones: [], products: [], plan: [] };
 }
 export function normalise(d) {
   const e = emptyData();
   const out = { ...e, ...(d || {}) };
   out.settings = { ...DEFAULT_SETTINGS, ...(d && d.settings || {}) };
-  for (const k of ['primo', 'mows', 'inputs', 'water', 'zones', 'products', 'notified']) if (!Array.isArray(out[k])) out[k] = [];
+  for (const k of ['primo', 'mows', 'inputs', 'water', 'zones', 'products', 'notified', 'plan']) if (!Array.isArray(out[k])) out[k] = [];
   return out;
 }
 export function zoneList(d) { return d.zones.length ? d.zones : [{ id: DEFAULT_ZONE_ID, name: 'Lawn', areaM2: d.settings.lawnAreaM2 }]; }
@@ -157,7 +158,8 @@ export function forZone(d, z) {
   // A zone's own grass only counts with 2+ zones; a single lawn uses the GDD model in Settings.
   return { ...d, settings: { ...(multi ? zoneModel(d.settings, z) : d.settings), lawnAreaM2: z.areaM2 },
     primo: d.primo.filter(x => ok(x.zoneId ?? 0)), mows: d.mows.filter(x => ok(x.zoneId ?? 0)),
-    inputs: d.inputs.filter(x => ok(x.zoneId ?? 0)), water: d.water.filter(x => ok(x.zoneId ?? 0)) };
+    inputs: d.inputs.filter(x => ok(x.zoneId ?? 0)), water: d.water.filter(x => ok(x.zoneId ?? 0)),
+    plan: (d.plan || []).filter(x => ok(x.zoneId ?? 0)) };
 }
 // Trends/Logs view: ALL_ZONES = every entry across the whole lawn, otherwise one zone.
 export function forView(d, id) {
@@ -611,6 +613,226 @@ export const Stress = {
     return out.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
   },
 };
+// ---------------- disease risk ----------------
+export const Risk = {
+  LOW: { id: 'LOW', label: 'Low', rank: 0, color: '#2E7D32' },
+  MODERATE: { id: 'MODERATE', label: 'Moderate', rank: 1, color: '#F9A825' },
+  HIGH: { id: 'HIGH', label: 'High', rank: 2, color: '#D32F2F' },
+  NONE: { id: 'NONE', label: 'No data', rank: -1, color: '#9E9E9E' },
+};
+export const DEFAULT_DOLLAR_SPOT_PCT = 20;
+/** grass: 'all', 'warm' (shown when a zone has warm-season grass) or 'cool'. */
+export const DISEASES = [
+  { id: 'dollar', name: 'Dollar spot', grass: 'all',
+    about: 'Small straw-coloured spots the size of a coin that can join into larger patches, with cobweb-like growth on dewy mornings.',
+    source: 'Smith-Kerns model (Smith et al. 2018, PLoS ONE): the chance of dollar spot from the 5-day average humidity and air temperature, used when that temperature is 10–35°C. High at your alert level (20% is the published action threshold), moderate from half of it. It was built on bentgrass, so on couch and other warm-season grass treat it as a guide.',
+    todo: ['Consider a preventive fungicide labelled for dollar spot before the risk peaks (check the label).',
+      'Keep the lawn fed: dollar spot is worse on nitrogen-hungry turf.',
+      'Water early in the morning, not at night, and knock the dew off (mow or drag a hose).'] },
+  { id: 'pythium', name: 'Pythium blight', grass: 'all',
+    about: 'Greasy, dark patches that spread fast in hot, humid weather, often along drainage lines or mower tracks.',
+    source: 'Nutter, Cole & Schein (1983) weather rule: a high of 30°C or more, a low of 20°C or more and 14+ hours above 90% humidity is high risk. Moderate is close to it (28°C, 18°C and 10 hours). Most common on ryegrass, bentgrass and greens, less so on couch.',
+    todo: ['Water early in the morning only, and only as much as needed.',
+      'Hold off nitrogen during the hot, humid spell.',
+      'Mow when the grass is dry so the mower doesn\'t spread it.',
+      'On valuable areas, consider a preventive Pythium fungicide (check the label).'] },
+  { id: 'largepatch', name: 'Large patch', grass: 'warm',
+    about: 'Rhizoctonia on couch, buffalo, zoysia and kikuyu: orange-edged rings that can be metres wide, mostly in autumn and spring.',
+    source: 'Large patch (Rhizoctonia solani AG2-2 LP) is active when the soil at 6 cm is 10–21°C and the turf stays wet. High when the 3-day soil average is in that range and the last two days were wet (10+ hours above 90% humidity or 5+ mm rain), moderate with one wet day or 6+ humid hours.',
+    todo: ['Water only when needed and early in the morning, so the turf doesn\'t stay wet for long.',
+      'Avoid nitrogen in autumn as the soil cools through 20°C.',
+      'Consider a preventive fungicide labelled for large patch in autumn, before the soil drops below 21°C (check the label).',
+      'Improve drainage and reduce thatch in problem spots.'] },
+  { id: 'brownpatch', name: 'Brown patch', grass: 'cool',
+    about: 'Rhizoctonia on ryegrass, fescue, bluegrass and bentgrass: brown circular patches with a smoky ring on humid summer mornings.',
+    source: 'Brown patch (Rhizoctonia solani) needs warm, humid nights. High when the low is 20°C or more with 10+ hours above 90% humidity, moderate from a 16°C low with 8+ hours.',
+    todo: ['Water early in the morning, not in the evening.',
+      'Go easy on nitrogen in hot, humid weather.',
+      'Consider a preventive fungicide labelled for brown patch (check the label).'] },
+];
+/** Daily mean temp, mean humidity, high, low and hours at 90%+ humidity from the hourly weather (full days only). */
+export function hourlyDays(wx) {
+  const by = new Map();
+  for (const h of (wx && wx.hourly) || []) {
+    if (h.temp == null || h.rh == null) continue;
+    const d = h.time.slice(0, 10);
+    let o = by.get(d); if (!o) by.set(d, o = { n: 0, t: 0, rh: 0, wet: 0, hi: -99, lo: 99 });
+    o.n++; o.t += h.temp; o.rh += h.rh; if (h.rh >= 90) o.wet++; o.hi = Math.max(o.hi, h.temp); o.lo = Math.min(o.lo, h.temp);
+  }
+  const out = new Map();
+  for (const [d, o] of by) if (o.n >= 20) out.set(d, { meanT: o.t / o.n, meanRh: o.rh / o.n, wetHrs: Math.round(o.wet * 24 / o.n), tMax: o.hi, tMin: o.lo });
+  return out;
+}
+/** Smith-Kerns dollar spot probability (0–1) from 5-day mean humidity (%) and air temperature (°C). */
+export function smithKerns(rh, t) { const x = -11.4041 + 0.0894 * rh + 0.1932 * t; return 1 / (1 + Math.exp(-x)); }
+const r0 = v => Math.round(v);
+function rateDisease(id, date, hd, daily, s) {
+  const h = hd.get(date), w = daily.get(date) || {};
+  const NO = { level: Risk.NONE, why: 'No hourly weather for this day' };
+  if (id === 'dollar') {
+    const win = [0, 1, 2, 3, 4].map(k => hd.get(addDays(date, -k))).filter(Boolean);
+    if (!h || win.length < 4) return NO;
+    const t = win.reduce((a, x) => a + x.meanT, 0) / win.length, rh = win.reduce((a, x) => a + x.meanRh, 0) / win.length;
+    const avg = `5-day average ${t.toFixed(1)}°C and ${r0(rh)}% humidity`;
+    if (t < 10) return { level: Risk.LOW, why: `${avg}: too cold for dollar spot` };
+    if (t > 35) return { level: Risk.LOW, why: `${avg}: too hot for dollar spot` };
+    const p = smithKerns(rh, t) * 100, thr = s.dollarSpotPct > 0 ? s.dollarSpotPct : DEFAULT_DOLLAR_SPOT_PCT;
+    return { level: p >= thr ? Risk.HIGH : p >= thr / 2 ? Risk.MODERATE : Risk.LOW, pct: p, why: `${r0(p)}% chance (${avg})` };
+  }
+  if (!h) return NO;
+  const tMax = w.tMax ?? h.tMax, tMin = w.tMin ?? h.tMin, wet = h.wetHrs;
+  if (id === 'pythium') {
+    const why = `High ${r0(tMax)}°C, low ${r0(tMin)}°C, ${wet} h above 90% humidity`;
+    if (tMax >= 30 && tMin >= 20 && wet >= 14) return { level: Risk.HIGH, why };
+    if (tMax >= 28 && tMin >= 18 && wet >= 10) return { level: Risk.MODERATE, why };
+    return { level: Risk.LOW, why };
+  }
+  if (id === 'brownpatch') {
+    const why = `Low ${r0(tMin)}°C, ${wet} h above 90% humidity`;
+    if (tMin >= 20 && wet >= 10) return { level: Risk.HIGH, why };
+    if (tMin >= 16 && wet >= 8) return { level: Risk.MODERATE, why };
+    return { level: Risk.LOW, why };
+  }
+  if (id === 'largepatch') {
+    const soils = [0, 1, 2].map(k => (daily.get(addDays(date, -k)) || {}).soil).filter(v => v != null);
+    if (!soils.length) return NO;
+    const soil = soils.reduce((a, b) => a + b, 0) / soils.length;
+    const isWet = d => { const x = hd.get(d), y = daily.get(d) || {}; return (x && x.wetHrs >= 10) || (y.rain || 0) >= 5; };
+    const rain = w.rain || 0;
+    const why = `Soil ${soil.toFixed(1)}°C, ${wet} h above 90% humidity${rain >= 1 ? `, ${r0(rain)} mm rain` : ''}`;
+    if (soil < 10 || soil > 21) return { level: Risk.LOW, why: `${why}: soil ${soil < 10 ? 'too cold' : 'too warm'} for large patch` };
+    const today = isWet(date), prev = isWet(addDays(date, -1));
+    if (today && prev) return { level: Risk.HIGH, why };
+    if (today || prev || wet >= 6) return { level: Risk.MODERATE, why };
+    return { level: Risk.LOW, why };
+  }
+  return NO;
+}
+/** Diseases that suit the lawn's grass (each zone's own grass when there are zones) and aren't turned off. */
+export function diseasesFor(all) {
+  const s = all.settings, multi = multiZone(all);
+  const models = multi ? zoneList(all).map(z => zoneModel(s, z)) : [s];
+  const cool = models.some(m => coolSeason(m)), warm = models.some(m => !coolSeason(m));
+  const off = String(s.diseaseOff || '').split(',');
+  return DISEASES.filter(d => !off.includes(d.id) && (d.grass === 'all' || (d.grass === 'cool' ? cool : warm)));
+}
+/** Risk for each disease from `back` days ago to `ahead` days ahead. Returns [{ disease, days: [{ date, level, why, pct }] }]. */
+export function diseaseRisk(all, wx, today, ahead = 5, back = 3) {
+  const hd = hourlyDays(wx);
+  const daily = new Map(((wx && wx.recent) || []).map(d => [d.date, d]));
+  return diseasesFor(all).map(disease => {
+    const days = [];
+    for (let k = -back; k <= ahead; k++) { const date = addDays(today, k); days.push({ date, ...rateDisease(disease.id, date, hd, daily, all.settings) }); }
+    return { disease, days };
+  });
+}
+/** Disease alerts: once per run of high-risk days, when one starts within the next 3 days. */
+export function diseaseAlerts(all, wx, today) {
+  const out = [];
+  for (const { disease, days } of diseaseRisk(all, wx, today, 3, 7)) {
+    const i = days.findIndex(d => d.date >= today && d.level === Risk.HIGH);
+    if (i < 0) continue;
+    let st = i; while (st > 0 && days[st - 1].level === Risk.HIGH) st--;
+    const d = days[i];
+    const when = d.date === today ? 'today' : d.date === addDays(today, 1) ? 'tomorrow' : `from ${fmt.pretty(d.date)}`;
+    out.push({ key: `disease-${disease.id}-${days[st].date}`, title: `${disease.name} risk high ${when}`, body: `${d.why}. ${disease.todo[0]}` });
+  }
+  return out;
+}
+// ---------------- mowing guide (port of gdd/Mowing.kt) ----------------
+/**
+ * Home-lawn cut height guide per grass and an estimate of its top vertical growth rate (mm/day at 100% growth
+ * potential, no PGR). Heights are from Australian turf supplier guides; growth rates are estimates.
+ */
+const MOW = {
+  couch: { grass: 'Couch', minMm: 20, maxMm: 30, defaultMm: 25, maxRate: 4.5 },
+  buffalo: { grass: 'Buffalo', minMm: 35, maxMm: 50, defaultMm: 40, maxRate: 4.0 },
+  zoysia: { grass: 'Zoysia', minMm: 25, maxMm: 40, defaultMm: 30, maxRate: 3.0 },
+  kikuyu: { grass: 'Kikuyu', minMm: 30, maxMm: 40, defaultMm: 35, maxRate: 6.0 },
+  rye: { grass: 'Ryegrass', minMm: 40, maxMm: 50, defaultMm: 45, maxRate: 4.0 },
+  kbg: { grass: 'Kentucky blue', minMm: 45, maxMm: 65, defaultMm: 50, maxRate: 3.5 },
+  fescue: { grass: 'Tall fescue', minMm: 50, maxMm: 75, defaultMm: 60, maxRate: 4.5 },
+  bent: { grass: 'Bentgrass', minMm: 10, maxMm: 20, defaultMm: 15, maxRate: 3.0 },
+};
+export const mowRangeText = p => `${p.minMm}–${p.maxMm} mm`;
+export function mowProfile(s) {
+  const id = presetOf(s.modelPreset).id;
+  if (id.startsWith('couch_')) return MOW.couch;
+  const m = { buffalo_220: 'buffalo', zoysia_220: 'zoysia', kikuyu_220: 'kikuyu', rye_200: 'rye', kbg_200: 'kbg', fescue_200: 'fescue', bent_200: 'bent' }[id];
+  if (m) return MOW[m];
+  return coolSeason(s) ? MOW.rye : MOW.couch;
+}
+/** Target cut height: the zone's own (2+ zones), else the lawn's (zones on the lawn's grass), else the grass guide. */
+export function targetHeight(all, z) {
+  const multi = multiZone(all);
+  const s = multi ? zoneModel(all.settings, z) : all.settings;
+  if (multi && z.mowHeightMm > 0) return z.mowHeightMm;
+  if ((!multi || !z.modelPreset) && all.settings.mowHeightMm > 0) return all.settings.mowHeightMm;
+  return mowProfile(s).defaultMm;
+}
+export function mowFrequencyText(d) {
+  if (d == null) return 'rarely, growth is slow';
+  if (d <= 1.5) return 'every day or two';
+  if (d <= 4.6) return `about ${Math.round(7 / d)}× a week`;
+  if (d <= 10.5) return `every ${Math.round(d)} days`;
+  if (d <= 21) return `every ${Math.max(2, Math.round(d / 7))} weeks`;
+  return 'rarely, growth is slow';
+}
+export const STRESS_TEXT = {
+  HEAT: 'Hot days ahead: a taller cut shades the soil and saves water',
+  FROST: 'Frost ahead: leave more leaf and keep off frosted grass',
+  COLD: 'Slow growth: leave more leaf through the cool months',
+  NONE: '',
+};
+/**
+ * Mowing guide for one zone's data (from forZone). Daily growth = top rate × growth potential × (1 − 0.5 ×
+ * PGR regulation). Mow before the grass reaches 1.5× the last cut (one-third rule). No PGR assumed after today.
+ */
+export function mowPlan(engine, data, targetMm) {
+  const e = engine.forSettings(data.settings);
+  const s = data.settings;
+  const profile = mowProfile(s);
+  const apps = data.primo.map(p => p.date).sort();
+  const today = e.today;
+  const growth = (from, days) => {
+    let lastApp = null; for (const a of apps) if (a <= from) lastApp = a;
+    let cum = lastApp ? e.gddBetween(lastApp, addDays(from, -1)) : null;
+    const set = new Set(apps); const out = [];
+    for (let i = 0, d = from; i < days; i++, d = addDays(d, 1)) {
+      if (set.has(d)) cum = 0;
+      const v = e.day(d);
+      if (cum != null) cum += v.gdd;
+      const f = cum == null ? 1 : 1 - 0.5 * regulationAt(cum, s.reapplyGdd);
+      out.push([v, profile.maxRate * ((gp(v) ?? 0) / 100) * f]);
+    }
+    return out;
+  };
+  const week = growth(today, 7);
+  const avgRate = week.reduce((a, x) => a + x[1], 0) / week.length;
+  const intervalDays = avgRate < 0.4 ? null : targetMm * 0.5 / avgRate;
+  const heatAt = e.cool ? 30 : 35;
+  const gps = week.map(x => gp(x[0])).filter(x => x != null);
+  const stress = week.filter(([v]) => v.src !== Src.NORMAL && (v.tMax ?? 0) >= heatAt).length >= 2 ? 'HEAT'
+    : week.some(([v]) => v.src !== Src.NORMAL && (v.tMin ?? 99) <= 0) ? 'FROST'
+      : gps.length && gps.reduce((a, b) => a + b, 0) / gps.length < 20 ? 'COLD' : 'NONE';
+  const raiseToMm = stress === 'NONE' ? null : Math.round(targetMm * 1.2);
+  const last = latest(data.mows);
+  const base = { profile, targetMm, last, heightNowMm: null, mowAtMm: null, next: null, nextSrc: null, intervalDays, stress, raiseToMm };
+  if (!last || !e.hasWeather) return base;
+  const cut = last.heightMm, mowAt = cut * 1.5;
+  const start = addDays(last.date, 1);
+  const span = Math.max(0, daysBetween(start, today) + 1) + 60;
+  let grown = 0, nowH = cut, next = null, nextSrc = null;
+  for (const [v, mm] of growth(start, span)) {
+    grown += mm;
+    if (v.date <= today) nowH = cut + grown;
+    if (next == null && cut + grown >= mowAt) { next = v.date; nextSrc = v.src; }
+    if (next != null && v.date > today) break;
+  }
+  return { ...base, heightNowMm: nowH, mowAtMm: mowAt, next, nextSrc };
+}
+export const mowDue = (p, today) => p.next != null && p.next <= today;
+export const mowPlans = (engine, all) => zoneList(all).map(z => [z, mowPlan(engine, forZone(all, z), targetHeight(all, z))]);
 
 // ---------------- reminders (port of DailyCheckWorker.check) ----------------
 /**
@@ -657,11 +879,17 @@ export function checkReminders(all, wx, nowLocal) {
         (c.day.heat ? heatHolds : frostHolds).push(`${pre}${c.what} is ${due}, so ${wait}.`);
       }
     }
-    if (s.mowReminderDays > 0) {
+    if (s.mowReminderSmart) {
+      const p = mowPlan(engine, data, targetHeight(all, z));
+      if (p.last && mowDue(p, today)) once(`mow-smart-${p.last.id}${sfx(p.last.zoneId ?? 0)}`, `${pre}Time to mow`,
+        `The grass is about ${Math.round(p.heightNowMm)} mm. Mow back to ${num(p.raiseToMm ?? p.targetMm)} mm, taking off no more than a third.`);
+    } else if (s.mowReminderDays > 0) {
       const m = latest(data.mows);
       if (m) { const days = daysBetween(m.date, today); if (days >= s.mowReminderDays) once(`mow-${m.id}${sfx(m.zoneId ?? 0)}`, `${pre}Time to mow`, `It's been ${days} days since you mowed at ${num(m.heightMm)} mm.`); }
     }
   }
+  // Season planner: 3 days before each planned item (and on the day).
+  if (s.inputNotify) for (const r of planReminders(engine, all)) once(r.key, r.title, r.body);
   if ((s.weatherAlerts || heatHolds.length || frostHolds.length) && engine.hasWeather) {
     const t = engine.day(addDays(today, 1));
     if (t.src !== Src.NORMAL) {
@@ -676,6 +904,7 @@ export function checkReminders(all, wx, nowLocal) {
     const t = engine.soilTiming(s.latitude);
     if (t && t.active && t.alertKey) once(t.alertKey, t.title, t.body);
   }
+  if (s.diseaseAlerts !== false && engine.hasWeather) for (const a of diseaseAlerts(all, wx, today)) once(a.key, a.title, a.body);
   if (s.sprayAlerts && (primoSoonAny || liquidSoonAny)) {
     const good = nextGood(sprayWindows(wx, s, 2, nowLocal));
     if (good) {
@@ -719,7 +948,7 @@ export async function fetchRecent(lat, lon) {
   const h = j.hourly || { time: [] };
   const nowLocal = j.current && j.current.time ? j.current.time : localNow(j.timezone);
   const today = nowLocal.slice(0, 10);
-  const lo = addDays(today, -1), hi = addDays(today, 15);
+  const lo = addDays(today, -7), hi = addDays(today, 15);
   h.time.forEach((t, i) => {
     const v = h.soil_temperature_6cm[i];
     if (v != null) { const k = t.slice(0, 10); if (!soil.has(k)) soil.set(k, []); soil.get(k).push(v); }
@@ -735,4 +964,145 @@ export const ARCHIVE_VERSION = 2;
 export async function fetchArchive(lat, lon, start, end) {
   const j = await getJson(`https://archive-api.open-meteo.com/v1/archive?latitude=${f4(lat)}&longitude=${f4(lon)}&start_date=${start}&end_date=${end}&daily=${DAILY},${ARCHIVE_EXTRA}&wind_speed_unit=kmh&timezone=auto`);
   return parseDaily(j).filter(d => d.tMax != null && d.tMin != null);
+}
+
+// ---------------- season planner ----------------
+// Port of the Android app's gdd/Plan.kt. Plan items: { id, kind: PGR|FERT|PRE_EM|WETTING, date, endDate (PGR window),
+// zoneId, productId, product, form, category, rate, rateUnit, npk, nKg (planned kg N/100 m²), soil: ''|spring|autumn,
+// notes, loggedId }.
+export const PLAN_KINDS = {
+  PGR: { name: 'PGR', label: 'PGR window', short: 'PGR', categories: [], icon: 'flower-2' },
+  FERT: { name: 'FERT', label: 'Fertiliser', short: 'Fertiliser', categories: ['FERT_GRANULAR', 'FERT_LIQUID'], icon: 'wheat' },
+  PRE_EM: { name: 'PRE_EM', label: 'Pre-emergent', short: 'Pre-em', categories: ['PRE_EM'], icon: 'shield' },
+  WETTING: { name: 'WETTING', label: 'Wetting agent', short: 'Wetting', categories: ['WETTING'], icon: 'droplet' },
+};
+export const planKind = p => PLAN_KINDS[p.kind] || PLAN_KINDS.FERT;
+export const planEnd = p => p.endDate || p.date;
+const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m 1-12
+/** "YYYY-MM-01" plus n months (n may be negative). */
+export function addMonths(first, n) { const [y, m] = first.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 + n, 1)); return t.toISOString().slice(0, 10); }
+/** Season runs September to August in the south (March to February in the north). */
+export function seasonStartOf(d, latitude) {
+  const m = latitude < 0 ? 9 : 3;
+  const y = +d.slice(0, 4);
+  const s = `${y}-${String(m).padStart(2, '0')}-01`;
+  return s > d ? `${y - 1}-${String(m).padStart(2, '0')}-01` : s;
+}
+export function seasonLabel(start) { const y = +start.slice(0, 4); return start.slice(5, 7) === '01' ? String(y) : `${y}–${String((y + 1) % 100).padStart(2, '0')}`; }
+function planAt(seasonStart, monthOffset, day) {
+  const f = addMonths(seasonStart, monthOffset); const [y, m] = f.split('-').map(Number);
+  return `${f.slice(0, 8)}${String(Math.min(day, lastDay(y, m))).padStart(2, '0')}`;
+}
+const r3 = v => Math.round(v * 1000) / 1000;
+/** A starter program for one season (see starterPlan in Plan.kt). */
+export function starterPlan(seasonStart, cool, nTarget, zoneId) {
+  const out = []; const base = newId(); let seq = 0;
+  const it = o => out.push({ id: base + seq++, zoneId, productId: 0, product: '', form: InputForm.GRANULAR, category: '', rate: 0, rateUnit: 'g/m²',
+    npk: '', nKg: 0, soil: '', notes: '', loggedId: 0, endDate: '', ...o });
+  const pgr = (a, b) => it({ kind: 'PGR', date: planAt(seasonStart, a, 1), endDate: planAt(seasonStart, b, 31) });
+  const fert = (m, d, share) => it({ kind: 'FERT', date: planAt(seasonStart, m, d), category: 'FERT_GRANULAR', nKg: r3(nTarget * share) });
+  const preEm = (m, d, soil) => it({ kind: 'PRE_EM', date: planAt(seasonStart, m, d), category: 'PRE_EM', soil });
+  const wet = m => it({ kind: 'WETTING', date: planAt(seasonStart, m, 10), category: 'WETTING', form: InputForm.LIQUID, rateUnit: 'mL/100 m²' });
+  if (!cool) {
+    pgr(1, 7); fert(0, 15, 0.25); fert(2, 15, 0.25); fert(4, 15, 0.25); fert(6, 15, 0.25);
+    preEm(0, 1, 'spring'); preEm(6, 15, 'autumn'); for (let m = 1; m <= 6; m++) wet(m);
+  } else {
+    pgr(0, 2); pgr(6, 8); fert(0, 15, 0.2); fert(2, 1, 0.2); fert(6, 1, 0.3); fert(7, 15, 0.3);
+    preEm(0, 1, 'spring'); preEm(6, 1, 'autumn'); for (let m = 2; m <= 5; m++) wet(m);
+  }
+  return out;
+}
+/** Planned kg N/100 m²: from the product analysis and rate, otherwise the planned N. */
+export function plannedN(p, area) {
+  if (p.kind !== 'FERT') return null;
+  const n = parseN(p.npk || '');
+  if (n != null && p.rate > 0) { const k = productKgPer100(p.rate, p.rateUnit, area); if (k != null) return k * n / 100; }
+  return p.nKg > 0 ? p.nKg : null;
+}
+/** g/m² that delivers nKg kg N/100 m² from a product with this analysis. */
+export function rateForN(nKg, npk) { const n = parseN(npk || ''); if (!(n > 0) || !(nKg > 0)) return null; return r3(nKg / (n / 100) * 10); }
+export function planTotals(data, items) {
+  const ferts = items.filter(p => p.kind === 'FERT');
+  let sum = 0, missing = 0; const tot = totalArea(data);
+  for (const p of ferts) { const a = areaFor(data, p.zoneId ?? 0); const n = plannedN(p, a); if (n == null) missing++; else sum += n * (data.allAreas ? a / tot : 1); }
+  const s = data.settings;
+  return { plannedN: sum, target: s.nTargetKgPer100m2 > 0 ? s.nTargetKgPer100m2 : DEFAULT_N_TARGET, fertItems: ferts.length, withoutN: missing };
+}
+export function itemsInSeason(items, seasonStart) {
+  const end = addDays(addMonths(seasonStart, 12), -1);
+  return (items || []).filter(p => planEnd(p) >= seasonStart && p.date <= end).sort((a, b) => a.date.localeCompare(b.date));
+}
+const zonesMatch = (a, b) => a === b || a === ALL_ZONES || b === ALL_ZONES;
+/** The input that carried out a planned item: logged from it, or the same type within two weeks on the same zone. */
+export function matchEntry(p, inputs, date = p.date) {
+  if (p.kind === 'PGR') return null;
+  if (p.loggedId) { const e = inputs.find(x => x.id === p.loggedId); if (e) return e; }
+  const cats = planKind(p).categories;
+  let best = null, bd = 99;
+  for (const e of inputs) {
+    if (!cats.includes(categoryOf(e.category).name) || !zonesMatch(e.zoneId ?? 0, p.zoneId ?? 0)) continue;
+    const dd = Math.abs(daysBetween(date, e.date)); if (dd <= 14 && dd < bd) { best = e; bd = dd; }
+  }
+  return best;
+}
+/** When a planned item is due. A pre-emergent that follows soil temperature moves to when the 5-day soil mean crosses 13°C (spring) or 21°C (autumn). */
+export function planDate(engine, p) {
+  if (!p.soil || p.kind !== 'PRE_EM') return { date: p.date, basis: null };
+  const spring = p.soil === 'spring';
+  const days = engine.range(addDays(p.date, -60), addDays(p.date, 75)).filter(d => d.soil != null && d.src !== Src.NORMAL);
+  if (days.length < 5) return { date: p.date, basis: spring ? 'Follows soil temperature (13°C)' : 'Follows soil temperature (21°C)' };
+  const mean5 = i => { const a = days.slice(Math.max(0, i - 4), i + 1); return a.reduce((s, d) => s + d.soil, 0) / a.length; };
+  for (let i = 4; i < days.length; i++) {
+    if (spring ? mean5(i) >= 13 : mean5(i) <= 21) {
+      const d = days[i].date; const fc = d > engine.today;
+      const txt = spring ? (fc ? 'Soil forecast to reach 13°C' : 'Soil reached 13°C') : (fc ? 'Soil forecast to drop below 21°C' : 'Soil dropped below 21°C');
+      return { date: d, basis: `${txt} ${fmt.pretty(d)}` };
+    }
+  }
+  const last = days[days.length - 1]; const cur = Math.round(mean5(days.length - 1));
+  return { date: last.date >= p.date ? addDays(last.date, 1) : p.date,
+    basis: spring ? `Waiting for soil to reach 13°C (now ${cur}°C)` : `Waiting for soil to drop below 21°C (now ${cur}°C)` };
+}
+/** Planned items still to do from backDays ago to aheadDays ahead. A PGR window shows until a PGR application is logged in it. */
+export function planDues(engine, data, aheadDays = 14, backDays = 14) {
+  const t = engine.today; const out = [];
+  for (const p of data.plan || []) {
+    const pd = planDate(engine, p);
+    if (pd.date < addDays(t, -backDays) || pd.date > addDays(t, aheadDays)) continue;
+    if (p.kind === 'PGR') { if (data.primo.some(a => zonesMatch(a.zoneId ?? 0, p.zoneId ?? 0) && a.date >= p.date && a.date <= planEnd(p))) continue; }
+    else if (matchEntry(p, data.inputs, pd.date)) continue;
+    out.push({ item: p, date: pd.date, basis: pd.basis });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+export function planTitle(p) { return p.kind === 'PGR' ? 'PGR window opens' : planKind(p).label + (p.product ? `: ${p.product}` : ''); }
+export function planReminders(engine, all) {
+  const out = []; const multi = multiZone(all);
+  for (const d of planDues(engine, all, 3, 0)) {
+    const p = d.item; const k = planKind(p);
+    const pre = multi ? `${zoneName(all, p.zoneId ?? 0)}: ` : '';
+    const n = daysBetween(engine.today, d.date);
+    const when = n === 0 ? 'today' : n === 1 ? 'tomorrow' : `on ${fmt.pretty(d.date)}`;
+    let body;
+    if (p.kind === 'PGR') body = `Your PGR window opens ${when}. Log your first application when you spray and the GDD model takes it from there.`;
+    else {
+      const what = p.rate > 0 ? `${p.product || k.label} at ${num(p.rate, 3)} ${p.rateUnit}` : p.nKg > 0 ? `${k.label.toLowerCase()} (${num(p.nKg, 3)} kg N/100 m²)` : k.label.toLowerCase();
+      body = `Planned ${when}: ${what}.${d.basis ? ` ${d.basis}.` : ''} Tap Log it in Logs > Planner when it's done.`;
+    }
+    out.push({ key: `plan-${p.id}-${d.date}`, title: `${pre}${k.label} ${p.kind === 'PGR' ? 'opens' : 'planned'} ${when}`, body });
+  }
+  return out;
+}
+/** A new input entry for logging a planned item today (no reminder of its own: the plan has the next one). */
+export function planToEntry(p, today) {
+  const cat = p.category || (planKind(p).categories[0] || 'OTHER');
+  const r = p.rate > 0 ? p.rate : p.nKg > 0 ? (rateForN(p.nKg, p.npk) || 0) : 0;
+  return { id: newId(), date: today, form: p.form || InputForm.GRANULAR, category: cat, product: p.product || '', rate: r,
+    rateUnit: p.rate > 0 ? p.rateUnit : r > 0 ? 'g/m²' : p.rateUnit, npk: p.npk || '', notes: p.notes || '', reminderMode: ReminderMode.NONE,
+    intervalDays: 0, reminderDone: false, zoneId: p.zoneId ?? ALL_ZONES, photos: [], productId: p.productId || 0 };
+}
+/** Cool-season grass for a plan zone. */
+export function coolFor(all, zoneId) {
+  const z = zoneList(all).find(x => x.id === zoneId);
+  return coolSeason(z && multiZone(all) ? zoneModel(all.settings, z) : all.settings);
 }

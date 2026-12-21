@@ -165,4 +165,56 @@ class EngineTest {
         }
         assertEquals(100.0, growthPotential(20.0, cool = true), 1e-9)
     }
+
+    @Test fun diseaseRisk() {
+        val today = java.time.LocalDate.of(2026, 12, 5)
+        fun hours(f: (Int) -> Pair<Double, Double>) = (-6..5).flatMap { k ->
+            val d = today.plusDays(k.toLong())
+            (0..23).map { h -> val (t, rh) = f(h); com.turfgdd.app.data.HourWx("${d}T${"%02d".format(h)}:00", temp = t, rh = rh) }
+        }
+        assertEquals(21.72, com.turfgdd.app.gdd.Diseases.smithKerns(70.0, 20.0) * 100, 0.01)
+        val humid = WeatherCache(0.0, 0.0, hourly = hours { h -> if (h in 10..17) 32.0 to 70.0 else 22.0 to 95.0 })
+        val all = AppData()
+        val r = com.turfgdd.app.gdd.Diseases.risk(all, humid, today)
+        fun lvl(id: String) = r.first { it.disease.id == id }.days.first { it.date == today }.level
+        assertEquals(com.turfgdd.app.gdd.Risk.HIGH, lvl("pythium"))
+        assertEquals(com.turfgdd.app.gdd.Risk.HIGH, lvl("dollar"))
+        assertFalse(r.any { it.disease.id == "brownpatch" })
+        val a1 = com.turfgdd.app.gdd.Diseases.alerts(all, humid, today).first { it.key.startsWith("disease-pythium") }
+        val a2 = com.turfgdd.app.gdd.Diseases.alerts(all, humid, today.plusDays(1)).first { it.key.startsWith("disease-pythium") }
+        assertEquals(a1.key, a2.key)
+        val off = all.copy(settings = all.settings.copy(diseaseOff = "pythium"))
+        assertFalse(com.turfgdd.app.gdd.Diseases.risk(off, humid, today).any { it.disease.id == "pythium" })
+    }
+
+    @Test fun mowingGuide() {
+        val e = Engine(wx(31.0), 10.0, today) // warm-season optimum: GP 100%, couch 4.5 mm/day
+        val noPgr = AppData(mows = listOf(MowEntry(1, today.minusDays(1).toString(), 25.0)))
+        val z = noPgr.currentZone()
+        assertEquals(25.0, targetHeight(noPgr, z), 1e-9) // couch guide default
+        val p = e.mowPlan(noPgr, 25.0)
+        assertEquals(37.5, p.mowAtMm!!, 1e-9)
+        // 12.5 mm of growth at 4.5 mm/day: reached on the 3rd day after the cut
+        assertEquals(today.minusDays(1).plusDays(3), p.next)
+        assertEquals(12.5 / 4.5, p.intervalDays!!, 1e-6)
+        assertEquals("about 3× a week", mowFrequencyText(p.intervalDays))
+        // PGR at peak suppression roughly halves growth, so the next mow comes later
+        val withPgr = noPgr.copy(primo = listOf(PrimoApp(1, today.minusDays(8).toString(), 1.0, 100.0)))
+        assertTrue(e.mowPlan(withPgr, 25.0).next!!.isAfter(p.next))
+        // Overdue: last cut long ago
+        val old = AppData(mows = listOf(MowEntry(1, today.minusDays(10).toString(), 25.0)))
+        assertTrue(e.mowPlan(old, 25.0).due(today))
+        // Own heights: lawn cut height, then a zone's own
+        assertEquals(15.0, targetHeight(noPgr.copy(settings = noPgr.settings.copy(mowHeightMm = 15.0)), z), 1e-9)
+        val a = com.turfgdd.app.data.Zone(2, "Front", 50.0, mowHeightMm = 30.0)
+        val b = com.turfgdd.app.data.Zone(3, "Back", 50.0, modelPreset = ModelPreset.BUFFALO.id)
+        val multi = AppData(zones = listOf(a, b), settings = Settings(mowHeightMm = 20.0))
+        assertEquals(30.0, targetHeight(multi, a), 1e-9)
+        assertEquals(40.0, targetHeight(multi, b), 1e-9) // own grass: buffalo guide, not the lawn height
+        // Cold: slow growth, raise the cut
+        val cold = Engine(wx(8.0), 10.0, today).mowPlan(noPgr, 25.0)
+        assertEquals(MowStress.COLD, cold.stress)
+        assertEquals(30.0, cold.raiseToMm!!, 1e-9)
+        assertNull(cold.intervalDays)
+    }
 }

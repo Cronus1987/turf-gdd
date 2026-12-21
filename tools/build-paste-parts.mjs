@@ -6,7 +6,8 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 const root = new URL('..', import.meta.url).pathname;
 const tmp = '/tmp/tp-fn-entry.js';
 writeFileSync(tmp, [
-  `import { DEFAULT_SETTINGS, localNow, addDays, fetchRecent, fetchArchive, checkReminders } from '${root}web/js/engine.js';`,
+  `import { DEFAULT_SETTINGS, localNow, addDays, fetchRecent, fetchArchive, checkReminders, Engine } from '${root}web/js/engine.js';`,
+  `import { waterReminders } from '${root}web/js/irrigation.js';`,
   `import { fromRecords } from '${root}web/js/records.js';`,
   `import { generateVapidKeys, sendPush } from '${root}web/js/webpush.js';`,
   readFileSync(root + 'supabase/functions/send-reminders/handler.js', 'utf8'),

@@ -1,6 +1,8 @@
 import { html, useState, useEffect, useRef, Card, Icon, Badge, Bar, Modal } from './ui.js';
 import { StressCard } from './alerts.js';
-import { Stress, ZONES, forZone, zoneList, multiZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName } from './engine.js';
+import { DiseaseCard } from './disease.js';
+import { Stress, ZONES, forZone, zoneList, multiZone, currentZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName, planDues, planTitle, planKind, zoneName, mowPlans, mowDue, mowFrequencyText, mowRangeText, STRESS_TEXT } from './engine.js';
+import { waterPlan, planSummary, minLabel, WATER_DOW, MIN_RAIN } from './irrigation.js';
 
 export const COLORS = { warn: '#F9A825', danger: '#D32F2F', rain: '#1E88E5', irrigation: '#00897B', hot: '#E53935', cold: '#1E88E5', soil: '#8D6E63', forecast: '#2E7D32', normal: '#9E9E9E', actual: '#6A1B9A' };
 
@@ -152,12 +154,74 @@ function RadarCard({ s }) {
   <//>`;
 }
 
+// Irrigation scheduler tile: next watering for the zone shown on Home, 7 day dots and a one-tap Done.
+function WaterTile({ plan, today, onDone }) {
+  const [open, setOpen] = useState(false);
+  const sm = planSummary(plan, today);
+  const dot = d => {
+    const water = d.mm > 0 || d.logged > 0, rain = d.rain >= MIN_RAIN;
+    return html`<div class="wd" title=${water ? `${fmt.pretty(d.date)}: water ${num(d.mm || d.logged, 0)} mm` : rain ? `${fmt.pretty(d.date)}: ${num(d.rain, 0)} mm rain` : fmt.pretty(d.date)}>
+      <span class="tiny muted">${d.date === today ? 'T' : WATER_DOW[(new Date(d.date + 'T00:00Z').getUTCDay() + 6) % 7][0]}</span>
+      <span class=${'dot' + (water ? '' : ' o')} style=${{ background: water ? COLORS.irrigation : rain ? COLORS.rain + '55' : 'none', borderColor: rain ? COLORS.rain : 'var(--outline)', opacity: d.logged > 0 ? 0.55 : 1 }}></span></div>`;
+  };
+  return html`<${Card} cls="stat water"><div class="row" onClick=${() => setOpen(true)} style="cursor:pointer">
+      <${Icon} name="droplets" style=${{ color: COLORS.irrigation }} /><span class="label muted grow">Watering</span>
+      ${sm.today && html`<button class="btn sm" onClick=${e => { e.stopPropagation(); onDone(sm.next.mm); }}><${Icon} name="check" />Done</button>`}</div>
+    <div onClick=${() => setOpen(true)} style="cursor:pointer">
+      <div class="v">${sm.next ? html`${num(sm.next.mm, 0)} mm <span class="wwhen">${sm.next.date === today ? 'today' : sm.next.date === addDays(today, 1) ? 'tomorrow' : fmt.dowShort(sm.next.date)}</span>` : 'Not needed'}</div>
+      ${sm.sub && html`<div class="small muted">${sm.sub}</div>`}
+      <div class="wdots">${sm.week.map(dot)}</div></div>
+    ${open && html`<${WaterPlanModal} plan=${plan} sm=${sm} today=${today} onClose=${() => setOpen(false)} />`}
+  <//>`;
+}
+
+function WaterPlanModal({ plan, sm, today, onClose }) {
+  return html`<${Modal} title="Watering plan" onClose=${onClose}>
+    <div class="title" style=${{ color: COLORS.irrigation }}>${sm.title}</div>
+    ${sm.sub && html`<div class="small muted">${sm.sub}</div>`}
+    <table class="hours mt"><tr><th>Day</th><th>Water</th><th>Rain</th><th>Soil</th></tr>
+      ${plan.days.map(d => html`<tr><td>${d.date === today ? 'Today' : fmt.pretty(d.date)}</td>
+        <td>${d.mm > 0 ? html`<span class="strong" style=${{ color: COLORS.irrigation }}>${num(d.mm, 0)} mm</span>${d.minutes ? html` <span class="tiny muted">${minLabel(d.minutes)}</span>` : ''}`
+          : d.logged > 0 ? html`<span class="muted">${num(d.logged, 0)} mm done</span>` : d.held ? html`<span class="tiny muted">Wait for rain</span>` : '–'}</td>
+        <td>${d.rain > 0 ? `${num(d.rain, 0)} mm` : '–'}</td>
+        <td>${Math.round((1 - d.depletion / plan.taw) * 100)}%</td></tr>`)}</table>
+    <p class="tiny muted">Soil is how full the root zone is each morning. ${plan.soil.label} soil and ${plan.cool ? 'cool' : 'warm'}-season grass hold about ${num(plan.taw, 0)} mm in the top ${num(plan.rootMm / 10, 0)} cm; it says water when half is used (${num(plan.raw, 0)} mm) and tops it back up.
+      Water use is evaporation (ET0) × ${plan.kc}. Rain under ${MIN_RAIN} mm, or forecast with under 60% chance, isn't counted.
+      ${plan.allowed.length ? ` Watering days: ${plan.allowed.map(i => WATER_DOW[i]).join(', ')}.` : ''} Set soil, sprinkler rate and watering days for each zone in Settings › Lawn zones.</p>
+  <//>`;
+}
+
+export const mowHeadline = (p, today) => !p.last ? 'Log a mow to start the guide' : !p.next ? 'No mow needed for a while'
+  : p.next <= today ? `Mow now${p.heightNowMm != null ? `, about ${num(p.heightNowMm, 0)} mm tall` : ''}`
+    : `Mow ${fmt.dowShort(p.next)} (${relDays(p.next, today)})${p.nextSrc === Src.NORMAL ? ' (climate avg)' : ''}`;
+export function mowDetail(p) {
+  const f = mowFrequencyText(p.intervalDays);
+  const lastCut = p.last && Math.abs(p.last.heightMm - p.targetMm) >= 3 ? ` · last cut ${num(p.last.heightMm, 0)} mm` : '';
+  return `${f[0].toUpperCase()}${f.slice(1)} right now · ${p.profile.grass} ${mowRangeText(p.profile)}${lastCut}`;
+}
+
+/** Home "Mowing" card: next mow day, cut height and how often to mow, per zone. */
+function MowCard({ all, engine }) {
+  const today = engine.today;
+  const multi = multiZone(all);
+  const plans = mowPlans(engine, all);
+  const st = plans.find(([, p]) => p.stress !== 'NONE');
+  return html`<${Card} title="Mowing" icon="scissors">
+    ${plans.map(([zn, p], i) => { const due = mowDue(p, today); return html`<div class="list-item">
+      ${multi && html`<span class="dot" style=${{ background: ZONE_COLORS[i % ZONE_COLORS.length] }}></span>`}
+      <div class="grow"><div class=${due ? 'strong' : ''} style=${{ color: due ? COLORS.warn : null }}>${multi ? `${zn.name}: ` : ''}${mowHeadline(p, today)}</div>
+        <div class="tiny muted">${mowDetail(p)}</div></div>
+      <div class="right nowrap"><div class="strong">${num(p.raiseToMm ?? p.targetMm, 0)} mm</div><div class="tiny muted">${p.raiseToMm != null ? 'raised' : 'cut height'}</div></div></div>`; })}
+    ${st && html`<p class="tiny" style=${{ color: COLORS.warn }}>${STRESS_TEXT[st[1].stress]}. Raise the cut by about 20% this week.</p>`}
+  <//>`;
+}
+
 function Stat({ title, value, sub, icon, color }) {
   return html`<${Card} cls="stat"><div class="row"><${Icon} name=${icon} style=${{ color }} /><span class="label muted">${title}</span></div>
     <div class="v">${value}</div>${sub && html`<div class="small muted">${sub}</div>`}<//>`;
 }
 
-export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
+export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLogPlan, onWatered }) {
   const s = data.settings;
   const today = engine.today;
   const cycle = engine.cycle(data);
@@ -201,10 +265,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
   if (engine.hasWeather) {
     const t = engine.day(today);
     const last7 = engine.range(addDays(today, -7), addDays(today, -1));
-    const rain7 = last7.reduce((a, d) => a + (d.rain || 0), 0);
-    const irr7 = data.water.filter(w => w.date >= addDays(today, -7) && w.date < today).reduce((a, w) => a + w.mm, 0);
-    const use7 = last7.reduce((a, d) => a + (d.et0 || 0), 0) * 0.6;
-    const bal = rain7 + irr7 - use7;
+    const plan = waterPlan(engine, data, currentZone(all || data));
     const soilDay = [...last7].reverse().find(d => d.soil != null);
     const soil = t.soil ?? (soilDay ? soilDay.soil : null);
     const gp7 = engine.avgGp(7);
@@ -214,9 +275,8 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
         <${Stat} title="Today's min / max" value=${`${t.tMin != null ? num(t.tMin, 0) : '–'}° / ${t.tMax != null ? num(t.tMax, 0) : '–'}°`} sub=${`${num(t.gdd, 1)} GDD today`} icon="sun" color=${COLORS.warn} />
         <${Stat} title="Soil temp 6 cm" value=${soil != null ? `${num(soil, 1)}°C` : '–'} sub=${soil == null ? null : soil < 10 ? 'Too cool for growth' : soil < 18 ? 'Slow growth' : 'Active'} icon="thermometer" color=${COLORS.soil} />
         <${Stat} title="Growth potential (7 d)" value=${`${num(gp7, 0)}%`} sub=${gpLabel(gp7)} icon="sprout" color="var(--primary)" />
-        <${Stat} title="Water balance 7 d" value=${`${bal >= 0 ? '+' : ''}${num(bal, 0)} mm`} sub=${`Rain ${num(rain7, 0)} + irrig ${num(irr7, 0)} − use ${num(use7, 0)}`} icon="droplets" color=${bal < -10 ? COLORS.danger : COLORS.rain} />
+        <${WaterTile} plan=${plan} today=${today} onDone=${mm => onWatered && onWatered(mm)} />
       </div>`;
-    if (bal < -15) W.water = html`<${Card} cls="ter"><p>Your lawn has used about ${num(-bal, 0)} mm more water than it received in the last week. Consider a deep irrigation of ~${num(-bal * 0.7, 0)} mm.</p><//>`;
     if (timing) W.timing = html`<${Card} title=${timing.title} icon="thermometer" cls=${timing.active ? 'ter' : ''}><p>${timing.body}</p><//>`;
     W.nitrogen = html`<${Card} title="Nitrogen this season" icon="leaf">
         <div class="row wrap"><span class="big">${num(nb.applied, 2)}</span><span class="muted grow">of ${num(nb.target, 2)} kg N/100 m²</span>
@@ -226,16 +286,23 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
       <//>`;
     W.days = html`<${ForecastCard} engine=${engine} wx=${wx} s=${s} />`;
     if (s.stressAlerts) W.stress = html`<${StressCard} engine=${engine} data=${data} />`;
+    W.mow = html`<${MowCard} all=${all || data} engine=${engine} />`;
   }
 
   const dues = engine.activeDues(data);
   const lastMow = latest(data.mows);
+  const planned = planDues(engine, data);
   const upcoming = html`<${Card} title="Upcoming" icon="bell-ring" action=${html`<button class="btn text" onClick=${() => go('logs', 2)}>All</button>`}>
-    ${!dues.length && !lastMow && html`<p class="small muted">Log fertiliser or amendments with a reminder and they'll show here.</p>`}
+    ${!dues.length && !lastMow && !planned.length && html`<p class="small muted">Log fertiliser or amendments with a reminder and they'll show here.</p>`}
     ${dues.slice(0, 5).map(d => { const over = d.date && d.date <= today; return html`<div class="list-item">
       <${Icon} name=${d.entry.form === 'Liquid' ? 'droplet' : 'wheat'} style=${{ color: over ? COLORS.danger : 'var(--primary)' }} />
       <div class="grow"><div>${d.entry.product}</div><div class="tiny muted">${d.basis}</div></div>
       <span class="label" style=${{ color: over ? COLORS.danger : null }}>${!d.date ? '–' : over ? 'Due' : relDays(d.date, today)}</span></div>`; })}
+    ${planned.slice(0, 4).map(d => { const c = d.item.kind === 'PGR' ? '#7B1FA2' : '#EF6C00'; return html`<div class="list-item">
+      <span class="plan-ic" style=${{ borderColor: c, color: c }}><${Icon} name=${planKind(d.item).icon} /></span>
+      <div class="grow"><div>${planTitle(d.item)}</div><div class="tiny muted">${[`Planned ${d.date < today ? `for ${fmt.dmy(d.date)}` : relDays(d.date, today)}`,
+        multiZone(all) ? zoneName(all, d.item.zoneId ?? 0) : null, d.basis].filter(Boolean).join(' · ')}</div></div>
+      ${onLogPlan && html`<button class="btn text" onClick=${() => onLogPlan(d.item)}>${d.item.kind === 'PGR' ? 'Log PGR' : 'Log it'}</button>`}</div>`; })}
     ${lastMow && html`<div class="list-item"><${Icon} name="scissors" style="color:var(--primary)" />
       <div class="grow"><div>Last mowed at ${num(lastMow.heightMm)} mm</div><div class="tiny muted">${num(engine.gddBetween(addDays(lastMow.date, 1), today), 0)} GDD of growth since</div></div>
       <span class="label">${relDays(lastMow.date, today)}</span></div>`}
@@ -244,15 +311,16 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
   const quick = html`<div class="quick"><button class="btn" onClick=${() => edit(1, null)}><${Icon} name="scissors" />Log mow</button>
     <button class="btn" onClick=${() => edit(2, null)}><${Icon} name="flask-conical" />Log input</button>
     <button class="btn" onClick=${() => edit(3, null)}><${Icon} name="droplets" />Log irrigation</button></div>`;
-  // Order: PGR, log buttons, today, spray, forecast, reminders, seasonal, radar (same as the Android app).
+  // Order: PGR, log buttons, today, spray, disease risk, forecast, reminders, seasonal, radar (same as the Android app).
   // On wide screens the PGR card and today's tiles sit side by side, with the log buttons under them.
   return html`<div class="home">
     <div class="home-hero">${hero}</div>
     <div class="span2 home-quick">${quick}</div>
+    ${W.mow && html`<div class="span2">${W.mow}</div>`}
     <div class="home-stats">${W.stats || html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`}</div>
-    ${W.water && html`<div class="span2 col">${W.water}</div>`}
     <div class="span2"><${SprayCard} wx=${wx} s=${s} /></div>
     ${W.stress && html`<div class="span2">${W.stress}</div>`}
+    <div class="span2"><${DiseaseCard} all=${all} wx=${wx} /></div>
     ${W.days && html`<div class="span2">${W.days}</div>`}
     <div>${upcoming}</div>
     ${W.nitrogen && html`<div>${W.nitrogen}</div>`}

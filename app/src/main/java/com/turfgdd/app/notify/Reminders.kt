@@ -24,7 +24,9 @@ import com.turfgdd.app.MainActivity
 import com.turfgdd.app.R
 import com.turfgdd.app.data.Repo
 import com.turfgdd.app.gdd.Engine
+import com.turfgdd.app.gdd.mowPlan
 import com.turfgdd.app.gdd.soilTiming
+import com.turfgdd.app.gdd.planReminders
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -40,7 +42,7 @@ object Notifier {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Turf reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "PGR reapplication, fertiliser, mowing and weather reminders"
+                    description = "PGR reapplication, fertiliser, mowing, watering and weather reminders"
                 }
             )
         }
@@ -83,6 +85,23 @@ object Scheduler {
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
             DAILY, if (replace) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP, req
         )
+        scheduleWater(ctx, replace)
+    }
+
+    private const val WATER = "water_turf_check"
+
+    /** Morning watering reminder at Settings.waterHour, separate from the daily check. */
+    fun scheduleWater(ctx: Context, replace: Boolean = false) {
+        val wm = WorkManager.getInstance(ctx)
+        val st = Repo.settings
+        if (!st.waterNotify) { wm.cancelUniqueWork(WATER); return }
+        val now = LocalDateTime.now()
+        var next = now.toLocalDate().atTime(st.waterHour, 0)
+        if (!next.isAfter(now)) next = next.plusDays(1)
+        val req = PeriodicWorkRequestBuilder<WaterCheckWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(Duration.between(now, next).toMinutes(), TimeUnit.MINUTES)
+            .build()
+        wm.enqueueUniquePeriodicWork(WATER, if (replace) ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE else ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
     fun runNow(ctx: Context) {
@@ -176,7 +195,15 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                         }
                 }
 
-                if (s.mowReminderDays > 0) {
+                if (s.mowReminderSmart) {
+                    // Smart: on the mowing guide's predicted day (one-third rule).
+                    val p = engine.mowPlan(data, com.turfgdd.app.gdd.targetHeight(all, z))
+                    val m = p.last
+                    if (m != null && p.due(today)) {
+                        once("mow-smart-${m.id}${sfx(m.zoneId)}", "${pre}Time to mow",
+                            "The grass is about ${fmtNum(kotlin.math.round(p.heightNowMm ?: 0.0))} mm. Mow back to ${fmtNum(p.raiseToMm ?: p.targetMm)} mm, taking off no more than a third.")
+                    }
+                } else if (s.mowReminderDays > 0) {
                     data.mows.maxByOrNull { it.date }?.let { m ->
                         val days = ChronoUnit.DAYS.between(LocalDate.parse(m.date), today)
                         if (days >= s.mowReminderDays) {
@@ -186,6 +213,9 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                     }
                 }
             }
+
+            // Season planner: 3 days before each planned item (and on the day).
+            if (s.inputNotify) engine.planReminders(all).forEach { (key, title, text) -> once(key, title, text) }
 
             if ((s.weatherAlerts || heatHolds.isNotEmpty() || frostHolds.isNotEmpty()) && engine.hasWeather) {
                 val tmr = engine.day(today.plusDays(1))
@@ -210,6 +240,10 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 }
             }
 
+            if (s.diseaseAlerts && engine.hasWeather) {
+                com.turfgdd.app.gdd.Diseases.alerts(all, Repo.weather.value, today).forEach { once(it.key, it.title, it.body) }
+            }
+
             if (s.sprayAlerts && (primoSoonAny || liquidSoonAny)) {
                 val now = LocalDateTime.now()
                 val good = com.turfgdd.app.gdd.Spray.windows(Repo.weather.value, s, days = 2, now = now)
@@ -222,6 +256,10 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 }
             }
 
+            if (s.waterNotify && java.time.LocalTime.now().hour >= s.waterHour) {
+                com.turfgdd.app.gdd.Irrigation.reminders(all, engine).forEach { once(it.key, it.title, it.body) }
+            }
+
             if (fired.isNotEmpty()) {
                 // keep the set bounded
                 Repo.update { it.copy(notified = (it.notified + fired).toList().takeLast(400).toSet()) }
@@ -229,6 +267,29 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
             runCatching { com.turfgdd.app.widget.TurfWidget.updateAll(ctx) }
         }
 
+        /** Watering reminders only (the morning check at Settings.waterHour). */
+        fun checkWater(ctx: Context) {
+            val all = Repo.data.value
+            if (!all.settings.waterNotify) return
+            val fired = com.turfgdd.app.gdd.Irrigation.reminders(all, Engine(Repo.weather.value, all.settings))
+                .filter { it.key !in all.notified }
+                .onEach { Notifier.show(ctx, it.key, it.title, it.body) }
+                .map { it.key }
+            if (fired.isNotEmpty()) Repo.update { it.copy(notified = (it.notified + fired).toList().takeLast(400).toSet()) }
+        }
+
         fun fmtNum(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.2f".format(v).trimEnd('0').trimEnd('.')
+    }
+}
+
+class WaterCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        Repo.init(ctx)
+        com.turfgdd.app.data.Cloud.init(ctx)
+        com.turfgdd.app.data.Cloud.sync() // pick up irrigation logged on the iPad
+        Repo.refreshWeather(maxAgeMin = 120)
+        DailyCheckWorker.checkWater(ctx)
+        return Result.success()
     }
 }
