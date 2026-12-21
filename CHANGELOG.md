@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.17
+- **New app logo.** Turf Pilot has a new icon: a green grass tuft inside a growth ring on a dark green tile. It replaces the old sun-and-grass icon on the phone's home screen and app drawer, and on the iPad web app.
+- On Android it is an adaptive icon, so it fits whatever icon shape your launcher uses (circle, squircle or rounded square). With themed icons turned on, the ring and grass show in your theme colour.
+- On the iPad, the new logo shows on the sign-in screen and in notifications straight away. iPadOS keeps the old Home Screen icon until you remove Turf Pilot from the Home Screen and add it again (Safari > Share > Add to Home Screen). Your data is kept, because it's synced to your account.
+
 ## 2.16.1
 - **Fixed temperatures losing a digit.** Any reading that rounded to a whole ten, like 30°C or 20°C, showed as "3°" or "2°" on the phone. This hit the current temperature, today's tiles, the 14-day forecast and other whole-number readouts. The iPad was not affected.
 
