@@ -29,7 +29,9 @@ fun LocalDate.pretty(): String = format(if (year == LocalDate.now().year) dayFmt
 
 fun num(v: Double, maxDp: Int = 2): String {
     if (v == Math.floor(v) && !v.isInfinite()) return v.toLong().toString()
-    return "%.${maxDp}f".format(v).trimEnd('0').trimEnd('.')
+    val s = "%.${maxDp}f".format(v)
+    // Only trim zeros after a decimal point, or 30 becomes "3" and 20 becomes "2".
+    return if ('.' in s || ',' in s) s.trimEnd('0').trimEnd('.', ',') else s
 }
 
 fun relDays(d: LocalDate, today: LocalDate = LocalDate.now()): String {
