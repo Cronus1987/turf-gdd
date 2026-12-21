@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.19
+- **CSV export for spreadsheets or a contractor.** At the bottom of Create report there's a new **Spreadsheet (CSV) files** group with an **Export CSV** button. It uses the dates and area you've picked for the report.
+- Tick the files you want: **Logs** (every PGR, input, mowing and irrigation entry, one row each, with area, product, brand, rate, amount used, N per 100 m², height, clippings, water, GDD since the last PGR, cost and notes), **Daily weather and GDD** (max, min, rain, evaporation, GDD, running total and the 10-year normal) and **Products** (brand, analysis, rate, pack size and price).
+- The files open cleanly in Excel, Numbers and Google Sheets, with dates like 2026-11-02 so they sort properly. On the phone they go to the share sheet together. On the iPad they go to the share sheet, or download where sharing isn't available.
+
 ## 2.18.1
 - **Fixed the missing Preview and Share PDF buttons on the phone.** On some phones the Create report screen ran past the bottom of the screen, so the buttons never showed and there was no way to make the report. The screen now fits the phone, with Preview and Share PDF along the bottom and a Preview button at the top as well.
 - The iPad was not affected.
