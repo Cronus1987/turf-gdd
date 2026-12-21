@@ -169,8 +169,14 @@ class MainActivity : ComponentActivity() {
                     onDismiss = close,
                 )
                 4 -> ProductDialog(
-                    allData.products.firstOrNull { it.id == t.id },
-                    onSave = { p -> Repo.update { d -> d.copy(products = d.products.filter { it.id != p.id } + p) }; close() },
+                    allData.products.firstOrNull { it.id == t.id }, allData,
+                    onSave = { p, pgr ->
+                        Repo.update { d ->
+                            val pgrId = when { pgr -> p.id; d.settings.pgrProductId == p.id -> 0L; else -> d.settings.pgrProductId }
+                            d.copy(products = d.products.filter { it.id != p.id } + p, settings = d.settings.copy(pgrProductId = pgrId))
+                        }
+                        close()
+                    },
                     onDismiss = close,
                 )
                 else -> WaterDialog(

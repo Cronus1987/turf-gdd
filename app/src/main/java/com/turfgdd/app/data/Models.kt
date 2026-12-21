@@ -44,6 +44,8 @@ data class Settings(
     val selectedZoneId: Long = DEFAULT_ZONE_ID,
     // Cost
     val primoPricePerL: Double = 0.0,
+    // Stock: the product that PGR logs take off (0 = none)
+    val pgrProductId: Long = 0,
 )
 
 const val DEFAULT_ZONE_ID = 1L
@@ -101,6 +103,14 @@ data class Product(
     val libraryId: Long = 0,
     val libraryRate: Double = 0.0,
     val libraryRateUnit: String = "",
+    /** Stock in the shed (see gdd/Stock.kt): amount in [packUnit] at the last stocktake, plus anything bought since. */
+    val stockTracked: Boolean = false,
+    val stockQty: Double = 0.0,
+    /** Date (yyyy-MM-dd) and time (epoch ms) of the last stocktake. Logs after it come off the stock. */
+    val stockDate: String = "",
+    val stockAt: Long = 0,
+    /** Warn when stock drops below this. 0 = enough for one more application. */
+    val lowStockAt: Double = 0.0,
 )
 
 /** True for a copy of a library product whose rate is still the brand's website rate. */

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.*
+import com.turfgdd.app.gdd.stocktake
 import java.time.LocalDate
 
 @Composable
@@ -59,7 +60,7 @@ fun EntryDialog(title: String, canSave: Boolean, onSave: () -> Unit, onDismiss: 
     )
 }
 
-private fun String.d() = replace(',', '.').toDoubleOrNull()
+internal fun String.d() = replace(',', '.').toDoubleOrNull()
 
 @Composable
 fun ZoneField(all: AppData, zoneId: Long, onChange: (Long) -> Unit) {
@@ -79,8 +80,9 @@ fun PrimoDialog(initial: PrimoApp?, all: AppData, zone: Long?, settings: Setting
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var photos by remember { mutableStateOf(initial?.photos ?: emptyList()) }
     val r = rate.d(); val a = area.d()
+    val entryId = remember { initial?.id ?: newId() }
     EntryDialog(if (initial == null) "Log PGR" else "Edit application", r != null && r > 0 && a != null && a > 0,
-        onSave = { onSave(PrimoApp(initial?.id ?: newId(), date.toString(), r!!, a!!, notes.trim(), zoneId, photos)) }, onDismiss = onDismiss) {
+        onSave = { onSave(PrimoApp(entryId, date.toString(), r!!, a!!, notes.trim(), zoneId, photos)) }, onDismiss = onDismiss) {
         DateField("Date applied", date, { date = it })
         ZoneField(all, zoneId) { zoneId = it; area = num(all.areaFor(it)) }
         NumberField("Rate", rate, { rate = it }, suffix = "mL / 100 m²")
@@ -94,6 +96,11 @@ fun PrimoDialog(initial: PrimoApp?, all: AppData, zone: Long?, settings: Setting
                         style = MaterialTheme.typography.bodySmall)
                     if (settings.primoPricePerL > 0) Text("Cost ≈ $${num(ml / 1000 * settings.primoPricePerL, 2)}", style = MaterialTheme.typography.bodySmall)
                 }
+            }
+            val pgr = all.products.firstOrNull { it.id == all.settings.pgrProductId }
+            if (pgr != null) {
+                val entry = PrimoApp(entryId, date.toString(), r, a, zoneId = zoneId)
+                StockAfterLine(pgr, all, all.copy(primo = all.primo.filter { it.id != entryId } + entry), "mL")
             }
         }
         OutlinedTextField(notes, { notes = it }, label = { Text("Notes (water volume, tank mix…)") }, modifier = Modifier.fillMaxWidth())
@@ -207,6 +214,7 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
     var interval by remember { mutableStateOf(initial?.intervalDays?.takeIf { it > 0 }?.toString() ?: "") }
     var photos by remember { mutableStateOf(initial?.photos ?: emptyList()) }
     var saveToLibrary by remember { mutableStateOf(false) }
+    val entryId = remember { initial?.id ?: newId() }
     val r = rate.d()
     val iv = interval.toIntOrNull()
     val ok = product.isNotBlank() && r != null && r >= 0 && (mode != ReminderMode.MANUAL || (iv != null && iv > 0))
@@ -220,7 +228,7 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
             val newProd = if (saveToLibrary && libProduct == null)
                 Product(newId(), product.trim(), form, category.name, npk.trim(), r!!, unit, reminderMode = mode, intervalDays = iv ?: 0)
             else null
-            onSave(InputEntry(initial?.id ?: newId(), date.toString(), form, category.name, product.trim(), r!!, unit,
+            onSave(InputEntry(entryId, date.toString(), form, category.name, product.trim(), r!!, unit,
                 npk.trim(), notes.trim(), mode, iv ?: 0, initial?.reminderDone ?: false, zoneId, photos,
                 newProd?.id ?: productId), newProd)
         }, onDismiss = onDismiss) {
@@ -268,6 +276,11 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
             val zones = if (zoneId == ALL_ZONES) all.zoneList()
                 else listOf(all.zoneList().firstOrNull { it.id == zoneId } ?: Zone(zoneId, all.zoneName(zoneId), all.areaFor(zoneId)))
             com.turfgdd.app.gdd.productNeeded(r, unit, zones, libProduct)?.let { NeededBox(it) }
+            val own = all.products.firstOrNull { it.id == productId }
+            if (own != null) {
+                val e = InputEntry(entryId, date.toString(), form, category.name, product, r, unit, zoneId = zoneId, productId = own.id)
+                StockAfterLine(own, all, all.copy(inputs = all.inputs.filter { it.id != entryId } + e), unit)
+            }
         }
         if (libProduct != null && r != null) {
             val e = InputEntry(0, "", form, category.name, product, r, unit)
@@ -321,7 +334,7 @@ fun WaterDialog(initial: WaterEntry?, all: AppData, zone: Long?, onSave: (WaterE
 }
 
 @Composable
-fun ProductDialog(initial: Product?, onSave: (Product) -> Unit, onDismiss: () -> Unit) {
+fun ProductDialog(initial: Product?, all: AppData, onSave: (Product, Boolean) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var brand by remember { mutableStateOf(initial?.brand ?: "") }
     var form by remember { mutableStateOf(initial?.form ?: InputForm.GRANULAR) }
@@ -335,11 +348,24 @@ fun ProductDialog(initial: Product?, onSave: (Product) -> Unit, onDismiss: () ->
     var mode by remember { mutableStateOf(initial?.reminderMode ?: ReminderMode.AUTO) }
     var interval by remember { mutableStateOf(initial?.intervalDays?.takeIf { it > 0 }?.toString() ?: "") }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
-    EntryDialog(if (initial == null) "Add product" else "Edit product", name.isNotBlank(),
+    val stockNow = remember { initial?.let { com.turfgdd.app.gdd.stockOf(it, all) } }
+    var tracked by remember { mutableStateOf(initial?.stockTracked ?: false) }
+    val stockStart = remember { stockNow?.left?.let { num(maxOf(0.0, it), 3) } ?: "" }
+    var stock by remember { mutableStateOf(stockStart) }
+    var warnAt by remember { mutableStateOf(initial?.lowStockAt?.takeIf { it > 0 }?.let { num(it, 3) } ?: "") }
+    var isPgr by remember { mutableStateOf(initial != null && all.settings.pgrProductId == initial.id) }
+    val stockOk = !tracked || (stock.d()?.let { it >= 0 } ?: false)
+    EntryDialog(if (initial == null) "Add product" else "Edit product", name.isNotBlank() && stockOk,
         onSave = {
-            onSave(Product(initial?.id ?: newId(), name.trim(), form, category.name, npk.trim(), rate.d() ?: 0.0, unit,
+            var p = Product(initial?.id ?: newId(), name.trim(), form, category.name, npk.trim(), rate.d() ?: 0.0, unit,
                 price.d() ?: 0.0, pack.d() ?: 0.0, packUnit, mode, interval.toIntOrNull() ?: 0, notes.trim(), brand.trim(),
-                initial?.libraryId ?: 0, initial?.libraryRate ?: 0.0, initial?.libraryRateUnit ?: ""))
+                initial?.libraryId ?: 0, initial?.libraryRate ?: 0.0, initial?.libraryRateUnit ?: "",
+                stockTracked = tracked, stockQty = initial?.stockQty ?: 0.0, stockDate = initial?.stockDate ?: "",
+                stockAt = initial?.stockAt ?: 0, lowStockAt = warnAt.d()?.takeIf { it > 0 } ?: 0.0)
+            // A new amount (or a unit change) is a stocktake: logs from now on come off it.
+            if (tracked && (stock != stockStart || initial?.stockTracked != true || initial.packUnit != packUnit))
+                p = p.stocktake(stock.d() ?: 0.0)
+            onSave(p, isPgr && tracked)
         }, onDismiss = onDismiss) {
         if (initial != null && initial.copy(rate = rate.d() ?: 0.0, rateUnit = unit).rateFromWebsite) {
             LabelWarning()
@@ -366,6 +392,39 @@ fun ProductDialog(initial: Product?, onSave: (Product) -> Unit, onDismiss: () ->
         }
         if (mode != ReminderMode.NONE) NumberField(if (mode == ReminderMode.MANUAL) "Every" else "Max days (optional)", interval,
             { interval = it.filter { c -> c.isDigit() } }, suffix = "days", decimal = false)
+        HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Stock in the shed", style = MaterialTheme.typography.titleSmall)
+                Text("Each log takes off what it used, and you're warned when it runs low.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(tracked, { tracked = it })
+        }
+        if (tracked) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("In stock", stock, { stock = it }, Modifier.weight(1f), suffix = packUnit)
+                NumberField("Warn me below", warnAt, { warnAt = it }, Modifier.weight(1f), suffix = packUnit)
+            }
+            val draft = Product(0, name, form, category.name, npk, rate.d() ?: 0.0, unit, packSize = pack.d() ?: 0.0, packUnit = packUnit,
+                stockTracked = true)
+            val one = com.turfgdd.app.gdd.oneApplication(draft.copy(id = initial?.id ?: 0),
+                if (isPgr) all.copy(settings = all.settings.copy(pgrProductId = initial?.id ?: -1L)) else all)
+            Text(
+                listOfNotNull(
+                    if (warnAt.isBlank()) (one?.let { "Leave \"Warn me below\" blank to be warned when there's less than one application (${fmtAmount(it, packUnit)})." }
+                        ?: "Leave \"Warn me below\" blank to be warned only when it runs out. Set a usual rate to warn at one application.") else null,
+                    if (initial?.stockTracked == true && initial.stockDate.isNotBlank()) "Last stocktake ${initial.stockDate.toDate().pretty()}. Changing the amount starts a new stocktake." else null,
+                ).joinToString(" "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(isPgr, { isPgr = it })
+                Text("This is my plant growth regulator (PGR logs take it off)", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (isPgr && packUnit != "L") Text("PGR logs are in mL, so set the form to Liquid to count it in L.",
+                style = MaterialTheme.typography.bodySmall, color = Palette.danger)
+        }
         OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
     }
 }

@@ -172,6 +172,18 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 }
             }
 
+            if (s.inputNotify) {
+                for ((p, st) in com.turfgdd.app.gdd.shedList(all)) {
+                    if (st.status == com.turfgdd.app.gdd.StockStatus.OK) continue
+                    val left = com.turfgdd.app.ui.fmtAmount(maxOf(0.0, st.left), p.packUnit)
+                    if (st.status == com.turfgdd.app.gdd.StockStatus.OUT)
+                        once(com.turfgdd.app.gdd.stockAlertKey(p, st), "Out of ${p.name}", "Your logs have used up the ${p.name} in the shed. Tap Bought more on the product once you've restocked.")
+                    else
+                        once(com.turfgdd.app.gdd.stockAlertKey(p, st), "Running low: ${p.name}",
+                            "$left left in the shed, below your warning level of ${com.turfgdd.app.ui.fmtAmount(st.warnAt, p.packUnit)}.")
+                }
+            }
+
             if (s.weatherAlerts && engine.hasWeather) {
                 val tmr = engine.day(today.plusDays(1))
                 if (tmr.src != com.turfgdd.app.gdd.Src.NORMAL) {

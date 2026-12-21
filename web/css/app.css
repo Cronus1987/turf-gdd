@@ -264,3 +264,9 @@ a { color: var(--primary); }
 .rp-pages { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px 12px calc(env(safe-area-inset-bottom) + 24px); display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .rp-page { width: 100%; max-width: 820px; box-shadow: 0 4px 18px rgba(0,0,0,.25); background: #fff; line-height: 0; }
 .rp-page svg { width: 100%; height: auto; display: block; }
+/* Product stock */
+.stock-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; vertical-align: 2px; margin-left: 4px; }
+.stock-tag.low { background: var(--warn); color: #3e2c00; } .stock-tag.out { background: var(--danger); color: #fff; }
+.stock-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.stock-row .chip { padding: 5px 12px; font-size: 13px; }
+.stock-bad { color: var(--danger); }

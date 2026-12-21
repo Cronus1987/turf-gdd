@@ -100,6 +100,52 @@ t('zone grass models', () => {
   const due = r.filter(x => x.key.startsWith('primo-due-7')); // entry logged to All zones: only Back (ryegrass) is due
   assert.equal(due.length, 1); assert.ok(due[0].title.startsWith('Back:'));
 });
+t('product stock', () => {
+  // 300 m² lawn in two zones; stocktake of 20 kg on 1 Dec at 10:00.
+  const at = Date.UTC(2026, 11, 1, 0, 0);
+  const prod = { id: 7, name: 'Fert', rate: 2.5, rateUnit: 'kg/100 m²', packSize: 10, packUnit: 'kg', stockTracked: true, stockQty: 20, stockDate: '2026-12-01', stockAt: at };
+  const zones = [{ id: 1, name: 'Front', areaM2: 100 }, { id: 2, name: 'Back', areaM2: 200 }];
+  const before = { id: (at - 1000) * 1000, date: '2026-12-01', rate: 2.5, rateUnit: 'kg/100 m²', zoneId: 1, productId: 7 }; // same day, logged before the count
+  const old = { id: 5, date: '2026-11-20', rate: 2.5, rateUnit: 'kg/100 m²', zoneId: 0, productId: 7 };
+  const back = { id: (at + 1000) * 1000, date: '2026-12-02', rate: 2.5, rateUnit: 'kg/100 m²', zoneId: 2, productId: 7 }; // 5 kg
+  const ml = { id: (at + 2000) * 1000, date: '2026-12-03', rate: 50, rateUnit: 'mL/100 m²', zoneId: 1, productId: 7 }; // unit mismatch
+  let d = data({ zones, products: [prod], inputs: [before, old, back, ml] });
+  let s = E.stockOf(prod, d);
+  near(s.left, 15); near(s.used, 5); assert.equal(s.unknown, 1);
+  near(s.warnAt, 7.5); assert.equal(s.status, E.StockStatus.OK); // one application = 2.5 kg/100 m² over 300 m²
+  const all = { id: (at + 3000) * 1000, date: '2026-12-04', rate: 2.5, rateUnit: 'kg/100 m²', zoneId: 0, productId: 7 }; // 7.5 kg
+  d = data({ zones, products: [prod], inputs: [back, all] });
+  s = E.stockOf(prod, d); near(s.left, 7.5); assert.equal(s.status, E.StockStatus.OK);
+  d = data({ zones, products: [prod], inputs: [back, all, { ...all, id: all.id + 1000 }] });
+  s = E.stockOf(prod, d); near(s.left, 0); assert.equal(s.status, E.StockStatus.OUT);
+  assert.equal(E.shedList(d)[0][1].status, E.StockStatus.OUT);
+  // Deleting a log puts it back; bought more keeps the stocktake date.
+  const more = E.boughtMore(prod, 10); assert.equal(more.stockQty, 30); assert.equal(more.stockDate, '2026-12-01');
+  near(E.stockOf(more, d).left, 10);
+  // Own warning level.
+  near(E.stockOf({ ...prod, lowStockAt: 16 }, data({ zones, products: [prod], inputs: [back] })).left, 15);
+  assert.equal(E.stockOf({ ...prod, lowStockAt: 16 }, data({ zones, products: [prod], inputs: [back] })).status, E.StockStatus.LOW);
+  // Not tracked.
+  assert.equal(E.stockOf({ ...prod, stockTracked: false }, d), null);
+  // Stocktake sets the date and time.
+  const st = E.stocktake(prod, 12, new Date(2026, 11, 6, 9, 30)); assert.equal(st.stockDate, '2026-12-06'); assert.equal(st.stockQty, 12);
+  // Running low: a due log needing more than is left.
+  const low = E.runningLow(data({ zones, products: [prod], inputs: [back, all] }), [all]);
+  assert.equal(low.length, 0); // 7.5 left, needs 7.5
+  const low2 = E.runningLow(data({ zones, products: [prod], inputs: [back, all, { ...back, id: back.id + 5 }] }), [all]);
+  assert.equal(low2.length, 1); near(low2[0].left, 2.5); near(low2[0].need, 7.5);
+});
+t('PGR stock and alert', () => {
+  const pgr = { id: 9, name: 'PGR', packUnit: 'L', packSize: 1, stockTracked: true, stockQty: 1, stockDate: '2026-11-01', stockAt: 0 };
+  const apps = [{ id: 1, date: '2026-11-10', rateMlPer100m2: 2, areaM2: 300 }, { id: 2, date: '2026-12-01', rateMlPer100m2: 2, areaM2: 300 }]; // 6 mL each
+  const d = data({ settings: { ...E.DEFAULT_SETTINGS, pgrProductId: 9, lawnAreaM2: 300 }, products: [pgr], primo: apps });
+  const s = E.stockOf(pgr, d); near(s.left, 0.988); near(s.warnAt, 0.006);
+  const empty = data({ settings: { ...E.DEFAULT_SETTINGS, pgrProductId: 9, lawnAreaM2: 300 }, products: [{ ...pgr, stockQty: 0.015 }], primo: apps });
+  const st = E.stockOf(empty.products[0], empty); assert.equal(st.status, E.StockStatus.LOW);
+  const due = E.checkReminders(empty, wx(20), `${today}T08:00`).filter(r => r.key.startsWith('stock-'));
+  assert.equal(due.length, 1); assert.equal(due[0].title, 'Running low: PGR'); assert.equal(due[0].key, 'stock-9-low-2026-11-01-0.015');
+  assert.equal(E.runningLow(empty, []).length, 1); // 3 mL left, next application needs 6 mL
+});
 console.log(`${n} tests passed`);
 // Settings > Location labels (geo.js)
 const { placeLabel } = await import('../js/geo.js');

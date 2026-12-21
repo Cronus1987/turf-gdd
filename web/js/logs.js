@@ -1,19 +1,20 @@
 import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip, Modal, toast } from './ui.js';
 import { readProductFile, mergeProducts } from './importer.js';
-import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts } from './engine.js';
+import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts, stockOf, shedList, StockStatus } from './engine.js';
 import { update, state } from './store.js';
 import { visibleLibrary, findProduct, copyOfLibrary } from './library.js';
 import { LibraryProductDialog } from './dialogs.js';
+import { StockTag, stockLine, BoughtMoreDialog, StocktakeDialog } from './stock.js';
 import { COLORS, ZONE_COLORS } from './home.js';
 import { ReportButton } from './reportui.js';
 
 export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [0, 'PGR', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
 const FAB = { 0: 'Log PGR', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 4: 'Add product' };
 
-function LogCard({ icon, title, tag, line, extra, photos, onClick, onDelete, onCopy, bottom }) {
+function LogCard({ icon, title, tag, stock, line, extra, photos, onClick, onDelete, onCopy, bottom }) {
   return html`<${Card}><div class="log" onClick=${onClick} style="cursor:pointer">
     <div class="ic"><${Icon} name=${icon} /></div>
-    <div class="grow"><div class="strong">${title}${tag && html` <span class="lib-tag">${tag}</span>`}</div><div>${line}</div>${extra && html`<div class="small muted" style="white-space:pre-line">${extra}</div>`}</div>
+    <div class="grow"><div class="strong">${title}${tag && html` <span class="lib-tag">${tag}</span>`}<${StockTag} status=${stock} /></div><div>${line}</div>${extra && html`<div class="small muted" style="white-space:pre-line">${extra}</div>`}</div>
     ${onDelete ? html`<button class="iconbtn" onClick=${e => { e.stopPropagation(); onDelete(); }} aria-label="Delete"><${Icon} name="trash-2" /></button>`
       : onCopy && html`<button class="iconbtn" onClick=${e => { e.stopPropagation(); onCopy(); }} aria-label="Copy to my products" title="Copy to my products"><${Icon} name="copy" /></button>`}</div>
     <${PhotoStrip} photos=${photos} />${bottom}<//>`;
@@ -85,6 +86,9 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
   const [imp, setImp] = useState(null);
   const [pq, setPq] = useState('');
   const [libView, setLibView] = useState(null);
+  const [shedOnly, setShedOnly] = useState(false);
+  const [stockEdit, setStockEdit] = useState(null); // { p, bought }
+  const saveStock = np => { update(d => ({ ...d, products: d.products.map(x => (x.id === np.id ? np : x)) })); setStockEdit(null); };
   const library = state.library || [];
   const productOf = id => findProduct(all.products, library, id);
   const copyToMine = p => { update(d => ({ ...d, products: [...d.products, copyOfLibrary(p)] })); setLibView(null);
@@ -151,8 +155,16 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
           extra=${[zl(e.zoneId), categoryOf(e.category).label, e.npk ? `NPK ${e.npk}` : null, n != null ? `${num(n, 3)} kg N/100 m²` : null, cost != null ? `$${num(cost, 2)}` : null, e.notes || null].filter(Boolean).join(' · ')}
           onClick=${() => edit(2, e.id)} onDelete=${() => remove('inputs', e.id, 'this entry')} />`; })}`;
   } else if (tab === 4) {
-    const shared = visibleLibrary(all.products, library);
-    const list = searchProducts(all.products, pq);
+    const shed = shedList(all);
+    const only = shedOnly && shed.length > 0;
+    const shared = only ? [] : visibleLibrary(all.products, library);
+    const order = new Map(shed.map(([p], i) => [p.id, i]));
+    const list = only ? searchProducts(shed.map(x => x[0]), pq).sort((a, b) => order.get(a.id) - order.get(b.id)) : searchProducts(all.products, pq);
+    const low = shed.filter(x => x[1].status !== StockStatus.OK).length;
+    const shedFilter = shed.length > 0 && html`<div class="row wrap" key="shed" style="gap:8px;align-items:center">
+      <button class=${'chip' + (!only ? ' on' : '')} onClick=${() => setShedOnly(false)}>All products</button>
+      <button class=${'chip' + (only ? ' on' : '')} onClick=${() => setShedOnly(true)}><${Icon} name="package" />In the shed (${shed.length})</button>
+      ${low > 0 && html`<span class="small stock-bad strong">${low} low</span>`}</div>`;
     const libList = searchProducts(shared, pq);
     const total = all.products.length + shared.length;
     const searchBox = total > 0 && html`<label class="field"><div class="search-in"><${Icon} name="search" />
@@ -164,15 +176,21 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
     const libHead = shared.length > 0 && html`<div class="sec-head" key="lib">Shared library <span class="muted small">${shared.length}</span>
       <div class="tiny muted" style="font-weight:400">Everyone using Turf Pilot sees these. Rates are from the brands' websites, so check the label. Copy one to change it.</div></div>`;
     body = !total ? [html`<${Empty} icon="package" title="No products saved" text="Save each product once with its NPK, usual rate and price. Then pick it when logging and the details fill in for you." />`, importBtn]
-      : [importBtn, searchBox, !list.length && !libList.length && html`<p class="small muted center">No products match "${pq}".</p>`,
+      : [importBtn, searchBox, shedFilter, !list.length && !libList.length && html`<p class="small muted center">No products match "${pq}".</p>`,
         mineHead, !all.products.length && shared.length > 0 && html`<p class="small muted">You haven't added any of your own yet. Tap + to add one, or copy one from the shared library below.</p>`,
-        ...grouped(list, productCard, 'b-'),
+        ...(only ? list.map(productCard) : grouped(list, productCard, 'b-')),
         libList.length > 0 && libHead, ...grouped(libList, libraryCard, 'l-')];
   } else {
     body = waterList();
   }
   function productCard(p) { const used = all.inputs.filter(e => e.productId === p.id).length;
-        return html`<${LogCard} key=${p.id} icon=${p.form === InputForm.LIQUID ? 'droplet' : 'wheat'} title=${p.name}
+        const st = stockOf(p, all);
+        const stop = f => e => { e.stopPropagation(); f(); };
+        const bottom = html`<div class=${'small' + (st && st.status !== StockStatus.OK ? ' stock-bad' : st ? '' : ' muted')} style="margin-top:6px">
+            ${st ? stockLine(p, st) + (String(all.settings.pgrProductId) === String(p.id) ? ' · PGR' : '') : 'Stock not tracked'}</div>
+          <div class="stock-row">${st && html`<button class="chip" onClick=${stop(() => setStockEdit({ p, bought: true }))}><${Icon} name="plus" />Bought more</button>`}
+            <button class="chip" onClick=${stop(() => setStockEdit({ p, bought: false }))}><${Icon} name="package" />${st ? 'Stocktake' : 'Track stock'}</button></div>`;
+        return html`<${LogCard} key=${p.id} icon=${p.form === InputForm.LIQUID ? 'droplet' : 'wheat'} title=${p.name} stock=${st && st.status} bottom=${bottom}
           tag=${p.libraryId && Number(p.rate) === Number(p.libraryRate) && p.rateUnit === p.libraryRateUnit ? 'Check label' : null}
           line=${[categoryOf(p.category).label, p.npk ? `NPK ${p.npk}` : null].filter(Boolean).join(' · ')}
           extra=${[p.rate > 0 ? `Usual rate ${num(p.rate, 3)} ${p.rateUnit}` : null, p.price > 0 && p.packSize > 0 ? `$${num(p.price, 2)} per ${num(p.packSize)} ${p.packUnit}` : null, used ? `Used ${used} time${used === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ') || null}
@@ -206,6 +224,8 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
         ${imp.warnings.length > 0 && html`<div class="small muted"><div class="strong">Notes</div>${imp.warnings.slice(0, 12).map(w => html`<div>${w}</div>`)}${imp.warnings.length > 12 && html`<div>…and ${imp.warnings.length - 12} more</div>`}</div>`}
         <p class="small muted">Products sync to your other devices after import.</p>
       <//>`; })()}
+    ${stockEdit && (stockEdit.bought ? html`<${BoughtMoreDialog} product=${stockEdit.p} onSave=${saveStock} onClose=${() => setStockEdit(null)} />`
+      : html`<${StocktakeDialog} product=${stockEdit.p} all=${all} onSave=${saveStock} onClose=${() => setStockEdit(null)} />`)}
     ${libView && html`<${LibraryProductDialog} product=${libView} onCopy=${() => copyToMine(libView)} onClose=${() => setLibView(null)} />`}
     ${del && html`<${Confirm} title="Delete?" text=${`Delete ${del.what}? This can't be undone.`} onOk=${del.run} onClose=${() => setDel(null)} />`}
   </div>`;

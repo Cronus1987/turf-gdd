@@ -249,6 +249,19 @@ fun HomeScreen(
                     )
                 }
             }
+            val low = remember(allData, dues) { com.turfgdd.app.gdd.runningLow(allData, dues.map { it.entry }) }
+            low.forEach { l ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Inventory2, null, tint = Palette.danger)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Running low: ${l.product.name}", style = MaterialTheme.typography.bodyLarge)
+                        Text("${fmtAmount(l.left, l.product.packUnit)} left · next application needs ${fmtAmount(l.need, l.product.packUnit)}",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(if (l.left <= 1e-9) "Out" else "Low", style = MaterialTheme.typography.labelLarge, color = Palette.danger)
+                }
+            }
             if (lastMow != null) {
                 val md = lastMow.date.toDate()
                 val days = ChronoUnit.DAYS.between(md, today)
