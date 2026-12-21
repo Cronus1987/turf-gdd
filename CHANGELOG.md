@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.17
+- **New app logo.** Turf Pilot has a new icon: a green grass tuft inside a growth ring on a dark green tile. It replaces the old sun-and-grass icon on the phone's home screen and app drawer, and on the iPad web app.
+- On Android it is an adaptive icon, so it fits whatever icon shape your launcher uses (circle, squircle or rounded square). With themed icons turned on, the ring and grass show in your theme colour.
+- On the iPad, the new logo shows on the sign-in screen and in notifications straight away. iPadOS keeps the old Home Screen icon until you remove Turf Pilot from the Home Screen and add it again (Safari > Share > Add to Home Screen). Your data is kept, because it's synced to your account.
+
 ## 2.16
 - **More grass types.** Settings > GDD model now has a Grass type list with buffalo (St Augustine), zoysia, kikuyu, perennial ryegrass, Kentucky bluegrass and tall fescue, alongside couch/bermuda (TifTuf) and bentgrass. Picking one sets the base temperature and reapply interval, and you can still change both.
 - **Each zone can have its own grass.** With two or more zones, edit a zone under Settings > Lawn zones and pick its grass type, or leave it on "Lawn default". The Home gauge rings, predicted reapply dates, reminders, calendar and Trends all use each zone's own grass.
