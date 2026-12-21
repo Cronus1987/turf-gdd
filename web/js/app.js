@@ -2,7 +2,7 @@ import { html, useState, useEffect, Icon, Toaster, PhotoViewer, TextField, toast
 import { render } from '../vendor/preact-htm.mjs';
 import { state, subscribe, init, update, refreshWeather, today } from './store.js';
 import { loadLibraryCache } from './library.js';
-import { Engine, forZone, forView, currentZone, zoneList, multiZone, latest, num, ALL_ZONES } from './engine.js';
+import { Engine, forZone, forView, currentZone, zoneList, multiZone, latest, num, ALL_ZONES, targetHeight } from './engine.js';
 import { configured, initAuth, signIn, signUp, signOut, sendPasswordReset, setNewPassword } from './sync.js';
 import { HomeScreen } from './home.js';
 import { TrendsScreen } from './trends.js';
@@ -140,7 +140,7 @@ function App() {
     if (t === 0) dialog = html`<${PrimoDialog} initial=${all.primo.find(x => x.id === edit.id)} all=${all} zone=${edit.zone} settings=${data.settings}
       lastRate=${(latest(data.primo) || {}).rateMlPer100m2} onSave=${p => put('primo', p)} onClose=${close} />`;
     else if (t === 1) dialog = html`<${MowDialog} initial=${all.mows.find(x => x.id === edit.id)} all=${all} zone=${edit.zone}
-      defaultHeight=${(latest(data.mows) || {}).heightMm ?? data.settings.defaultMowHeightMm} onSave=${m => put('mows', m)} onClose=${close} />`;
+      defaultHeight=${(latest(data.mows) || {}).heightMm ?? targetHeight(all, currentZone(all))} onSave=${m => put('mows', m)} onClose=${close} />`;
     else if (t === 2) {
       const seen = new Set();
       const recent = [...data.inputs].sort((a, b) => b.date.localeCompare(a.date)).filter(e => { const k = e.product.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });

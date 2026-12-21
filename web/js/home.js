@@ -1,5 +1,5 @@
 import { html, useState, useEffect, useRef, Card, Icon, Badge, Bar, Modal } from './ui.js';
-import { ZONES, forZone, zoneList, multiZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName } from './engine.js';
+import { ZONES, forZone, zoneList, multiZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName, mowPlans, mowDue, mowFrequencyText, mowRangeText, STRESS_TEXT } from './engine.js';
 
 export const COLORS = { warn: '#F9A825', danger: '#D32F2F', rain: '#1E88E5', irrigation: '#00897B', hot: '#E53935', cold: '#1E88E5', soil: '#8D6E63', forecast: '#2E7D32', normal: '#9E9E9E', actual: '#6A1B9A' };
 
@@ -148,6 +148,31 @@ function RadarCard({ s }) {
   <//>`;
 }
 
+export const mowHeadline = (p, today) => !p.last ? 'Log a mow to start the guide' : !p.next ? 'No mow needed for a while'
+  : p.next <= today ? `Mow now${p.heightNowMm != null ? `, about ${num(p.heightNowMm, 0)} mm tall` : ''}`
+    : `Mow ${fmt.dowShort(p.next)} (${relDays(p.next, today)})${p.nextSrc === Src.NORMAL ? ' (climate avg)' : ''}`;
+export function mowDetail(p) {
+  const f = mowFrequencyText(p.intervalDays);
+  const lastCut = p.last && Math.abs(p.last.heightMm - p.targetMm) >= 3 ? ` · last cut ${num(p.last.heightMm, 0)} mm` : '';
+  return `${f[0].toUpperCase()}${f.slice(1)} right now · ${p.profile.grass} ${mowRangeText(p.profile)}${lastCut}`;
+}
+
+/** Home "Mowing" card: next mow day, cut height and how often to mow, per zone. */
+function MowCard({ all, engine }) {
+  const today = engine.today;
+  const multi = multiZone(all);
+  const plans = mowPlans(engine, all);
+  const st = plans.find(([, p]) => p.stress !== 'NONE');
+  return html`<${Card} title="Mowing" icon="scissors">
+    ${plans.map(([zn, p], i) => { const due = mowDue(p, today); return html`<div class="list-item">
+      ${multi && html`<span class="dot" style=${{ background: ZONE_COLORS[i % ZONE_COLORS.length] }}></span>`}
+      <div class="grow"><div class=${due ? 'strong' : ''} style=${{ color: due ? COLORS.warn : null }}>${multi ? `${zn.name}: ` : ''}${mowHeadline(p, today)}</div>
+        <div class="tiny muted">${mowDetail(p)}</div></div>
+      <div class="right nowrap"><div class="strong">${num(p.raiseToMm ?? p.targetMm, 0)} mm</div><div class="tiny muted">${p.raiseToMm != null ? 'raised' : 'cut height'}</div></div></div>`; })}
+    ${st && html`<p class="tiny" style=${{ color: COLORS.warn }}>${STRESS_TEXT[st[1].stress]}. Raise the cut by about 20% this week.</p>`}
+  <//>`;
+}
+
 function Stat({ title, value, sub, icon, color }) {
   return html`<${Card} cls="stat"><div class="row"><${Icon} name=${icon} style=${{ color }} /><span class="label muted">${title}</span></div>
     <div class="v">${value}</div>${sub && html`<div class="small muted">${sub}</div>`}<//>`;
@@ -221,6 +246,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
         <p class="tiny muted"><span class="strong" style=${{ color: COLORS.warn }}>▮ Expected by now: ${num(nb.expectedByNow, 2)} kg</span> (the amber marker, paced to the season's growth). Season started ${fmt.pretty(nb.seasonStart)}.${nb.defaultTarget ? ' Target is the default TifTuf maximum; set your own in Settings.' : ''}${nb.missingNpk > 0 ? ` ${nb.missingNpk} fertiliser log(s) have no NPK.` : ''}</p>
       <//>`;
     W.days = html`<${ForecastCard} engine=${engine} wx=${wx} s=${s} />`;
+    W.mow = html`<${MowCard} all=${all || data} engine=${engine} />`;
   }
 
   const dues = engine.activeDues(data);
@@ -244,6 +270,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
   return html`<div class="home">
     <div class="home-hero">${hero}</div>
     <div class="span2 home-quick">${quick}</div>
+    ${W.mow && html`<div class="span2">${W.mow}</div>`}
     <div class="home-stats">${W.stats || html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`}</div>
     ${W.water && html`<div class="span2 col">${W.water}</div>`}
     <div class="span2"><${SprayCard} wx=${wx} s=${s} /></div>

@@ -62,7 +62,7 @@ export const DEFAULT_SETTINGS = {
   modelPreset: 'couch_220', baseTempC: 10.0, reapplyGdd: 220.0, warnPercent: 90,
   lawnAreaM2: 100.0, primoConcGPerL: 120.0, defaultRateMl: 0.0,
   themeMode: 0, dynamicColor: false, notifyHour: 7,
-  primoNotify: true, inputNotify: true, weatherAlerts: true, mowReminderDays: 0, defaultMowHeightMm: 15.0,
+  primoNotify: true, inputNotify: true, weatherAlerts: true, mowReminderDays: 0, defaultMowHeightMm: 15.0, mowHeightMm: 0.0, mowReminderSmart: false,
   amStartMin: 420, amEndMin: 600, pmStartMin: 1140, pmEndMin: 1230, maxWindKmh: 20.0, sprayAlerts: true,
   defaultTrendDays: 30, nTargetKgPer100m2: 0.0, nSeasonStartMonth: 1, soilAlerts: true,
   autoBackup: false, backupTreeUri: '', lastAutoBackup: 0, selectedZoneId: DEFAULT_ZONE_ID, primoPricePerL: 0.0,
@@ -541,6 +541,101 @@ export function sprayWindows(wx, s, days = 7, nowLocal) {
 }
 export const nextGood = ws => ws.find(w => !w.passed && w.light === Light.GREEN) || null;
 
+// ---------------- mowing guide (port of gdd/Mowing.kt) ----------------
+/**
+ * Home-lawn cut height guide per grass and an estimate of its top vertical growth rate (mm/day at 100% growth
+ * potential, no PGR). Heights are from Australian turf supplier guides; growth rates are estimates.
+ */
+const MOW = {
+  couch: { grass: 'Couch', minMm: 20, maxMm: 30, defaultMm: 25, maxRate: 4.5 },
+  buffalo: { grass: 'Buffalo', minMm: 35, maxMm: 50, defaultMm: 40, maxRate: 4.0 },
+  zoysia: { grass: 'Zoysia', minMm: 25, maxMm: 40, defaultMm: 30, maxRate: 3.0 },
+  kikuyu: { grass: 'Kikuyu', minMm: 30, maxMm: 40, defaultMm: 35, maxRate: 6.0 },
+  rye: { grass: 'Ryegrass', minMm: 40, maxMm: 50, defaultMm: 45, maxRate: 4.0 },
+  kbg: { grass: 'Kentucky blue', minMm: 45, maxMm: 65, defaultMm: 50, maxRate: 3.5 },
+  fescue: { grass: 'Tall fescue', minMm: 50, maxMm: 75, defaultMm: 60, maxRate: 4.5 },
+  bent: { grass: 'Bentgrass', minMm: 10, maxMm: 20, defaultMm: 15, maxRate: 3.0 },
+};
+export const mowRangeText = p => `${p.minMm}–${p.maxMm} mm`;
+export function mowProfile(s) {
+  const id = presetOf(s.modelPreset).id;
+  if (id.startsWith('couch_')) return MOW.couch;
+  const m = { buffalo_220: 'buffalo', zoysia_220: 'zoysia', kikuyu_220: 'kikuyu', rye_200: 'rye', kbg_200: 'kbg', fescue_200: 'fescue', bent_200: 'bent' }[id];
+  if (m) return MOW[m];
+  return coolSeason(s) ? MOW.rye : MOW.couch;
+}
+/** Target cut height: the zone's own (2+ zones), else the lawn's (zones on the lawn's grass), else the grass guide. */
+export function targetHeight(all, z) {
+  const multi = multiZone(all);
+  const s = multi ? zoneModel(all.settings, z) : all.settings;
+  if (multi && z.mowHeightMm > 0) return z.mowHeightMm;
+  if ((!multi || !z.modelPreset) && all.settings.mowHeightMm > 0) return all.settings.mowHeightMm;
+  return mowProfile(s).defaultMm;
+}
+export function mowFrequencyText(d) {
+  if (d == null) return 'rarely, growth is slow';
+  if (d <= 1.5) return 'every day or two';
+  if (d <= 4.6) return `about ${Math.round(7 / d)}× a week`;
+  if (d <= 10.5) return `every ${Math.round(d)} days`;
+  if (d <= 21) return `every ${Math.max(2, Math.round(d / 7))} weeks`;
+  return 'rarely, growth is slow';
+}
+export const STRESS_TEXT = {
+  HEAT: 'Hot days ahead: a taller cut shades the soil and saves water',
+  FROST: 'Frost ahead: leave more leaf and keep off frosted grass',
+  COLD: 'Slow growth: leave more leaf through the cool months',
+  NONE: '',
+};
+/**
+ * Mowing guide for one zone's data (from forZone). Daily growth = top rate × growth potential × (1 − 0.5 ×
+ * PGR regulation). Mow before the grass reaches 1.5× the last cut (one-third rule). No PGR assumed after today.
+ */
+export function mowPlan(engine, data, targetMm) {
+  const e = engine.forSettings(data.settings);
+  const s = data.settings;
+  const profile = mowProfile(s);
+  const apps = data.primo.map(p => p.date).sort();
+  const today = e.today;
+  const growth = (from, days) => {
+    let lastApp = null; for (const a of apps) if (a <= from) lastApp = a;
+    let cum = lastApp ? e.gddBetween(lastApp, addDays(from, -1)) : null;
+    const set = new Set(apps); const out = [];
+    for (let i = 0, d = from; i < days; i++, d = addDays(d, 1)) {
+      if (set.has(d)) cum = 0;
+      const v = e.day(d);
+      if (cum != null) cum += v.gdd;
+      const f = cum == null ? 1 : 1 - 0.5 * regulationAt(cum, s.reapplyGdd);
+      out.push([v, profile.maxRate * ((gp(v) ?? 0) / 100) * f]);
+    }
+    return out;
+  };
+  const week = growth(today, 7);
+  const avgRate = week.reduce((a, x) => a + x[1], 0) / week.length;
+  const intervalDays = avgRate < 0.4 ? null : targetMm * 0.5 / avgRate;
+  const heatAt = e.cool ? 30 : 35;
+  const gps = week.map(x => gp(x[0])).filter(x => x != null);
+  const stress = week.filter(([v]) => v.src !== Src.NORMAL && (v.tMax ?? 0) >= heatAt).length >= 2 ? 'HEAT'
+    : week.some(([v]) => v.src !== Src.NORMAL && (v.tMin ?? 99) <= 0) ? 'FROST'
+      : gps.length && gps.reduce((a, b) => a + b, 0) / gps.length < 20 ? 'COLD' : 'NONE';
+  const raiseToMm = stress === 'NONE' ? null : Math.round(targetMm * 1.2);
+  const last = latest(data.mows);
+  const base = { profile, targetMm, last, heightNowMm: null, mowAtMm: null, next: null, nextSrc: null, intervalDays, stress, raiseToMm };
+  if (!last || !e.hasWeather) return base;
+  const cut = last.heightMm, mowAt = cut * 1.5;
+  const start = addDays(last.date, 1);
+  const span = Math.max(0, daysBetween(start, today) + 1) + 60;
+  let grown = 0, nowH = cut, next = null, nextSrc = null;
+  for (const [v, mm] of growth(start, span)) {
+    grown += mm;
+    if (v.date <= today) nowH = cut + grown;
+    if (next == null && cut + grown >= mowAt) { next = v.date; nextSrc = v.src; }
+    if (next != null && v.date > today) break;
+  }
+  return { ...base, heightNowMm: nowH, mowAtMm: mowAt, next, nextSrc };
+}
+export const mowDue = (p, today) => p.next != null && p.next <= today;
+export const mowPlans = (engine, all) => zoneList(all).map(z => [z, mowPlan(engine, forZone(all, z), targetHeight(all, z))]);
+
 // ---------------- reminders (port of DailyCheckWorker.check) ----------------
 /**
  * Returns the reminders that apply today, each with a stable key so it is only sent once.
@@ -576,7 +671,11 @@ export function checkReminders(all, wx, nowLocal) {
       if (d.date && d.date <= today) once(`input-${d.entry.id}${sfx(d.entry.zoneId ?? 0)}`, `${pre}${d.entry.product} is due again`,
         `Last applied ${fmt.pretty(d.entry.date)} at ${num(d.entry.rate)} ${d.entry.rateUnit}. ${d.basis}.`);
     }
-    if (s.mowReminderDays > 0) {
+    if (s.mowReminderSmart) {
+      const p = mowPlan(engine, data, targetHeight(all, z));
+      if (p.last && mowDue(p, today)) once(`mow-smart-${p.last.id}${sfx(p.last.zoneId ?? 0)}`, `${pre}Time to mow`,
+        `The grass is about ${Math.round(p.heightNowMm)} mm. Mow back to ${num(p.raiseToMm ?? p.targetMm)} mm, taking off no more than a third.`);
+    } else if (s.mowReminderDays > 0) {
       const m = latest(data.mows);
       if (m) { const days = daysBetween(m.date, today); if (days >= s.mowReminderDays) once(`mow-${m.id}${sfx(m.zoneId ?? 0)}`, `${pre}Time to mow`, `It's been ${days} days since you mowed at ${num(m.heightMm)} mm.`); }
     }

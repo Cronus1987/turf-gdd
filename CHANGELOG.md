@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.19
+- **Mowing guide.** A new Mowing card on Home, under the Log buttons, shows one line per zone: the predicted next mow day (or "Mow now"), the cut height and how often to mow right now, for example "Front: Mow Thu (in 3 days) · about 2× a week · 25 mm".
+- **Cut height for each grass.** Home-lawn guides: couch 20–30 mm (25), buffalo 35–50 (40), zoysia 25–40 (30), kikuyu 30–40 (35), ryegrass 40–50 (45), Kentucky bluegrass 45–65 (50), tall fescue 50–75 (60). Set your own in Settings > Lawn & product > Cut height (it replaces "Usual mowing height"), or per zone under Settings > Lawn zones.
+- **When to mow** uses the one-third rule: mow before the grass reaches 1.5× the height you last cut it to. Daily growth is estimated from growth potential in the forecast and your PGR regulation % (a regulated lawn grows about half as fast at peak). The growth rates are estimates, so treat the day as a guide.
+- **Raise the cut in stress.** Before a run of hot days (2+ days at 35°C or more, 30°C for cool-season grass), before frost, or when growth is slow in the cool months, the card suggests raising the cut by about 20%.
+- **Smart mow reminder.** Settings > Notifications has a new Smart mow reminder that tells you on the predicted day instead of after a fixed number of days. The fixed-days reminder is still there when Smart is off.
+- The Log mow dialog shows the suggested height, and Logs > Mowing shows the guide's gap next to your typical gap.
+- Same on the phone and the iPad. For iPad push reminders, paste the updated send-reminders function into Supabase.
+
 ## 2.18.1
 - **Fixed the missing Preview and Share PDF buttons on the phone.** On some phones the Create report screen ran past the bottom of the screen, so the buttons never showed and there was no way to make the report. The screen now fits the phone, with Preview and Share PDF along the bottom and a Preview button at the top as well.
 - The iPad was not affected.

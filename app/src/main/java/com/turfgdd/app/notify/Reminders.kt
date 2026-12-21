@@ -24,6 +24,7 @@ import com.turfgdd.app.MainActivity
 import com.turfgdd.app.R
 import com.turfgdd.app.data.Repo
 import com.turfgdd.app.gdd.Engine
+import com.turfgdd.app.gdd.mowPlan
 import com.turfgdd.app.gdd.soilTiming
 import java.time.Duration
 import java.time.LocalDate
@@ -161,7 +162,15 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                     }
                 }
 
-                if (s.mowReminderDays > 0) {
+                if (s.mowReminderSmart) {
+                    // Smart: on the mowing guide's predicted day (one-third rule).
+                    val p = engine.mowPlan(data, com.turfgdd.app.gdd.targetHeight(all, z))
+                    val m = p.last
+                    if (m != null && p.due(today)) {
+                        once("mow-smart-${m.id}${sfx(m.zoneId)}", "${pre}Time to mow",
+                            "The grass is about ${fmtNum(kotlin.math.round(p.heightNowMm ?: 0.0))} mm. Mow back to ${fmtNum(p.raiseToMm ?: p.targetMm)} mm, taking off no more than a third.")
+                    }
+                } else if (s.mowReminderDays > 0) {
                     data.mows.maxByOrNull { it.date }?.let { m ->
                         val days = ChronoUnit.DAYS.between(LocalDate.parse(m.date), today)
                         if (days >= s.mowReminderDays) {

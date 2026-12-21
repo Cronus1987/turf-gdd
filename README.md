@@ -20,7 +20,7 @@ Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`),
 The icon is a grass tuft inside a growth ring on a dark green tile. Android uses an adaptive icon (`app/src/main/res/mipmap-*/ic_launcher_foreground.png` and `ic_launcher_monochrome.png` for themed icons, background colour `ic_launcher_background`). The web app uses `web/icons/` (`icon-192.png` and `icon-512.png` with rounded corners, full-square `icon-512-maskable.png` and `apple-touch-icon.png`).
 
 ## Home screen
-Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and Trends, the Log mow / input / irrigation buttons, today's tiles (min/max, soil temp, growth potential, 7-day water balance), spray conditions, the 14-day forecast, Upcoming reminders, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
+Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and Trends, the Log mow / input / irrigation buttons, the Mowing guide, today's tiles (min/max, soil temp, growth potential, 7-day water balance), spray conditions, the 14-day forecast, Upcoming reminders, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
 
 ## Features
 
@@ -44,7 +44,8 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 - **Shared product library**: one list of products (with the brands' website rates) that everyone signed in can see and pick from. Only the library owner can change it, using Settings > Shared product library > Publish. Anyone can copy a library product into their own list and change it. Whenever a library product, or an unchanged copy, is picked, a bright amber banner says to check the product label before applying.
 
 ### Lawn records
-- **Mowing log** (date, height in mm, clippings) with an optional mow reminder.
+- **Mowing log** (date, height in mm, clippings) with an optional mow reminder: after a fixed number of days, or **Smart** (on the day the mowing guide predicts).
+- **Mowing guide** on Home: one line per zone with the predicted next mow day, the cut height and how often to mow right now (for example "about 2× a week"). Each grass has a home-lawn cut height guide (couch 20–30 mm, buffalo 35–50, zoysia 25–40, kikuyu 30–40, ryegrass 40–50, Kentucky bluegrass 45–65, tall fescue 50–75) and you can set your own cut height in Settings or per zone. The next mow follows the one-third rule (mow before the grass reaches 1.5× the last cut). Daily growth is estimated from growth potential and the PGR regulation % (about half the growth at peak suppression); the growth rates are estimates, so treat the day as a guide. Before heat runs (2+ days over 35°C, 30°C for cool-season grass), frost, or in slow cool-season growth, the guide suggests raising the cut by about 20%. The Log mow dialog shows the suggested height, and Logs > Mowing shows the guide's gap next to your typical gap.
 - **Irrigation log** (mm) feeding a 7-day water balance (rain + irrigation − 0.6 × ET₀).
 - **Photos** on any entry, from the gallery or the camera.
 - **Calendar** of everything logged plus upcoming due dates. With more than one zone, each entry for the picked day has a small tag with the zone name and its Home gauge colour.

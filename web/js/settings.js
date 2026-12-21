@@ -1,5 +1,5 @@
 import { html, useState, useEffect, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, Modal, toast } from './ui.js';
-import { num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel } from './engine.js';
+import { num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel, mowProfile, mowRangeText } from './engine.js';
 import { state, update, replaceData } from './store.js';
 import { signOut, syncNow, changeEmail, setNewPassword, confirmPassword, deleteAccount, sb, reloadLibrary } from './sync.js';
 import { publishLibrary } from './library.js';
@@ -130,7 +130,8 @@ function PushCard({ s }) {
     <${Switch} title="Fertiliser & amendments" sub="When an input with a reminder is due" checked=${s.inputNotify} onChange=${v => setS(x => ({ ...x, inputNotify: v }))} />
     <${Switch} title="Weather alerts" sub="Frost, heat (38°C+), heavy rain near a PGR due date" checked=${s.weatherAlerts} onChange=${v => setS(x => ({ ...x, weatherAlerts: v }))} />
     <${Switch} title="Seasonal timing alerts" sub="Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window" checked=${s.soilAlerts} onChange=${v => setS(x => ({ ...x, soilAlerts: v }))} />
-    <div class="row top mt"><${SettingNumber} label="Mow reminder after" value=${s.mowReminderDays} suffix="days" supporting="0 = off" min=${0} max=${60} decimal=${false} onSet=${v => setS(x => ({ ...x, mowReminderDays: Math.round(v) }))} />
+    <${Switch} title="Smart mow reminder" sub="On the day the mowing guide says the grass needs a cut (one-third rule)" checked=${!!s.mowReminderSmart} onChange=${v => setS(x => ({ ...x, mowReminderSmart: v }))} />
+    <div class="row top mt">${!s.mowReminderSmart && html`<${SettingNumber} label="Mow reminder after" value=${s.mowReminderDays} suffix="days" supporting="0 = off" min=${0} max=${60} decimal=${false} onSet=${v => setS(x => ({ ...x, mowReminderDays: Math.round(v) }))} />`}
       <${Select} label="Daily check time" options=${[...Array(17).keys()].map(i => i + 5)} value=${s.notifyHour} display=${hourLabel} onChange=${h => setS(x => ({ ...x, notifyHour: h }))} /></div>
     <p class="tiny muted">These settings are shared with the Android app.</p>
   <//>`;
@@ -235,7 +236,9 @@ export function SettingsScreen({ data, onLocationChanged }) {
       <${SettingNumber} label="Usual PGR rate" value=${s.defaultRateMl} suffix="mL/100 m²" supporting="Pre-fills new applications. 0 = use last rate" min=${0} onSet=${v => setS(x => ({ ...x, defaultRateMl: v }))} />
       <${SettingNumber} label="Product concentration" value=${s.primoConcGPerL} suffix="g/L TE" min=${1} onSet=${v => setS(x => ({ ...x, primoConcGPerL: v }))} />
       <${SettingNumber} label="PGR price" value=${s.primoPricePerL} suffix="$ per litre" supporting="Optional, for season cost. 0 = off" min=${0} onSet=${v => setS(x => ({ ...x, primoPricePerL: v }))} />
-      <${SettingNumber} label="Usual mowing height" value=${s.defaultMowHeightMm} suffix="mm" min=${1} onSet=${v => setS(x => ({ ...x, defaultMowHeightMm: v }))} />
+      ${(() => { const mp = mowProfile(s); return html`<${SettingNumber} label="Cut height" value=${s.mowHeightMm || 0} suffix="mm" min=${0} max=${200}
+        supporting=${`For the mowing guide. 0 = ${mp.grass.toLowerCase()} guide (${mp.defaultMm} mm, range ${mowRangeText(mp)})${multiZone(data) ? '. Zones can have their own.' : ''}`}
+        onSet=${v => setS(x => ({ ...x, mowHeightMm: v }))} />`; })()}
     </div><//>
     <${Card} title="Spray windows" icon="wind">
       <p class="small muted">When you usually spray liquids. The traffic light on the home screen rates these times.</p>

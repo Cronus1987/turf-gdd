@@ -165,4 +165,35 @@ class EngineTest {
         }
         assertEquals(100.0, growthPotential(20.0, cool = true), 1e-9)
     }
+
+    @Test fun mowingGuide() {
+        val e = Engine(wx(31.0), 10.0, today) // warm-season optimum: GP 100%, couch 4.5 mm/day
+        val noPgr = AppData(mows = listOf(MowEntry(1, today.minusDays(1).toString(), 25.0)))
+        val z = noPgr.currentZone()
+        assertEquals(25.0, targetHeight(noPgr, z), 1e-9) // couch guide default
+        val p = e.mowPlan(noPgr, 25.0)
+        assertEquals(37.5, p.mowAtMm!!, 1e-9)
+        // 12.5 mm of growth at 4.5 mm/day: reached on the 3rd day after the cut
+        assertEquals(today.minusDays(1).plusDays(3), p.next)
+        assertEquals(12.5 / 4.5, p.intervalDays!!, 1e-6)
+        assertEquals("about 3× a week", mowFrequencyText(p.intervalDays))
+        // PGR at peak suppression roughly halves growth, so the next mow comes later
+        val withPgr = noPgr.copy(primo = listOf(PrimoApp(1, today.minusDays(8).toString(), 1.0, 100.0)))
+        assertTrue(e.mowPlan(withPgr, 25.0).next!!.isAfter(p.next))
+        // Overdue: last cut long ago
+        val old = AppData(mows = listOf(MowEntry(1, today.minusDays(10).toString(), 25.0)))
+        assertTrue(e.mowPlan(old, 25.0).due(today))
+        // Own heights: lawn cut height, then a zone's own
+        assertEquals(15.0, targetHeight(noPgr.copy(settings = noPgr.settings.copy(mowHeightMm = 15.0)), z), 1e-9)
+        val a = Zone(2, "Front", 50.0, mowHeightMm = 30.0)
+        val b = Zone(3, "Back", 50.0, modelPreset = ModelPreset.BUFFALO.id)
+        val multi = AppData(zones = listOf(a, b), settings = Settings(mowHeightMm = 20.0))
+        assertEquals(30.0, targetHeight(multi, a), 1e-9)
+        assertEquals(40.0, targetHeight(multi, b), 1e-9) // own grass: buffalo guide, not the lawn height
+        // Cold: slow growth, raise the cut
+        val cold = Engine(wx(8.0), 10.0, today).mowPlan(noPgr, 25.0)
+        assertEquals(MowStress.COLD, cold.stress)
+        assertEquals(30.0, cold.raiseToMm!!, 1e-9)
+        assertNull(cold.intervalDays)
+    }
 }

@@ -22,7 +22,11 @@ data class Settings(
     val inputNotify: Boolean = true,
     val weatherAlerts: Boolean = true,
     val mowReminderDays: Int = 0,
-    val defaultMowHeightMm: Double = 15.0,
+    val defaultMowHeightMm: Double = 15.0, // no longer used (2.19 mowing guide uses mowHeightMm)
+    /** Lawn cut height for the mowing guide. 0 = the grass type's guide height. */
+    val mowHeightMm: Double = 0.0,
+    /** Mow reminder on the mowing guide's predicted day instead of after a fixed number of days. */
+    val mowReminderSmart: Boolean = false,
     // Spray windows, minutes after midnight (local time at the location)
     val amStartMin: Int = 7 * 60,
     val amEndMin: Int = 10 * 60,
@@ -64,6 +68,8 @@ data class Zone(
     val modelPreset: String = "",
     val baseTempC: Double? = null,
     val reapplyGdd: Double? = null,
+    /** Cut height for the mowing guide; null = lawn cut height / grass guide. */
+    val mowHeightMm: Double? = null,
 ) {
     val ownModel: Boolean get() = modelPreset.isNotBlank()
 

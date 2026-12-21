@@ -1,6 +1,6 @@
 import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip, Modal, toast } from './ui.js';
 import { readProductFile, mergeProducts } from './importer.js';
-import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts } from './engine.js';
+import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts, mowPlan, targetHeight, currentZone, mowFrequencyText } from './engine.js';
 import { update, state } from './store.js';
 import { visibleLibrary, findProduct, copyOfLibrary } from './library.js';
 import { LibraryProductDialog } from './dialogs.js';
@@ -119,9 +119,12 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
     const list = desc(data.mows);
     const l30 = list.filter(m => m.date > addDays(engine.today, -30));
     const gaps = list.slice(0, 11).slice(1).map((m, i) => daysBetween(m.date, list[i].date));
+    const guide = data.allAreas || !engine.hasWeather ? null
+      : mowPlan(engine, data, targetHeight(all, zoneList(all).find(z => z.id === zoneId) || currentZone(all)));
     body = !list.length ? html`<${Empty} icon="scissors" title="No mows logged" text="Tap + to record when you mowed and the height of cut." />` : html`
       <${Card} cls="sec"><div class="label">Last 30 days</div><div class="title" style="font-size:17px">${l30.length} mows${l30.length ? ` · avg height ${num(l30.reduce((a, m) => a + m.heightMm, 0) / l30.length, 1)} mm` : ''}</div>
-        ${gaps.length > 0 && html`<div class="small">Typical gap ${num(gaps.reduce((a, b) => a + b, 0) / gaps.length, 1)} days between mows</div>`}<//>
+        ${gaps.length > 0 && html`<div class="small">Typical gap ${num(gaps.reduce((a, b) => a + b, 0) / gaps.length, 1)} days between mows</div>`}
+        ${guide && html`<div class="small">Guide right now: ${mowFrequencyText(guide.intervalDays)} at ${num(guide.targetMm, 0)} mm${guide.intervalDays != null && guide.intervalDays <= 21 ? ` (a gap of about ${num(guide.intervalDays, 0)} days)` : ''}</div>`}<//>
       ${list.map(m => html`<${LogCard} key=${m.id} icon="scissors" title=${fmt.pretty(m.date)} photos=${m.photos}
         line=${`${num(m.heightMm)} mm · clippings ${m.clippingsCollected ? 'collected' : 'returned'}`}
         extra=${[zl(m.zoneId), m.notes || null].filter(Boolean).join(' · ') || null}
