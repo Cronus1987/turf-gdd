@@ -16,6 +16,9 @@ Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`),
 
 **Account:** Forgot password (on the sign-in screen), change password, change email and delete account (Settings > Account & sync), on both the phone and the iPad. Reset and email-change links open the web app.
 
+## App icon
+The icon is a grass tuft inside a growth ring on a dark green tile. Android uses an adaptive icon (`app/src/main/res/mipmap-*/ic_launcher_foreground.png` and `ic_launcher_monochrome.png` for themed icons, background colour `ic_launcher_background`). The web app uses `web/icons/` (`icon-192.png` and `icon-512.png` with rounded corners, full-square `icon-512-maskable.png` and `apple-touch-icon.png`).
+
 ## Home screen
 Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and Trends, the Log mow / input / irrigation buttons, today's tiles (min/max, soil temp, growth potential, 7-day water balance), spray conditions, the 14-day forecast, Upcoming reminders, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
 
