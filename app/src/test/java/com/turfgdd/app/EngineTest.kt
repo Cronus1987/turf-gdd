@@ -185,8 +185,8 @@ class EngineTest {
         assertTrue(e.mowPlan(old, 25.0).due(today))
         // Own heights: lawn cut height, then a zone's own
         assertEquals(15.0, targetHeight(noPgr.copy(settings = noPgr.settings.copy(mowHeightMm = 15.0)), z), 1e-9)
-        val a = Zone(2, "Front", 50.0, mowHeightMm = 30.0)
-        val b = Zone(3, "Back", 50.0, modelPreset = ModelPreset.BUFFALO.id)
+        val a = com.turfgdd.app.data.Zone(2, "Front", 50.0, mowHeightMm = 30.0)
+        val b = com.turfgdd.app.data.Zone(3, "Back", 50.0, modelPreset = ModelPreset.BUFFALO.id)
         val multi = AppData(zones = listOf(a, b), settings = Settings(mowHeightMm = 20.0))
         assertEquals(30.0, targetHeight(multi, a), 1e-9)
         assertEquals(40.0, targetHeight(multi, b), 1e-9) // own grass: buffalo guide, not the lawn height
