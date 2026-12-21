@@ -1,6 +1,7 @@
 package com.turfgdd.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.AppData
+import com.turfgdd.app.data.PlanItem
 import com.turfgdd.app.data.WeatherCache
 import com.turfgdd.app.data.grassName
 import com.turfgdd.app.gdd.Engine
@@ -30,6 +32,9 @@ import com.turfgdd.app.gdd.avgGp
 import com.turfgdd.app.gdd.gpLabel
 import com.turfgdd.app.gdd.nBudget
 import com.turfgdd.app.gdd.soilTiming
+import com.turfgdd.app.gdd.planDues
+import com.turfgdd.app.gdd.planKind
+import com.turfgdd.app.gdd.title
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -55,6 +60,7 @@ fun HomeScreen(
     onOpenCharts: () -> Unit,
     onOpenInputs: () -> Unit,
     onSelectZone: (Long) -> Unit = {},
+    onLogPlan: (PlanItem) -> Unit = {},
 ) {
     val s = data.settings
     val today = engine.today
@@ -225,9 +231,10 @@ fun HomeScreen(
         // ---------- reminders ----------
         val dues = remember(data, wx) { engine.activeDues(data) }
         val lastMow = data.mows.maxByOrNull { it.date }
+        val planned = remember(data, wx) { engine.planDues(data) }
         SectionCard(title = "Upcoming", icon = Icons.Filled.NotificationsActive,
             action = { TextButton(onClick = onOpenInputs) { Text("All") } }) {
-            if (dues.isEmpty() && lastMow == null) {
+            if (dues.isEmpty() && lastMow == null && planned.isEmpty()) {
                 Text("Log fertiliser or amendments with a reminder and they'll show here.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -249,6 +256,7 @@ fun HomeScreen(
                     )
                 }
             }
+            planned.take(4).forEach { d -> PlannedRow(d, today, allData.multiZone, allData) { onLogPlan(d.item) } }
             if (lastMow != null) {
                 val md = lastMow.date.toDate()
                 val days = ChronoUnit.DAYS.between(md, today)
@@ -335,3 +343,24 @@ private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector
 
 @Suppress("unused")
 private fun LocalDate.isPast() = isBefore(LocalDate.now())
+
+/** A season planner item in Upcoming: hollow icon, "Planned" and a Log it button. */
+@Composable
+private fun PlannedRow(d: com.turfgdd.app.gdd.PlanDue, today: java.time.LocalDate, multiZone: Boolean, all: AppData, onLog: () -> Unit) {
+    val k = d.item.planKind
+    val late = d.date.isBefore(today)
+    val color = if (k == com.turfgdd.app.gdd.PlanKind.PGR) planPgrColor else planInputColor
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(24.dp).border(1.5.dp, color, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+            Icon(k.icon(), null, Modifier.size(14.dp), tint = color)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(d.item.title(), style = MaterialTheme.typography.bodyLarge)
+            Text(listOfNotNull("Planned " + (if (late) "for ${d.date.format(shortFmt)}" else relDays(d.date, today)),
+                if (multiZone) all.zoneName(d.item.zoneId) else null, d.basis).joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = onLog) { Text(if (k == com.turfgdd.app.gdd.PlanKind.PGR) "Log PGR" else "Log it") }
+    }
+}
