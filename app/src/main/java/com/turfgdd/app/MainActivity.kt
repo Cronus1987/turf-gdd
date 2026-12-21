@@ -179,7 +179,7 @@ class MainActivity : ComponentActivity() {
                 )
                 1 -> MowDialog(
                     allData.mows.firstOrNull { it.id == t.id }, allData, t.zone,
-                    data.mows.maxByOrNull { it.date }?.heightMm ?: data.settings.defaultMowHeightMm,
+                    data.mows.maxByOrNull { it.date }?.heightMm ?: com.turfgdd.app.gdd.targetHeight(allData, allData.currentZone()),
                     onSave = { m -> Repo.update { d -> d.copy(mows = d.mows.filter { it.id != m.id } + m) }; close() },
                     onDismiss = close,
                 )

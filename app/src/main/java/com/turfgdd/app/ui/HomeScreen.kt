@@ -178,6 +178,9 @@ fun HomeScreen(
             QuickAction("Irrigation", Icons.Filled.WaterDrop, onLogWater, Modifier.weight(1f))
         }
 
+        // ---------- mowing guide ----------
+        if (engine.hasWeather) MowCard(allData, wx, engine)
+
         if (!engine.hasWeather) {
             SectionCard {
                 Text("No weather data yet. Pull down or tap refresh when you have internet.",

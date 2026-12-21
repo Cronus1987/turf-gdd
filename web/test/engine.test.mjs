@@ -100,6 +100,29 @@ t('zone grass models', () => {
   const due = r.filter(x => x.key.startsWith('primo-due-7')); // entry logged to All zones: only Back (ryegrass) is due
   assert.equal(due.length, 1); assert.ok(due[0].title.startsWith('Back:'));
 });
+t('mowing guide', () => {
+  const e = new E.Engine(wx(31), 10, today);
+  const lawn = data({ mows: [{ id: 1, date: E.addDays(today, -1), heightMm: 25, zoneId: 0 }] });
+  const z = E.currentZone(lawn);
+  assert.equal(E.targetHeight(lawn, z), 25);
+  const p = E.mowPlan(e, lawn, 25);
+  near(p.mowAtMm, 37.5); assert.equal(p.next, E.addDays(today, 2)); near(p.intervalDays, 12.5 / 4.5);
+  assert.equal(E.mowFrequencyText(p.intervalDays), 'about 3× a week');
+  const withPgr = { ...lawn, primo: [{ id: 1, date: E.addDays(today, -8), rateMlPer100m2: 1, areaM2: 100 }] };
+  assert.ok(E.mowPlan(e, withPgr, 25).next > p.next);
+  const old = data({ mows: [{ id: 2, date: E.addDays(today, -10), heightMm: 25, zoneId: 0 }] });
+  assert.ok(E.mowDue(E.mowPlan(e, old, 25), today));
+  assert.equal(E.targetHeight({ ...lawn, settings: { ...lawn.settings, mowHeightMm: 15 } }, z), 15);
+  const a = { id: 2, name: 'Front', areaM2: 50, mowHeightMm: 30 }, b = { id: 3, name: 'Back', areaM2: 50, modelPreset: 'buffalo_220' };
+  const multi = data({ zones: [a, b], settings: { ...E.DEFAULT_SETTINGS, mowHeightMm: 20 } });
+  assert.equal(E.targetHeight(multi, a), 30); assert.equal(E.targetHeight(multi, b), 40);
+  const cold = E.mowPlan(new E.Engine(wx(8), 10, today), lawn, 25);
+  assert.equal(cold.stress, 'COLD'); assert.equal(cold.raiseToMm, 30); assert.equal(cold.intervalDays, null);
+  // Smart reminder fires when due, and replaces the fixed-days one
+  const r = E.checkReminders({ ...old, settings: { ...old.settings, mowReminderSmart: true, mowReminderDays: 3 } }, wx(31), `${today}T07:00`);
+  assert.equal(r.filter(x => x.key.startsWith('mow-smart-2')).length, 1);
+  assert.equal(r.filter(x => x.key.startsWith('mow-2')).length, 0);
+});
 console.log(`${n} tests passed`);
 // Settings > Location labels (geo.js)
 const { placeLabel } = await import('../js/geo.js');

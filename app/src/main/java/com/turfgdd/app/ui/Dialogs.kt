@@ -117,6 +117,14 @@ fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Doub
         DateField("Date mowed", date, { date = it })
         ZoneField(all, zoneId) { zoneId = it }
         NumberField("Height of cut", height, { height = it }, suffix = "mm")
+        run {
+            val z = all.zoneList().firstOrNull { it.id == zoneId } ?: all.currentZone()
+            val zs = if (all.multiZone) z.applyTo(all.settings) else all.settings
+            val p = com.turfgdd.app.gdd.mowProfile(zs)
+            Text("Suggested ${num(com.turfgdd.app.gdd.targetHeight(all, z), 0)} mm (${p.grass.lowercase()} guide ${p.rangeText}). " +
+                "Take off no more than a third of the leaf at once.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Clippings collected", Modifier.weight(1f))
             Switch(clippings, { clippings = it })
