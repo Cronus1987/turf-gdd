@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.19
+## 2.21
 - **Mowing guide.** A new Mowing card on Home, under the Log buttons, shows one line per zone: the predicted next mow day (or "Mow now"), the cut height and how often to mow right now, for example "Front: Mow Thu (in 3 days) · about 2× a week · 25 mm".
 - **Cut height for each grass.** Home-lawn guides: couch 20–30 mm (25), buffalo 35–50 (40), zoysia 25–40 (30), kikuyu 30–40 (35), ryegrass 40–50 (45), Kentucky bluegrass 45–65 (50), tall fescue 50–75 (60). Set your own in Settings > Lawn & product > Cut height (it replaces "Usual mowing height"), or per zone under Settings > Lawn zones.
 - **When to mow** uses the one-third rule: mow before the grass reaches 1.5× the height you last cut it to. Daily growth is estimated from growth potential in the forecast and your PGR regulation % (a regulated lawn grows about half as fast at peak). The growth rates are estimates, so treat the day as a guide.
@@ -8,6 +8,22 @@
 - **Smart mow reminder.** Settings > Notifications has a new Smart mow reminder that tells you on the predicted day instead of after a fixed number of days. The fixed-days reminder is still there when Smart is off.
 - The Log mow dialog shows the suggested height, and Logs > Mowing shows the guide's gap next to your typical gap.
 - Same on the phone and the iPad. For iPad push reminders, paste the updated send-reminders function into Supabase.
+
+## 2.20
+- **Season planner.** A new **Planner** tab in Logs, next to Calendar, lays out a 12-month program of PGR, fertiliser, pre-emergent and wetting agent. The season runs September to August, and the arrows step to last season or next.
+- **Season at a glance**: a grid with a row each for PGR, fertiliser, pre-emergent and wetting agent and a column for each month. Filled dots are done, hollow dots are planned. The PGR row shades the months of your PGR window and shows the sprays your GDD model predicts inside it.
+- **Starter program**: one tap fills in a program for your grass. For warm-season grass (couch/TifTuf, buffalo, zoysia, kikuyu): a PGR window from October to April, fertiliser in September, November, January and March (your yearly N budget split four ways), pre-emergent at the start of September and in mid March, and wetting agent on the 10th of each month from October to March. Cool-season grass gets PGR in spring and autumn, fertiliser weighted to autumn and wetting agent through summer. **Copy last season** repeats last season's plan a year later.
+- **Edit anything**: tap an item to change its date, zone, product (from your products or the shared library), rate and notes, or tap + **Add to plan**. Fertiliser shows the kg N/100 m² it gives, and with a planned N and a product's analysis it can work out the rate for you. A **Planned nitrogen** card keeps the season's total against your N budget.
+- **Pre-emergent follows soil temperature**: the spring one moves to the day the soil's 5-day average reaches 13°C, and the autumn one to when it drops below 21°C, using measured and forecast soil temperatures. Turn this off on an item to keep its fixed date.
+- **Log it**: each planned item has a Log it button (on the Planner, in Upcoming on Home and on the Calendar) that opens the input form with the product, rate and zone filled in. Logging an input of the same type within two weeks of the planned date also counts it as done. The PGR window has a Log PGR button while it's open.
+- **On the calendar and Home**: planned items show as hollow dots on the Calendar, and items due in the next two weeks (or up to two weeks late) show in Upcoming on Home.
+- **Reminders**: a notification 3 days before each planned item, using the existing "Input reminders" setting.
+- The plan syncs between the phone and the iPad. iPad reminders for planned items need the updated reminder function pasted into Supabase (see the setup guide). Same on the phone and the iPad.
+
+## 2.19
+- **CSV export for spreadsheets or a contractor.** At the bottom of Create report there's a new **Spreadsheet (CSV) files** group with an **Export CSV** button. It uses the dates and area you've picked for the report.
+- Tick the files you want: **Logs** (every PGR, input, mowing and irrigation entry, one row each, with area, product, brand, rate, amount used, N per 100 m², height, clippings, water, GDD since the last PGR, cost and notes), **Daily weather and GDD** (max, min, rain, evaporation, GDD, running total and the 10-year normal) and **Products** (brand, analysis, rate, pack size and price).
+- The files open cleanly in Excel, Numbers and Google Sheets, with dates like 2026-11-02 so they sort properly. On the phone they go to the share sheet together. On the iPad they go to the share sheet, or download where sharing isn't available.
 
 ## 2.18.1
 - **Fixed the missing Preview and Share PDF buttons on the phone.** On some phones the Create report screen ran past the bottom of the screen, so the buttons never showed and there was no way to make the report. The screen now fits the phone, with Preview and Share PDF along the bottom and a Preview button at the top as well.

@@ -1,5 +1,5 @@
 import { html, useState, useEffect, useRef, Card, Icon, Badge, Bar, Modal } from './ui.js';
-import { ZONES, forZone, zoneList, multiZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName, mowPlans, mowDue, mowFrequencyText, mowRangeText, STRESS_TEXT } from './engine.js';
+import { ZONES, forZone, zoneList, multiZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName, planDues, planTitle, planKind, zoneName, mowPlans, mowDue, mowFrequencyText, mowRangeText, STRESS_TEXT } from './engine.js';
 
 export const COLORS = { warn: '#F9A825', danger: '#D32F2F', rain: '#1E88E5', irrigation: '#00897B', hot: '#E53935', cold: '#1E88E5', soil: '#8D6E63', forecast: '#2E7D32', normal: '#9E9E9E', actual: '#6A1B9A' };
 
@@ -178,7 +178,7 @@ function Stat({ title, value, sub, icon, color }) {
     <div class="v">${value}</div>${sub && html`<div class="small muted">${sub}</div>`}<//>`;
 }
 
-export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
+export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLogPlan }) {
   const s = data.settings;
   const today = engine.today;
   const cycle = engine.cycle(data);
@@ -251,12 +251,18 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone }) {
 
   const dues = engine.activeDues(data);
   const lastMow = latest(data.mows);
+  const planned = planDues(engine, data);
   const upcoming = html`<${Card} title="Upcoming" icon="bell-ring" action=${html`<button class="btn text" onClick=${() => go('logs', 2)}>All</button>`}>
-    ${!dues.length && !lastMow && html`<p class="small muted">Log fertiliser or amendments with a reminder and they'll show here.</p>`}
+    ${!dues.length && !lastMow && !planned.length && html`<p class="small muted">Log fertiliser or amendments with a reminder and they'll show here.</p>`}
     ${dues.slice(0, 5).map(d => { const over = d.date && d.date <= today; return html`<div class="list-item">
       <${Icon} name=${d.entry.form === 'Liquid' ? 'droplet' : 'wheat'} style=${{ color: over ? COLORS.danger : 'var(--primary)' }} />
       <div class="grow"><div>${d.entry.product}</div><div class="tiny muted">${d.basis}</div></div>
       <span class="label" style=${{ color: over ? COLORS.danger : null }}>${!d.date ? '–' : over ? 'Due' : relDays(d.date, today)}</span></div>`; })}
+    ${planned.slice(0, 4).map(d => { const c = d.item.kind === 'PGR' ? '#7B1FA2' : '#EF6C00'; return html`<div class="list-item">
+      <span class="plan-ic" style=${{ borderColor: c, color: c }}><${Icon} name=${planKind(d.item).icon} /></span>
+      <div class="grow"><div>${planTitle(d.item)}</div><div class="tiny muted">${[`Planned ${d.date < today ? `for ${fmt.dmy(d.date)}` : relDays(d.date, today)}`,
+        multiZone(all) ? zoneName(all, d.item.zoneId ?? 0) : null, d.basis].filter(Boolean).join(' · ')}</div></div>
+      ${onLogPlan && html`<button class="btn text" onClick=${() => onLogPlan(d.item)}>${d.item.kind === 'PGR' ? 'Log PGR' : 'Log it'}</button>`}</div>`; })}
     ${lastMow && html`<div class="list-item"><${Icon} name="scissors" style="color:var(--primary)" />
       <div class="grow"><div>Last mowed at ${num(lastMow.heightMm)} mm</div><div class="tiny muted">${num(engine.gddBetween(addDays(lastMow.date, 1), today), 0)} GDD of growth since</div></div>
       <span class="label">${relDays(lastMow.date, today)}</span></div>`}

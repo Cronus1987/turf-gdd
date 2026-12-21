@@ -268,6 +268,8 @@ data class AppData(
     val notified: Set<String> = emptySet(),
     val zones: List<Zone> = emptyList(),
     val products: List<Product> = emptyList(),
+    /** Season planner items (Logs > Planner). */
+    val plan: List<PlanItem> = emptyList(),
     /** True for the Trends/Logs "All areas" view (never saved). */
     @Transient val allAreas: Boolean = false,
 ) {
@@ -291,9 +293,36 @@ data class AppData(
             settings = (if (multiZone) z.applyTo(settings) else settings).copy(lawnAreaM2 = z.areaM2),
             primo = primo.filter { ok(it.zoneId) }, mows = mows.filter { ok(it.zoneId) },
             inputs = inputs.filter { ok(it.zoneId) }, water = water.filter { ok(it.zoneId) },
+            plan = plan.filter { ok(it.zoneId) },
         )
     }
 }
+
+/**
+ * One item in the season planner. [kind] is a PlanKind name (PGR, FERT, PRE_EM, WETTING).
+ * PGR items are a window from [date] to [endDate]; the spray dates inside it come from the GDD model.
+ * [nKg] = planned kg N per 100 m² for a fertiliser with no product yet. [soil] = "spring" or "autumn" when a
+ * pre-emergent follows the soil temperature instead of the fixed date. [loggedId] = the input logged from it.
+ */
+@Serializable
+data class PlanItem(
+    val id: Long,
+    val kind: String,
+    val date: String,
+    val endDate: String = "",
+    val zoneId: Long = ALL_ZONES,
+    val productId: Long = 0,
+    val product: String = "",
+    val form: String = InputForm.GRANULAR,
+    val category: String = "",
+    val rate: Double = 0.0,
+    val rateUnit: String = "g/m²",
+    val npk: String = "",
+    val nKg: Double = 0.0,
+    val soil: String = "",
+    val notes: String = "",
+    val loggedId: Long = 0,
+)
 
 @Serializable
 data class WeatherDay(

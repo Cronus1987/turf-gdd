@@ -26,6 +26,7 @@ import com.turfgdd.app.data.Repo
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.mowPlan
 import com.turfgdd.app.gdd.soilTiming
+import com.turfgdd.app.gdd.planReminders
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -180,6 +181,9 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                     }
                 }
             }
+
+            // Season planner: 3 days before each planned item (and on the day).
+            if (s.inputNotify) engine.planReminders(all).forEach { (key, title, text) -> once(key, title, text) }
 
             if (s.weatherAlerts && engine.hasWeather) {
                 val tmr = engine.day(today.plusDays(1))

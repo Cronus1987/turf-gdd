@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.19** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.21** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -50,6 +50,7 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 - **Photos** on any entry, from the gallery or the camera.
 - **Calendar** of everything logged plus upcoming due dates. With more than one zone, each entry for the picked day has a small tag with the zone name and its Home gauge colour.
 - **Lawn report**: tap **Create report** at the top of Logs (or the report icon on Trends and Logs) to make a professional PDF to share. Pick the dates (last 30 days, this month, this season, last 90 days, year to date or custom), all areas or one zone, and tick the sections you want: summary tiles and highlights, PGR program, inputs, nitrogen budget, mowing, weather (vs the 10-year normal), irrigation and water balance (rain + irrigation vs ET₀), spray record (wind, temperature and rain on each spray day), costs, photos, what's coming up and your notes. Options: compare with the same dates last year, break down by area, Detailed / One page / Table only, and a title, "prepared by" and "prepared for". Preview it, then share it through the phone's share sheet or save it on the iPad.
+- **Season planner** (Logs > Planner): a 12-month program (September to August) of PGR window, fertiliser, pre-emergent and wetting agent, with a month grid, a one-tap starter program for your grass that fits your N budget, pre-emergent dates that follow soil temperature (13 °C spring, 21 °C autumn), planned items on the Calendar and in Upcoming with a **Log it** button, and a reminder 3 days before each one.
 - **Lawn zones** (for example front and back), each with its own area, PGR cycle, logs and reminders. Trends and Logs open on **All areas** (every zone together); pick a zone from the drop-down under the heading to see just that one.
 
 ### Seasonal and weather

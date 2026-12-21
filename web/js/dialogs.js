@@ -82,14 +82,14 @@ function NeededBox({ need }) {
     <table class="need"><tbody>${need.rows.map(z => row(z.name, z.areaM2, z.qty, z.cost))}${row('Total', need.total.areaM2, need.total.qty, need.total.cost, true)}</tbody></table>${packs}</div>`;
 }
 
-export function InputDialog({ initial, all, zone, library = [], recent, onSave, onClose }) {
+export function InputDialog({ initial, all, zone, library = [], recent, onSave, onClose, title }) {
   const [date, setDate] = useState(initial ? initial.date : today());
   const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all, zone));
   const [productId, setProductId] = useState(initial ? initial.productId || 0 : 0);
   const [form, setForm] = useState(initial ? initial.form || InputForm.GRANULAR : InputForm.GRANULAR);
   const [category, setCategory] = useState(categoryOf(initial ? initial.category : 'FERT_GRANULAR'));
   const [product, setProduct] = useState(initial ? initial.product : '');
-  const [rate, setRate] = useState(initial ? num(initial.rate, 3) : '');
+  const [rate, setRate] = useState(initial && !(title && !initial.rate) ? num(initial.rate, 3) : ''); // a planned item with no rate starts blank
   const [unit, setUnit] = useState(initial ? initial.rateUnit || 'g/m²' : 'g/m²');
   const [npk, setNpk] = useState(initial ? initial.npk || '' : '');
   const [notes, setNotes] = useState(initial ? initial.notes || '' : '');
@@ -116,7 +116,7 @@ export function InputDialog({ initial, all, zone, library = [], recent, onSave, 
     onSave({ id: initial ? initial.id : newId(), date, form, category: category.name, product: product.trim(), rate: r, rateUnit: unit, npk: npk.trim(), notes: notes.trim(),
       reminderMode: mode, intervalDays: iv > 0 ? iv : 0, reminderDone: initial ? !!initial.reminderDone : false, zoneId, photos, productId: np ? np.id : productId }, np);
   };
-  return html`<${EntryDialog} title=${initial ? 'Edit entry' : 'Log fertiliser / amendment'} canSave=${!!ok} onSave=${save} onClose=${onClose}>
+  return html`<${EntryDialog} title=${title || (initial ? 'Edit entry' : 'Log fertiliser / amendment')} canSave=${!!ok} onSave=${save} onClose=${onClose}>
     ${choices.length ? html`<${ProductSearch} products=${choices} selected=${lib} onPick=${fill} onClear=${() => setProductId(0)} />`
       : html`<p class="small muted">Your product library is empty. Add products in Logs > Products (or import a spreadsheet there) to pick them here.</p>`}
     ${needsLabelCheck(lib) && html`<${LabelWarning} />`}

@@ -129,3 +129,66 @@ const { placeLabel } = await import('../js/geo.js');
 assert.equal(placeLabel('Dubbo', 'New South Wales', 'Australia', 'AU'), 'Dubbo, NSW');
 assert.equal(placeLabel('Auckland', 'Auckland', 'New Zealand', 'NZ'), 'Auckland, New Zealand');
 console.log('ok place labels');
+// CSV export (csv.js)
+{
+  const C = await import('../js/csv.js');
+  assert.equal(C.toCsv(['A', 'B'], [['x, y', 'say "hi"'], [1.5, '']]), '\uFEFFA,B\r\n"x, y","say ""hi"""\r\n1.5,\r\n');
+  assert.equal(C.n(2.50), '2.5'); assert.equal(C.n(1234.567, 1), '1234.6'); assert.equal(C.n(null), ''); assert.equal(C.n(3, 0), '3');
+  const all = data({
+    settings: { ...E.DEFAULT_SETTINGS, lawnAreaM2: 200, primoPricePerL: 300 },
+    primo: [{ id: 1, date: E.addDays(today, -30), rateMlPer100m2: 1.6, areaM2: 200 }, { id: 2, date: E.addDays(today, -10), rateMlPer100m2: 1.6, areaM2: 200, notes: 'calm, cool' }],
+    mows: [{ id: 3, date: E.addDays(today, -10), heightMm: 18, clippingsCollected: true }],
+    inputs: [{ id: 4, date: E.addDays(today, -12), product: 'Urea', rate: 10, rateUnit: 'g/m²', npk: '46-0-0', category: 'FERT_GRANULAR', productId: 9 }],
+    water: [{ id: 5, date: E.addDays(today, -11), mm: 12 }],
+    products: [{ id: 9, name: 'Urea', brand: 'Generic', category: 'FERT_GRANULAR', form: 'Granular', npk: '46-0-0', rate: 10, rateUnit: 'g/m²', price: 40, packSize: 20, packUnit: 'kg' }],
+  });
+  const opts = { from: E.addDays(today, -20), to: today, zone: E.ALL_ZONES, sections: {}, compare: false, breakdown: true };
+  const files = C.buildCsv(all, wx(20), opts, { logs: true, weather: true, products: true }, today);
+  assert.equal(files.length, 3);
+  const lines = f => f.text.slice(1).trim().split('\r\n');
+  const logs = lines(files[0]);
+  assert.equal(logs.length, 5); // header + PGR, input, irrigation, mow (PGR 30 days ago is outside the dates)
+  assert.deepEqual(logs.slice(1).map(l => l.split(',')[1]), ['Input', 'Irrigation', 'PGR', 'Mowing']);
+  const input = logs[1].split(','); assert.equal(input[9], '2'); assert.equal(input[10], 'kg'); assert.equal(input[11], '0.46'); assert.equal(input[17], '4');
+  const pgr = logs[3]; assert.ok(pgr.includes(',Lawn,200,') && pgr.includes(',3.2,mL,') && pgr.includes(',20,200,0.96,"calm, cool"'), pgr);
+  const w = lines(files[1]); assert.equal(w.length, 21); assert.equal(w[20].split(',')[6], '200'); // 20 whole days of 10 GDD
+  assert.equal(lines(files[2])[1].split(',').slice(-2).join(','), '2,'); // price per kg, no notes
+  console.log('ok csv export');
+}
+
+// Season planner (port of PlanTest.kt)
+{
+  assert.equal(E.seasonStartOf('2026-12-21', -32), '2026-09-01');
+  assert.equal(E.seasonStartOf('2026-08-31', -32), '2025-09-01');
+  assert.equal(E.seasonStartOf('2026-12-21', 40), '2026-03-01');
+  assert.equal(E.seasonLabel('2026-09-01'), '2026–27');
+  const p = E.starterPlan('2026-09-01', false, 1.4, 0);
+  const ferts = p.filter(x => x.kind === 'FERT');
+  assert.equal(ferts.length, 4); near(ferts.reduce((a, x) => a + x.nKg, 0), 1.4);
+  const pgr = p.find(x => x.kind === 'PGR'); assert.equal(pgr.date, '2026-10-01'); assert.equal(pgr.endDate, '2027-04-30');
+  assert.equal(p.filter(x => x.kind === 'WETTING').length, 6);
+  assert.equal(new Set(p.map(x => x.id)).size, p.length);
+  near(E.planTotals(data({}), p).plannedN, 1.4);
+  near(E.rateForN(0.35, '32-0-5'), 10.938, 1e-3);
+  near(E.plannedN({ kind: 'FERT', rate: 10, rateUnit: 'g/m²', npk: '32-0-5' }, 100), 0.32);
+  // Spring pre-emergent follows soil: 5-day mean reaches 13°C on Sep 25.
+  const td = '2026-09-20', cross = '2026-09-25';
+  const recent = []; for (let d = E.addDays(td, -92); d <= E.addDays(td, 15); d = E.addDays(d, 1)) recent.push({ date: d, tMax: 25, tMin: 10, soil: 13.4 + 0.2 * E.daysBetween(cross, d) });
+  const e = new E.Engine({ archive: [], recent, hourly: [] }, 10, td);
+  const pe = { id: 1, kind: 'PRE_EM', date: '2026-09-01', soil: 'spring', zoneId: 0 };
+  const pd = E.planDate(e, pe); assert.ok(Math.abs(E.daysBetween(cross, pd.date)) <= 1, pd.date); assert.ok(pd.basis);
+  assert.equal(E.planDate(e, { ...pe, soil: '' }).date, '2026-09-01');
+  const fert = { id: 2, kind: 'FERT', date: '2026-09-22', category: 'FERT_GRANULAR', nKg: 0.35, zoneId: 0 };
+  const d0 = data({ plan: [fert] });
+  assert.equal(E.planDues(e, d0).length, 1);
+  assert.equal(E.planReminders(e, d0).length, 1);
+  const d1 = data({ plan: [fert], inputs: [{ id: 9, date: '2026-09-18', product: 'Fert', rate: 10, category: 'FERT_GRANULAR', zoneId: 0 }] });
+  assert.ok(E.matchEntry(fert, d1.inputs)); assert.equal(E.planDues(e, d1).length, 0);
+  const en = E.planToEntry(fert, td); assert.equal(en.reminderMode, 'NONE'); assert.equal(en.category, 'FERT_GRANULAR');
+  // Reminder job picks plan items up from cloud records.
+  const recs = [...toRecords(d0).entries()].map(([k, v]) => ({ kind: k.split('/')[0], id: k.split('/')[1], data: v }));
+  assert.equal(fromRecords(recs).plan.length, 1);
+  const rem = E.checkReminders({ ...d0, settings: { ...E.DEFAULT_SETTINGS } }, { archive: [], recent, hourly: [] }, `${td}T07:00`);
+  assert.ok(rem.some(r => r.key.startsWith('plan-2-')));
+  console.log('ok season planner');
+}

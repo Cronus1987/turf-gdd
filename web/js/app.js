@@ -10,6 +10,7 @@ import { LogsScreen } from './logs.js';
 import { SettingsScreen } from './settings.js';
 import { ReportDialog } from './reportui.js';
 import { PrimoDialog, MowDialog, InputDialog, WaterDialog, ProductDialog } from './dialogs.js';
+import { planToEntry, planKind } from './engine.js';
 
 function useStore() {
   const [, force] = useState(0);
@@ -108,6 +109,7 @@ function App() {
   const [logTab, setLogTab] = useState(0);
   const [edit, setEdit] = useState(null); // { tab, id, zone }
   const [report, setReport] = useState(false);
+  const [planLog, setPlanLog] = useState(null); // season planner item being logged
   const [viewZone, setViewZone] = useState(ALL_ZONES); // Trends + Logs zone; starts on All areas
   const all = st.data;
   useEffect(() => applyTheme(all.settings.themeMode), [all.settings.themeMode]);
@@ -134,8 +136,15 @@ function App() {
   let locTimer = null;
   const onLocationChanged = () => { clearTimeout(locTimer); locTimer = setTimeout(() => refreshWeather(true), 1500); };
 
+  const onLogPlan = p => { if (p.kind === 'PGR') setEdit({ tab: 0, id: null, zone: p.zoneId ?? ALL_ZONES }); else setPlanLog({ item: p, entry: planToEntry(p, today()) }); };
   let dialog = null;
-  if (edit) {
+  if (planLog) {
+    const { item, entry } = planLog;
+    dialog = html`<${InputDialog} initial=${entry} all=${all} zone=${item.zoneId} library=${st.library} recent=${[]} title=${`Log planned ${planKind(item).label.toLowerCase()}`}
+      onClose=${() => setPlanLog(null)}
+      onSave=${(e, np) => { update(d => ({ ...d, inputs: [...d.inputs.filter(x => x.id !== e.id), e], products: np ? [...d.products, np] : d.products,
+        plan: (d.plan || []).map(x => (x.id === item.id ? { ...x, loggedId: e.id } : x)) })); setPlanLog(null); }} />`;
+  } else if (edit) {
     const t = edit.tab;
     if (t === 0) dialog = html`<${PrimoDialog} initial=${all.primo.find(x => x.id === edit.id)} all=${all} zone=${edit.zone} settings=${data.settings}
       lastRate=${(latest(data.primo) || {}).rateMlPer100m2} onSave=${p => put('primo', p)} onClose=${close} />`;
@@ -162,10 +171,10 @@ function App() {
       ${st.loading ? html`<div class="spin" style="margin:9px"></div>` : html`<button class="iconbtn" aria-label="Refresh" onClick=${() => refreshWeather(true)}><${Icon} name="refresh-cw" /></button>`}
     </header>
     <main>
-      ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit}
+      ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit} onLogPlan=${onLogPlan}
         onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))} />`}
       ${screen === 'trends' && html`<${TrendsScreen} data=${view} engine=${engine} />`}
-      ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} onReport=${() => setReport(true)} />`}
+      ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} onReport=${() => setReport(true)} onLogPlan=${onLogPlan} />`}
       ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} />`}
     </main>
     <nav class="bottom">${SCREENS.map(([id, l, ic]) => html`<button class=${screen === id ? 'on' : ''} onClick=${() => go(id)}><span class="pill"><${Icon} name=${ic} /></span>${l}</button>`)}</nav>

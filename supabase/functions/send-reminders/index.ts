@@ -139,13 +139,13 @@ const RATE_UNITS = ['g/m²', 'kg/100 m²', 'kg total', 'mL/100 m²', 'L/100 m²'
 
 // ---------------- AppData helpers ----------------
 function emptyData() {
-  return { version: 1, settings: { ...DEFAULT_SETTINGS }, primo: [], mows: [], inputs: [], water: [], notified: [], zones: [], products: [] };
+  return { version: 1, settings: { ...DEFAULT_SETTINGS }, primo: [], mows: [], inputs: [], water: [], notified: [], zones: [], products: [], plan: [] };
 }
 function normalise(d) {
   const e = emptyData();
   const out = { ...e, ...(d || {}) };
   out.settings = { ...DEFAULT_SETTINGS, ...(d && d.settings || {}) };
-  for (const k of ['primo', 'mows', 'inputs', 'water', 'zones', 'products', 'notified']) if (!Array.isArray(out[k])) out[k] = [];
+  for (const k of ['primo', 'mows', 'inputs', 'water', 'zones', 'products', 'notified', 'plan']) if (!Array.isArray(out[k])) out[k] = [];
   return out;
 }
 function zoneList(d) { return d.zones.length ? d.zones : [{ id: DEFAULT_ZONE_ID, name: 'Lawn', areaM2: d.settings.lawnAreaM2 }]; }
@@ -160,7 +160,8 @@ function forZone(d, z) {
   // A zone's own grass only counts with 2+ zones; a single lawn uses the GDD model in Settings.
   return { ...d, settings: { ...(multi ? zoneModel(d.settings, z) : d.settings), lawnAreaM2: z.areaM2 },
     primo: d.primo.filter(x => ok(x.zoneId ?? 0)), mows: d.mows.filter(x => ok(x.zoneId ?? 0)),
-    inputs: d.inputs.filter(x => ok(x.zoneId ?? 0)), water: d.water.filter(x => ok(x.zoneId ?? 0)) };
+    inputs: d.inputs.filter(x => ok(x.zoneId ?? 0)), water: d.water.filter(x => ok(x.zoneId ?? 0)),
+    plan: (d.plan || []).filter(x => ok(x.zoneId ?? 0)) };
 }
 // Trends/Logs view: ALL_ZONES = every entry across the whole lawn, otherwise one zone.
 function forView(d, id) {
@@ -684,6 +685,8 @@ function checkReminders(all, wx, nowLocal) {
       if (m) { const days = daysBetween(m.date, today); if (days >= s.mowReminderDays) once(`mow-${m.id}${sfx(m.zoneId ?? 0)}`, `${pre}Time to mow`, `It's been ${days} days since you mowed at ${num(m.heightMm)} mm.`); }
     }
   }
+  // Season planner: 3 days before each planned item (and on the day).
+  if (s.inputNotify) for (const r of planReminders(engine, all)) once(r.key, r.title, r.body);
   if (s.weatherAlerts && engine.hasWeather) {
     const t = engine.day(addDays(today, 1));
     if (t.src !== Src.NORMAL) {
@@ -757,12 +760,153 @@ async function fetchArchive(lat, lon, start, end) {
   return parseDaily(j).filter(d => d.tMax != null && d.tMin != null);
 }
 
+// ---------------- season planner ----------------
+// Port of the Android app's gdd/Plan.kt. Plan items: { id, kind: PGR|FERT|PRE_EM|WETTING, date, endDate (PGR window),
+// zoneId, productId, product, form, category, rate, rateUnit, npk, nKg (planned kg N/100 m²), soil: ''|spring|autumn,
+// notes, loggedId }.
+const PLAN_KINDS = {
+  PGR: { name: 'PGR', label: 'PGR window', short: 'PGR', categories: [], icon: 'flower-2' },
+  FERT: { name: 'FERT', label: 'Fertiliser', short: 'Fertiliser', categories: ['FERT_GRANULAR', 'FERT_LIQUID'], icon: 'wheat' },
+  PRE_EM: { name: 'PRE_EM', label: 'Pre-emergent', short: 'Pre-em', categories: ['PRE_EM'], icon: 'shield' },
+  WETTING: { name: 'WETTING', label: 'Wetting agent', short: 'Wetting', categories: ['WETTING'], icon: 'droplet' },
+};
+const planKind = p => PLAN_KINDS[p.kind] || PLAN_KINDS.FERT;
+const planEnd = p => p.endDate || p.date;
+const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m 1-12
+/** "YYYY-MM-01" plus n months (n may be negative). */
+function addMonths(first, n) { const [y, m] = first.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 + n, 1)); return t.toISOString().slice(0, 10); }
+/** Season runs September to August in the south (March to February in the north). */
+function seasonStartOf(d, latitude) {
+  const m = latitude < 0 ? 9 : 3;
+  const y = +d.slice(0, 4);
+  const s = `${y}-${String(m).padStart(2, '0')}-01`;
+  return s > d ? `${y - 1}-${String(m).padStart(2, '0')}-01` : s;
+}
+function seasonLabel(start) { const y = +start.slice(0, 4); return start.slice(5, 7) === '01' ? String(y) : `${y}–${String((y + 1) % 100).padStart(2, '0')}`; }
+function planAt(seasonStart, monthOffset, day) {
+  const f = addMonths(seasonStart, monthOffset); const [y, m] = f.split('-').map(Number);
+  return `${f.slice(0, 8)}${String(Math.min(day, lastDay(y, m))).padStart(2, '0')}`;
+}
+const r3 = v => Math.round(v * 1000) / 1000;
+/** A starter program for one season (see starterPlan in Plan.kt). */
+function starterPlan(seasonStart, cool, nTarget, zoneId) {
+  const out = []; const base = newId(); let seq = 0;
+  const it = o => out.push({ id: base + seq++, zoneId, productId: 0, product: '', form: InputForm.GRANULAR, category: '', rate: 0, rateUnit: 'g/m²',
+    npk: '', nKg: 0, soil: '', notes: '', loggedId: 0, endDate: '', ...o });
+  const pgr = (a, b) => it({ kind: 'PGR', date: planAt(seasonStart, a, 1), endDate: planAt(seasonStart, b, 31) });
+  const fert = (m, d, share) => it({ kind: 'FERT', date: planAt(seasonStart, m, d), category: 'FERT_GRANULAR', nKg: r3(nTarget * share) });
+  const preEm = (m, d, soil) => it({ kind: 'PRE_EM', date: planAt(seasonStart, m, d), category: 'PRE_EM', soil });
+  const wet = m => it({ kind: 'WETTING', date: planAt(seasonStart, m, 10), category: 'WETTING', form: InputForm.LIQUID, rateUnit: 'mL/100 m²' });
+  if (!cool) {
+    pgr(1, 7); fert(0, 15, 0.25); fert(2, 15, 0.25); fert(4, 15, 0.25); fert(6, 15, 0.25);
+    preEm(0, 1, 'spring'); preEm(6, 15, 'autumn'); for (let m = 1; m <= 6; m++) wet(m);
+  } else {
+    pgr(0, 2); pgr(6, 8); fert(0, 15, 0.2); fert(2, 1, 0.2); fert(6, 1, 0.3); fert(7, 15, 0.3);
+    preEm(0, 1, 'spring'); preEm(6, 1, 'autumn'); for (let m = 2; m <= 5; m++) wet(m);
+  }
+  return out;
+}
+/** Planned kg N/100 m²: from the product analysis and rate, otherwise the planned N. */
+function plannedN(p, area) {
+  if (p.kind !== 'FERT') return null;
+  const n = parseN(p.npk || '');
+  if (n != null && p.rate > 0) { const k = productKgPer100(p.rate, p.rateUnit, area); if (k != null) return k * n / 100; }
+  return p.nKg > 0 ? p.nKg : null;
+}
+/** g/m² that delivers nKg kg N/100 m² from a product with this analysis. */
+function rateForN(nKg, npk) { const n = parseN(npk || ''); if (!(n > 0) || !(nKg > 0)) return null; return r3(nKg / (n / 100) * 10); }
+function planTotals(data, items) {
+  const ferts = items.filter(p => p.kind === 'FERT');
+  let sum = 0, missing = 0; const tot = totalArea(data);
+  for (const p of ferts) { const a = areaFor(data, p.zoneId ?? 0); const n = plannedN(p, a); if (n == null) missing++; else sum += n * (data.allAreas ? a / tot : 1); }
+  const s = data.settings;
+  return { plannedN: sum, target: s.nTargetKgPer100m2 > 0 ? s.nTargetKgPer100m2 : DEFAULT_N_TARGET, fertItems: ferts.length, withoutN: missing };
+}
+function itemsInSeason(items, seasonStart) {
+  const end = addDays(addMonths(seasonStart, 12), -1);
+  return (items || []).filter(p => planEnd(p) >= seasonStart && p.date <= end).sort((a, b) => a.date.localeCompare(b.date));
+}
+const zonesMatch = (a, b) => a === b || a === ALL_ZONES || b === ALL_ZONES;
+/** The input that carried out a planned item: logged from it, or the same type within two weeks on the same zone. */
+function matchEntry(p, inputs, date = p.date) {
+  if (p.kind === 'PGR') return null;
+  if (p.loggedId) { const e = inputs.find(x => x.id === p.loggedId); if (e) return e; }
+  const cats = planKind(p).categories;
+  let best = null, bd = 99;
+  for (const e of inputs) {
+    if (!cats.includes(categoryOf(e.category).name) || !zonesMatch(e.zoneId ?? 0, p.zoneId ?? 0)) continue;
+    const dd = Math.abs(daysBetween(date, e.date)); if (dd <= 14 && dd < bd) { best = e; bd = dd; }
+  }
+  return best;
+}
+/** When a planned item is due. A pre-emergent that follows soil temperature moves to when the 5-day soil mean crosses 13°C (spring) or 21°C (autumn). */
+function planDate(engine, p) {
+  if (!p.soil || p.kind !== 'PRE_EM') return { date: p.date, basis: null };
+  const spring = p.soil === 'spring';
+  const days = engine.range(addDays(p.date, -60), addDays(p.date, 75)).filter(d => d.soil != null && d.src !== Src.NORMAL);
+  if (days.length < 5) return { date: p.date, basis: spring ? 'Follows soil temperature (13°C)' : 'Follows soil temperature (21°C)' };
+  const mean5 = i => { const a = days.slice(Math.max(0, i - 4), i + 1); return a.reduce((s, d) => s + d.soil, 0) / a.length; };
+  for (let i = 4; i < days.length; i++) {
+    if (spring ? mean5(i) >= 13 : mean5(i) <= 21) {
+      const d = days[i].date; const fc = d > engine.today;
+      const txt = spring ? (fc ? 'Soil forecast to reach 13°C' : 'Soil reached 13°C') : (fc ? 'Soil forecast to drop below 21°C' : 'Soil dropped below 21°C');
+      return { date: d, basis: `${txt} ${fmt.pretty(d)}` };
+    }
+  }
+  const last = days[days.length - 1]; const cur = Math.round(mean5(days.length - 1));
+  return { date: last.date >= p.date ? addDays(last.date, 1) : p.date,
+    basis: spring ? `Waiting for soil to reach 13°C (now ${cur}°C)` : `Waiting for soil to drop below 21°C (now ${cur}°C)` };
+}
+/** Planned items still to do from backDays ago to aheadDays ahead. A PGR window shows until a PGR application is logged in it. */
+function planDues(engine, data, aheadDays = 14, backDays = 14) {
+  const t = engine.today; const out = [];
+  for (const p of data.plan || []) {
+    const pd = planDate(engine, p);
+    if (pd.date < addDays(t, -backDays) || pd.date > addDays(t, aheadDays)) continue;
+    if (p.kind === 'PGR') { if (data.primo.some(a => zonesMatch(a.zoneId ?? 0, p.zoneId ?? 0) && a.date >= p.date && a.date <= planEnd(p))) continue; }
+    else if (matchEntry(p, data.inputs, pd.date)) continue;
+    out.push({ item: p, date: pd.date, basis: pd.basis });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+function planTitle(p) { return p.kind === 'PGR' ? 'PGR window opens' : planKind(p).label + (p.product ? `: ${p.product}` : ''); }
+function planReminders(engine, all) {
+  const out = []; const multi = multiZone(all);
+  for (const d of planDues(engine, all, 3, 0)) {
+    const p = d.item; const k = planKind(p);
+    const pre = multi ? `${zoneName(all, p.zoneId ?? 0)}: ` : '';
+    const n = daysBetween(engine.today, d.date);
+    const when = n === 0 ? 'today' : n === 1 ? 'tomorrow' : `on ${fmt.pretty(d.date)}`;
+    let body;
+    if (p.kind === 'PGR') body = `Your PGR window opens ${when}. Log your first application when you spray and the GDD model takes it from there.`;
+    else {
+      const what = p.rate > 0 ? `${p.product || k.label} at ${num(p.rate, 3)} ${p.rateUnit}` : p.nKg > 0 ? `${k.label.toLowerCase()} (${num(p.nKg, 3)} kg N/100 m²)` : k.label.toLowerCase();
+      body = `Planned ${when}: ${what}.${d.basis ? ` ${d.basis}.` : ''} Tap Log it in Logs > Planner when it's done.`;
+    }
+    out.push({ key: `plan-${p.id}-${d.date}`, title: `${pre}${k.label} ${p.kind === 'PGR' ? 'opens' : 'planned'} ${when}`, body });
+  }
+  return out;
+}
+/** A new input entry for logging a planned item today (no reminder of its own: the plan has the next one). */
+function planToEntry(p, today) {
+  const cat = p.category || (planKind(p).categories[0] || 'OTHER');
+  const r = p.rate > 0 ? p.rate : p.nKg > 0 ? (rateForN(p.nKg, p.npk) || 0) : 0;
+  return { id: newId(), date: today, form: p.form || InputForm.GRANULAR, category: cat, product: p.product || '', rate: r,
+    rateUnit: p.rate > 0 ? p.rateUnit : r > 0 ? 'g/m²' : p.rateUnit, npk: p.npk || '', notes: p.notes || '', reminderMode: ReminderMode.NONE,
+    intervalDays: 0, reminderDone: false, zoneId: p.zoneId ?? ALL_ZONES, photos: [], productId: p.productId || 0 };
+}
+/** Cool-season grass for a plan zone. */
+function coolFor(all, zoneId) {
+  const z = zoneList(all).find(x => x.id === zoneId);
+  return coolSeason(z && multiZone(all) ? zoneModel(all.settings, z) : all.settings);
+}
+
 // Maps app data to cloud records and back. Shared by the web app and the reminder function.
 // Each record is { kind, id, data }. Kinds: settings, zone, product, primo, mow, input, water.
 // The Android app uses the same kinds and field names (see Cloud.kt).
 
 
-const LIST_KINDS = { zone: 'zones', product: 'products', primo: 'primo', mow: 'mows', input: 'inputs', water: 'water' };
+const LIST_KINDS = { zone: 'zones', product: 'products', primo: 'primo', mow: 'mows', input: 'inputs', water: 'water', plan: 'plan' };
 
 function sharedSettings(s) {
   const o = {};
