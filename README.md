@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.22** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.24** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -20,7 +20,7 @@ Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`),
 The icon is a grass tuft inside a growth ring on a dark green tile. Android uses an adaptive icon (`app/src/main/res/mipmap-*/ic_launcher_foreground.png` and `ic_launcher_monochrome.png` for themed icons, background colour `ic_launcher_background`). The web app uses `web/icons/` (`icon-192.png` and `icon-512.png` with rounded corners, full-square `icon-512-maskable.png` and `apple-touch-icon.png`).
 
 ## Home screen
-Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and Trends, the Log mow / input / irrigation buttons, the Mowing guide, today's tiles (min/max, soil temp, growth potential, next watering), spray conditions, disease risk, the 14-day forecast, Upcoming reminders, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
+Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and Trends, the Log mow / input / irrigation buttons, the Mowing guide, today's tiles (min/max, soil temp, growth potential, next watering), spray conditions, Stress watch (heat and frost), disease risk, the 14-day forecast, Upcoming reminders, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
 
 ## Features
 
@@ -34,6 +34,14 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 ### Spray conditions
 - A **traffic light** covers your morning and evening spray windows for the next 7 days. Each window is rated on wind, gusts, Delta T, rain chance (during and in the 3 hours after) and heat. You can tap a window for hourly detail.
 - An alert tells you about a good window when PGR or a liquid input is due within 3 days.
+
+### Heat and frost stress
+- **Stress watch** on Home lists the hot and frosty days in the forecast and what to hold off on. Herbicide-only hot days share one line. When a PGR or input due date clashes with a stress day, an amber banner gives the first clear day to apply instead.
+- **Default rules** (all changeable in Settings > Heat and frost stress): herbicide from a 30°C high, PGR from 35°C, liquid fertiliser and iron from 35°C, granular fertiliser from 38°C, and PGR, herbicide and liquid fertiliser on a frost (2°C low or below). The day you apply and the 2 days after count. Zones with a cool-season grass hold 4°C lower.
+- A **Stress** row on the 14-day forecast shows a sun on heat days and a snowflake on frost days.
+- **Log warning**: logging PGR, herbicide or fertiliser for a stress day shows a warning with the next clear day. You can still save.
+- The "Frost likely tomorrow" and "Heat stress day tomorrow" notifications now say which due applications to hold and until when.
+- The alert banner (`ui/AlertBanner.kt`, `web/js/alerts.js`) is shared, so other alerts can use the same look.
 
 ### Disease risk
 - A compact **Disease risk** card on Home rates each disease low, moderate or high for today and the next 5 days, from hourly humidity and temperature. Tap a disease for the reasons and what to do.

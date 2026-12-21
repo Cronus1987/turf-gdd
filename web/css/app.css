@@ -284,3 +284,11 @@ table.hours td.left, table.hours th.left { text-align: left; }
 .plan-grid .cell .dot { width: 6px; height: 6px; }
 .plan-ic { width: 24px; height: 24px; border: 1.5px solid; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .plan-ic .icon { width: 14px; height: 14px; }
+
+/* shared alert banner (stress watch, log warnings) */
+.alert-banner { display: flex; gap: 10px; align-items: flex-start; border-radius: 12px; padding: 10px 12px; line-height: 1.35;
+  background: color-mix(in srgb, var(--al) 14%, transparent); border: 1.5px solid color-mix(in srgb, var(--al) 70%, transparent); }
+.alert-banner .icon { flex: none; margin-top: 1px; }
+.alert-banner b { display: block; font-size: 15px; }
+.stress-mk { gap: 1px; justify-content: center; }
+.stress-mk .icon { width: 15px; height: 15px; }

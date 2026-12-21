@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.24
+- **Heat and frost stress alerts.** A new **Stress watch** card on Home, under the spray card, lists the hot and frosty days in the 14-day forecast and what to hold off on, such as "Thu 24 Dec, 39°C high: hold PGR, herbicide, liquid fertiliser and granular fertiliser". Hot days that only affect herbicide share one line. With nothing coming up it shows one line: "No heat or frost stress in the forecast".
+- **Due dates that clash** get an amber banner on the card, for example "PGR due now. 36°C high Wed 23 Dec. Best to wait until Fri 25 Dec."
+- **Default rules**: herbicide is held from a 30°C high, PGR from 35°C, liquid fertiliser and iron from 35°C, and granular fertiliser from 38°C (unless you water it in). A frost (2°C low or below) holds PGR, herbicide and liquid fertiliser. The day you apply and the 2 days after all count. Zones with a cool-season grass hold 4°C lower. Change any of these in **Settings > Heat and frost stress**, or turn the feature off there.
+- The **14-day forecast** has a new Stress row with a sun on heat days and a snowflake on frost days.
+- **Logging** PGR, herbicide or fertiliser for a stress day shows a warning with the next clear day. It's only a warning, so you can still save.
+- The **"Frost likely tomorrow"** and **"Heat stress day tomorrow"** notifications now add what's due soon, for example "PGR is due tomorrow, so wait until Mon 28 Dec." Frost alerts now start at your frost setting (2°C) instead of 1°C.
+- Same on the phone and the iPad. For the iPad notifications, re-paste the send-reminders function in Supabase (see docs/IPAD-SETUP.md).
+
 ## 2.23
 - **Irrigation scheduler.** Home now tells you when to water and how much, for the zone you're looking at, in place of the 7-day water balance tile. It reads like "23 mm today, about 77 min at 18 mm/h", with a dot for each of the next 7 days (teal = water, blue = rain due) and a **Done** button that logs the irrigation in one tap. Tap the tile for the 14-day plan and how full the soil is each morning.
 - **How it works**: each zone keeps a daily soil-water bucket. It loses the lawn's water use (evaporation, ET0, × 0.6 for warm-season grass or × 0.8 for cool-season) and gains rain and the irrigation you log. When the root zone is half dry, it says to water enough to fill it again. It uses the 16-day forecast the app already downloads. Rain under 2 mm doesn't count, and forecast rain only counts at 60% chance or more. When rain due in the next two days will top the soil back up, it says wait.

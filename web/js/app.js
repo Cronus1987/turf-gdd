@@ -146,14 +146,14 @@ function App() {
         plan: (d.plan || []).map(x => (x.id === item.id ? { ...x, loggedId: e.id } : x)) })); setPlanLog(null); }} />`;
   } else if (edit) {
     const t = edit.tab;
-    if (t === 0) dialog = html`<${PrimoDialog} initial=${all.primo.find(x => x.id === edit.id)} all=${all} zone=${edit.zone} settings=${data.settings}
+    if (t === 0) dialog = html`<${PrimoDialog} initial=${all.primo.find(x => x.id === edit.id)} all=${all} wx=${st.wx} zone=${edit.zone} settings=${data.settings}
       lastRate=${(latest(data.primo) || {}).rateMlPer100m2} onSave=${p => put('primo', p)} onClose=${close} />`;
     else if (t === 1) dialog = html`<${MowDialog} initial=${all.mows.find(x => x.id === edit.id)} all=${all} zone=${edit.zone}
       defaultHeight=${(latest(data.mows) || {}).heightMm ?? targetHeight(all, currentZone(all))} onSave=${m => put('mows', m)} onClose=${close} />`;
     else if (t === 2) {
       const seen = new Set();
       const recent = [...data.inputs].sort((a, b) => b.date.localeCompare(a.date)).filter(e => { const k = e.product.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
-      dialog = html`<${InputDialog} initial=${all.inputs.find(x => x.id === edit.id)} all=${all} zone=${edit.zone} library=${st.library} recent=${recent} onClose=${close}
+      dialog = html`<${InputDialog} initial=${all.inputs.find(x => x.id === edit.id)} all=${all} wx=${st.wx} zone=${edit.zone} library=${st.library} recent=${recent} onClose=${close}
         onSave=${(e, np) => { update(d => ({ ...d, inputs: [...d.inputs.filter(x => x.id !== e.id), e], products: np ? [...d.products, np] : d.products })); close(); }} />`;
     } else if (t === 4) dialog = html`<${ProductDialog} initial=${all.products.find(x => x.id === edit.id)} onSave=${p => put('products', p)} onClose=${close} />`;
     else dialog = html`<${WaterDialog} initial=${all.water.find(x => x.id === edit.id)} all=${all} zone=${edit.zone} onSave=${w => put('water', w)} onClose=${close} />`;

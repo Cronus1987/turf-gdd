@@ -3,6 +3,8 @@ import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, area
 import { today } from './store.js';
 import { SOILS, soilOf, WATER_DOW } from './irrigation.js';
 import { visibleLibrary, needsLabelCheck } from './library.js';
+import { StressLogWarning } from './alerts.js';
+import { Hold, Stress } from './engine.js';
 
 /** Bright amber banner shown whenever a rate comes from a brand's website (shared library products). */
 export function LabelWarning() {
@@ -17,7 +19,7 @@ function ZoneField({ all, zoneId, onChange }) {
 }
 const modeLabel = m => (m === ReminderMode.NONE ? 'None' : m === ReminderMode.MANUAL ? 'Manual' : 'Auto');
 
-export function PrimoDialog({ initial, all, zone, settings, lastRate, onSave, onClose }) {
+export function PrimoDialog({ initial, all, wx, zone, settings, lastRate, onSave, onClose }) {
   const [date, setDate] = useState(initial ? initial.date : today());
   const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all, zone));
   const def = initial ? initial.rateMlPer100m2 : lastRate ?? (settings.defaultRateMl > 0 ? settings.defaultRateMl : null);
@@ -30,6 +32,7 @@ export function PrimoDialog({ initial, all, zone, settings, lastRate, onSave, on
   return html`<${EntryDialog} title=${initial ? 'Edit application' : 'Log PGR'} canSave=${ok} onClose=${onClose}
     onSave=${() => onSave({ id: initial ? initial.id : newId(), date, rateMlPer100m2: r, areaM2: a, notes: notes.trim(), zoneId, photos })}>
     <${DateField} label="Date applied" value=${date} onInput=${setDate} />
+    ${!initial && html`<${StressLogWarning} all=${all} wx=${wx} zoneId=${zoneId} date=${date} hold=${Hold.PGR} />`}
     <${ZoneField} all=${all} zoneId=${zoneId} onChange=${z => { setZone(z); setArea(num(areaFor(all, z))); }} />
     <${NumberField} label="Rate" value=${rate} onInput=${setRate} suffix="mL / 100 m²" />
     <${NumberField} label="Area treated" value=${area} onInput=${setArea} suffix="m²" />
@@ -83,7 +86,7 @@ function NeededBox({ need }) {
     <table class="need"><tbody>${need.rows.map(z => row(z.name, z.areaM2, z.qty, z.cost))}${row('Total', need.total.areaM2, need.total.qty, need.total.cost, true)}</tbody></table>${packs}</div>`;
 }
 
-export function InputDialog({ initial, all, zone, library = [], recent, onSave, onClose, title }) {
+export function InputDialog({ initial, all, wx, zone, library = [], recent, onSave, onClose, title }) {
   const [date, setDate] = useState(initial ? initial.date : today());
   const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all, zone));
   const [productId, setProductId] = useState(initial ? initial.productId || 0 : 0);
@@ -124,6 +127,7 @@ export function InputDialog({ initial, all, zone, library = [], recent, onSave, 
     ${!choices.length && !initial && recent.length > 0 && html`<div><div class="label muted mb">Repeat a previous product</div><div class="row wrap">
         ${recent.slice(0, 6).map(p => html`<button class="chip" onClick=${() => fill({ ...p, id: 0 })}>${p.product}</button>`)}</div></div>`}
     <${DateField} label="Date applied" value=${date} onInput=${setDate} />
+    ${!initial && html`<${StressLogWarning} all=${all} wx=${wx} zoneId=${zoneId} date=${date} hold=${Stress.holdOf(category.name, form)} />`}
     <${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />
     <${Segments} options=${InputForm.all} value=${form} onChange=${f => { setForm(f); if (f === InputForm.LIQUID && unit.startsWith('g')) setUnit('mL/100 m²'); }} />
     <${Select} label="Type" options=${CATEGORIES} value=${category} display=${c => c.label} onChange=${setCategory} />

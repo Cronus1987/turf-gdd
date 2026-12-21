@@ -1,6 +1,7 @@
 import { html, useState, useEffect, useRef, Card, Icon, Badge, Bar, Modal } from './ui.js';
+import { StressCard } from './alerts.js';
 import { DiseaseCard } from './disease.js';
-import { ZONES, forZone, zoneList, multiZone, currentZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName, planDues, planTitle, planKind, zoneName, mowPlans, mowDue, mowFrequencyText, mowRangeText, STRESS_TEXT } from './engine.js';
+import { Stress, ZONES, forZone, zoneList, multiZone, currentZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName, planDues, planTitle, planKind, zoneName, mowPlans, mowDue, mowFrequencyText, mowRangeText, STRESS_TEXT } from './engine.js';
 import { waterPlan, planSummary, minLabel, WATER_DOW, MIN_RAIN } from './irrigation.js';
 
 export const COLORS = { warn: '#F9A825', danger: '#D32F2F', rain: '#1E88E5', irrigation: '#00897B', hot: '#E53935', cold: '#1E88E5', soil: '#8D6E63', forecast: '#2E7D32', normal: '#9E9E9E', actual: '#6A1B9A' };
@@ -88,6 +89,7 @@ function ForecastCard({ engine, wx, s }) {
   const end = engine.forecastEnd ? (addDays(today, 13) < engine.forecastEnd ? addDays(today, 13) : engine.forecastEnd) : addDays(today, 6);
   const days = engine.range(today, end).filter(d => d.src !== Src.NORMAL);
   const ws = sprayWindows(wx, s, days.length, localNow(''));
+  const stress = new Map(s.stressAlerts ? Stress.forecast(engine, s).map(d => [d.date, d]) : []);
   const spray = date => [ws.find(w => w.date === date && w.morning), ws.find(w => w.date === date && !w.morning)];
   const dot = w => html`<span class="dot" title=${w ? `${w.morning ? 'Morning' : 'Evening'}: ${w.passed ? 'passed' : w.light.label}` : ''}
     style=${{ background: w && w.light !== Light.NONE ? w.light.color : 'var(--outline)', opacity: !w || w.passed ? 0.3 : 1 }}></span>`;
@@ -101,11 +103,13 @@ function ForecastCard({ engine, wx, s }) {
     ['GDD', d => html`<span style="color:var(--primary)">${num(d.gdd, 1)}</span>`],
     ['Spray', d => { const [a, p] = spray(d.date); return a || p ? html`<span class="row" style="gap:3px;justify-content:center">${dot(a)}${dot(p)}</span>` : html`<span class="muted">–</span>`; }],
   ];
+  if (s.stressAlerts) rows.push(['Stress', d => { const x = stress.get(d.date); return !x ? html`<span class="muted">–</span>` : html`<span class="row stress-mk" title=${`Hold ${Stress.list(x.holds)}`}>
+    ${x.heat && html`<${Icon} name="sun" style=${{ color: COLORS.hot }} />`}${x.frost && html`<${Icon} name="snowflake" style=${{ color: COLORS.cold }} />`}</span>`; }]);
   return html`<${Card} title=${`${days.length}-day forecast`} icon="calendar-days">
     <div class="fc-wrap"><div class="fc" style=${{ gridTemplateColumns: `auto repeat(${days.length}, minmax(50px, 1fr))` }}>
       ${rows.map(([label, cell, cls], ri) => html`<div class=${'fl ' + (cls || '')}>${label}</div>${days.map(d => html`<div class=${'fv ' + (cls || '') + (d.date === today ? ' now' : '') + (ri === rows.length - 1 ? ' end' : '')}>${cell(d)}</div>`)}`)}
     </div></div>
-    <p class="tiny muted mt">Rain: mm and chance. Wind: max km/h, arrow shows where it blows. Spray: ${fmtMin(s.amStartMin)} and ${fmtMin(s.pmStartMin)} windows.</p>
+    <p class="tiny muted mt">Rain: mm and chance. Wind: max km/h, arrow shows where it blows. Spray: ${fmtMin(s.amStartMin)} and ${fmtMin(s.pmStartMin)} windows.${s.stressAlerts ? ' Stress: hot or frosty day, see Stress watch.' : ''}</p>
   <//>`;
 }
 
@@ -281,6 +285,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
         <p class="tiny muted"><span class="strong" style=${{ color: COLORS.warn }}>▮ Expected by now: ${num(nb.expectedByNow, 2)} kg</span> (the amber marker, paced to the season's growth). Season started ${fmt.pretty(nb.seasonStart)}.${nb.defaultTarget ? ' Target is the default TifTuf maximum; set your own in Settings.' : ''}${nb.missingNpk > 0 ? ` ${nb.missingNpk} fertiliser log(s) have no NPK.` : ''}</p>
       <//>`;
     W.days = html`<${ForecastCard} engine=${engine} wx=${wx} s=${s} />`;
+    if (s.stressAlerts) W.stress = html`<${StressCard} engine=${engine} data=${data} />`;
     W.mow = html`<${MowCard} all=${all || data} engine=${engine} />`;
   }
 
@@ -314,6 +319,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
     ${W.mow && html`<div class="span2">${W.mow}</div>`}
     <div class="home-stats">${W.stats || html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`}</div>
     <div class="span2"><${SprayCard} wx=${wx} s=${s} /></div>
+    ${W.stress && html`<div class="span2">${W.stress}</div>`}
     <div class="span2"><${DiseaseCard} all=${all} wx=${wx} /></div>
     ${W.days && html`<div class="span2">${W.days}</div>`}
     <div>${upcoming}</div>

@@ -145,6 +145,9 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
             }
             var primoSoonAny = false
             var liquidSoonAny = false
+            // Due applications that clash with tomorrow's heat or frost, as sentences for the weather alert.
+            val heatHolds = mutableListOf<String>()
+            val frostHolds = mutableListOf<String>()
 
             for (z in all.zoneList()) {
                 val data = all.forZone(z)
@@ -180,6 +183,18 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                     }
                 }
 
+                if (s.stressAlerts && engine.hasWeather) {
+                    val sd = com.turfgdd.app.gdd.Stress.forecast(engine, data.settings)
+                    com.turfgdd.app.gdd.Stress.clashes(engine, data, sd)
+                        .filter { it.day.date == today.plusDays(1) && !it.due.isAfter(today.plusDays(3)) }
+                        .forEach { c ->
+                            val due = when (c.due) { today -> "due today"; today.plusDays(1) -> "due tomorrow"; else -> "due ${c.due.format(fmt)}" }
+                            val wait = c.nextClear?.let { "wait until ${it.format(fmt)}" } ?: "hold off until the forecast clears"
+                            val line = "$pre${c.what} is $due, so $wait."
+                            if (c.day.heat) heatHolds += line else frostHolds += line
+                        }
+                }
+
                 if (s.mowReminderSmart) {
                     // Smart: on the mowing guide's predicted day (one-third rule).
                     val p = engine.mowPlan(data, com.turfgdd.app.gdd.targetHeight(all, z))
@@ -202,14 +217,17 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
             // Season planner: 3 days before each planned item (and on the day).
             if (s.inputNotify) engine.planReminders(all).forEach { (key, title, text) -> once(key, title, text) }
 
-            if (s.weatherAlerts && engine.hasWeather) {
+            if ((s.weatherAlerts || heatHolds.isNotEmpty() || frostHolds.isNotEmpty()) && engine.hasWeather) {
                 val tmr = engine.day(today.plusDays(1))
                 if (tmr.src != com.turfgdd.app.gdd.Src.NORMAL) {
-                    tmr.tMin?.let { if (it <= 1.0) once("frost-${tmr.date}", "Frost likely tomorrow",
-                        "Forecast low of ${it.toInt()}°C. Keep foot and mower traffic off frosted turf until it thaws.") }
-                    tmr.tMax?.let { if (it >= 38.0) once("heat-${tmr.date}", "Heat stress day tomorrow",
-                        "Forecast high of ${it.toInt()}°C. Check irrigation and avoid spraying in the heat of the day.") }
-                    tmr.rain?.let { r ->
+                    val frostAt = if (s.stressAlerts) s.frostC else 1.0
+                    tmr.tMin?.let { if ((s.weatherAlerts && it <= frostAt) || frostHolds.isNotEmpty()) once("frost-${tmr.date}", "Frost likely tomorrow",
+                        "Forecast low of ${it.toInt()}°C. Keep foot and mower traffic off frosted turf until it thaws." +
+                            frostHolds.joinToString("") { l -> " $l" }) }
+                    tmr.tMax?.let { if ((s.weatherAlerts && it >= 38.0) || heatHolds.isNotEmpty()) once("heat-${tmr.date}", "Heat stress day tomorrow",
+                        "Forecast high of ${it.toInt()}°C. Check irrigation and avoid spraying in the heat of the day." +
+                            heatHolds.joinToString("") { l -> " $l" }) }
+                    if (s.weatherAlerts) tmr.rain?.let { r ->
                         if (r >= 10.0 && primoSoonAny) once("rain-${tmr.date}", "Heavy rain forecast tomorrow",
                             "${r.toInt()} mm forecast. Your PGR reapplication is due within 3 days, so consider timing it around the rain.")
                     }

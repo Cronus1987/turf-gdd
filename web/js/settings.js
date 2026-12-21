@@ -129,7 +129,7 @@ function PushCard({ s }) {
     <hr />
     <${Switch} title="PGR reapply" sub="Early warning and when the interval is reached" checked=${s.primoNotify} onChange=${v => setS(x => ({ ...x, primoNotify: v }))} />
     <${Switch} title="Fertiliser & amendments" sub="When an input with a reminder is due" checked=${s.inputNotify} onChange=${v => setS(x => ({ ...x, inputNotify: v }))} />
-    <${Switch} title="Weather alerts" sub="Frost, heat (38°C+), heavy rain near a PGR due date" checked=${s.weatherAlerts} onChange=${v => setS(x => ({ ...x, weatherAlerts: v }))} />
+    <${Switch} title="Weather alerts" sub="Frost and heat the day before (with what to hold off on), heavy rain near a PGR due date" checked=${s.weatherAlerts} onChange=${v => setS(x => ({ ...x, weatherAlerts: v }))} />
     <${Switch} title="Seasonal timing alerts" sub="Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window" checked=${s.soilAlerts} onChange=${v => setS(x => ({ ...x, soilAlerts: v }))} />
     <${Switch} title="Watering days" sub="Morning reminder when the watering plan says to water" checked=${s.waterNotify !== false} onChange=${v => setS(x => ({ ...x, waterNotify: v }))} />
     ${s.waterNotify !== false && html`<${Select} label="Watering reminder time" options=${[...Array(9).keys()].map(i => i + 4)} value=${s.waterHour ?? 6} display=${hourLabel} onChange=${h => setS(x => ({ ...x, waterHour: h }))} />`}
@@ -234,6 +234,17 @@ export function SettingsScreen({ data, onLocationChanged }) {
       <${SettingNumber} label="Yearly target" value=${s.nTargetKgPer100m2} suffix="kg N / 100 m²" min=${0} max=${10}
         supporting=${`0 = default ${num(DEFAULT_N_TARGET)} kg (Lawn Solutions Australia's maximum for TifTuf)`} onSet=${v => setS(x => ({ ...x, nTargetKgPer100m2: v }))} />
       <div class="mt"><${Select} label="Season starts" options=${[...Array(12).keys()].map(i => i + 1)} value=${s.nSeasonStartMonth} display=${fmt.month} onChange=${v => setS(x => ({ ...x, nSeasonStartMonth: v }))} /></div>
+    <//>
+    <${Card} title="Heat and frost stress" icon="thermometer">
+      <${Switch} title="Stress watch" sub="Home card, forecast markers, log warnings and notifications" checked=${s.stressAlerts} onChange=${v => setS(x => ({ ...x, stressAlerts: v }))} />
+      ${s.stressAlerts && html`<div class="col mt">
+        <${SettingNumber} label="Hold herbicide from" value=${s.herbHeatC} suffix="°C high" min=${20} max=${50} onSet=${v => setS(x => ({ ...x, herbHeatC: v }))} />
+        <${SettingNumber} label="Hold PGR from" value=${s.pgrHeatC} suffix="°C high" min=${20} max=${50} onSet=${v => setS(x => ({ ...x, pgrHeatC: v }))} />
+        <${SettingNumber} label="Hold liquid fertiliser and iron from" value=${s.liquidHeatC} suffix="°C high" min=${20} max=${50} onSet=${v => setS(x => ({ ...x, liquidHeatC: v }))} />
+        <${SettingNumber} label="Hold granular fertiliser from" value=${s.granularHeatC} suffix="°C high" supporting="Unless you water it in" min=${20} max=${50} onSet=${v => setS(x => ({ ...x, granularHeatC: v }))} />
+        <${SettingNumber} label="Frost at or below" value=${s.frostC} suffix="°C low" supporting="Holds PGR, herbicide and liquid fertiliser" min=${-10} max=${10} onSet=${v => setS(x => ({ ...x, frostC: v }))} />
+      </div>
+      <p class="tiny muted">Counts the day you apply and the 2 days after. Zones with a cool-season grass hold 4°C lower.</p>`}
     <//>
     <${Card} title="Lawn & product" icon="sprout"><div class="col">
       <${SettingNumber} label="Usual PGR rate" value=${s.defaultRateMl} suffix="mL/100 m²" supporting="Pre-fills new applications. 0 = use last rate" min=${0} onSet=${v => setS(x => ({ ...x, defaultRateMl: v }))} />
