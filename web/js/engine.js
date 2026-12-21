@@ -62,7 +62,7 @@ export const DEFAULT_SETTINGS = {
   modelPreset: 'couch_220', baseTempC: 10.0, reapplyGdd: 220.0, warnPercent: 90,
   lawnAreaM2: 100.0, primoConcGPerL: 120.0, defaultRateMl: 0.0,
   themeMode: 0, dynamicColor: false, notifyHour: 7,
-  primoNotify: true, inputNotify: true, weatherAlerts: true, mowReminderDays: 0, defaultMowHeightMm: 15.0,
+  primoNotify: true, inputNotify: true, weatherAlerts: true, mowReminderDays: 0, waterNotify: true, waterHour: 6, defaultMowHeightMm: 15.0,
   amStartMin: 420, amEndMin: 600, pmStartMin: 1140, pmEndMin: 1230, maxWindKmh: 20.0, sprayAlerts: true,
   defaultTrendDays: 30, nTargetKgPer100m2: 0.0, nSeasonStartMonth: 1, soilAlerts: true,
   autoBackup: false, backupTreeUri: '', lastAutoBackup: 0, selectedZoneId: DEFAULT_ZONE_ID, primoPricePerL: 0.0,
