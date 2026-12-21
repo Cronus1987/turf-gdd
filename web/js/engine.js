@@ -66,6 +66,7 @@ export const DEFAULT_SETTINGS = {
   amStartMin: 420, amEndMin: 600, pmStartMin: 1140, pmEndMin: 1230, maxWindKmh: 20.0, sprayAlerts: true,
   defaultTrendDays: 30, nTargetKgPer100m2: 0.0, nSeasonStartMonth: 1, soilAlerts: true,
   autoBackup: false, backupTreeUri: '', lastAutoBackup: 0, selectedZoneId: DEFAULT_ZONE_ID, primoPricePerL: 0.0,
+  diseaseAlerts: true, diseaseOff: '', dollarSpotPct: 20,
 };
 /** Settings that belong to one device and are never synced. */
 export const DEVICE_SETTINGS = ['themeMode', 'dynamicColor', 'autoBackup', 'backupTreeUri', 'lastAutoBackup', 'selectedZoneId'];
@@ -541,6 +542,133 @@ export function sprayWindows(wx, s, days = 7, nowLocal) {
 }
 export const nextGood = ws => ws.find(w => !w.passed && w.light === Light.GREEN) || null;
 
+// ---------------- disease risk ----------------
+export const Risk = {
+  LOW: { id: 'LOW', label: 'Low', rank: 0, color: '#2E7D32' },
+  MODERATE: { id: 'MODERATE', label: 'Moderate', rank: 1, color: '#F9A825' },
+  HIGH: { id: 'HIGH', label: 'High', rank: 2, color: '#D32F2F' },
+  NONE: { id: 'NONE', label: 'No data', rank: -1, color: '#9E9E9E' },
+};
+export const DEFAULT_DOLLAR_SPOT_PCT = 20;
+/** grass: 'all', 'warm' (shown when a zone has warm-season grass) or 'cool'. */
+export const DISEASES = [
+  { id: 'dollar', name: 'Dollar spot', grass: 'all',
+    about: 'Small straw-coloured spots the size of a coin that can join into larger patches, with cobweb-like growth on dewy mornings.',
+    source: 'Smith-Kerns model (Smith et al. 2018, PLoS ONE): the chance of dollar spot from the 5-day average humidity and air temperature, used when that temperature is 10–35°C. High at your alert level (20% is the published action threshold), moderate from half of it. It was built on bentgrass, so on couch and other warm-season grass treat it as a guide.',
+    todo: ['Consider a preventive fungicide labelled for dollar spot before the risk peaks (check the label).',
+      'Keep the lawn fed: dollar spot is worse on nitrogen-hungry turf.',
+      'Water early in the morning, not at night, and knock the dew off (mow or drag a hose).'] },
+  { id: 'pythium', name: 'Pythium blight', grass: 'all',
+    about: 'Greasy, dark patches that spread fast in hot, humid weather, often along drainage lines or mower tracks.',
+    source: 'Nutter, Cole & Schein (1983) weather rule: a high of 30°C or more, a low of 20°C or more and 14+ hours above 90% humidity is high risk. Moderate is close to it (28°C, 18°C and 10 hours). Most common on ryegrass, bentgrass and greens, less so on couch.',
+    todo: ['Water early in the morning only, and only as much as needed.',
+      'Hold off nitrogen during the hot, humid spell.',
+      'Mow when the grass is dry so the mower doesn\'t spread it.',
+      'On valuable areas, consider a preventive Pythium fungicide (check the label).'] },
+  { id: 'largepatch', name: 'Large patch', grass: 'warm',
+    about: 'Rhizoctonia on couch, buffalo, zoysia and kikuyu: orange-edged rings that can be metres wide, mostly in autumn and spring.',
+    source: 'Large patch (Rhizoctonia solani AG2-2 LP) is active when the soil at 6 cm is 10–21°C and the turf stays wet. High when the 3-day soil average is in that range and the last two days were wet (10+ hours above 90% humidity or 5+ mm rain), moderate with one wet day or 6+ humid hours.',
+    todo: ['Water only when needed and early in the morning, so the turf doesn\'t stay wet for long.',
+      'Avoid nitrogen in autumn as the soil cools through 20°C.',
+      'Consider a preventive fungicide labelled for large patch in autumn, before the soil drops below 21°C (check the label).',
+      'Improve drainage and reduce thatch in problem spots.'] },
+  { id: 'brownpatch', name: 'Brown patch', grass: 'cool',
+    about: 'Rhizoctonia on ryegrass, fescue, bluegrass and bentgrass: brown circular patches with a smoky ring on humid summer mornings.',
+    source: 'Brown patch (Rhizoctonia solani) needs warm, humid nights. High when the low is 20°C or more with 10+ hours above 90% humidity, moderate from a 16°C low with 8+ hours.',
+    todo: ['Water early in the morning, not in the evening.',
+      'Go easy on nitrogen in hot, humid weather.',
+      'Consider a preventive fungicide labelled for brown patch (check the label).'] },
+];
+/** Daily mean temp, mean humidity, high, low and hours at 90%+ humidity from the hourly weather (full days only). */
+export function hourlyDays(wx) {
+  const by = new Map();
+  for (const h of (wx && wx.hourly) || []) {
+    if (h.temp == null || h.rh == null) continue;
+    const d = h.time.slice(0, 10);
+    let o = by.get(d); if (!o) by.set(d, o = { n: 0, t: 0, rh: 0, wet: 0, hi: -99, lo: 99 });
+    o.n++; o.t += h.temp; o.rh += h.rh; if (h.rh >= 90) o.wet++; o.hi = Math.max(o.hi, h.temp); o.lo = Math.min(o.lo, h.temp);
+  }
+  const out = new Map();
+  for (const [d, o] of by) if (o.n >= 20) out.set(d, { meanT: o.t / o.n, meanRh: o.rh / o.n, wetHrs: Math.round(o.wet * 24 / o.n), tMax: o.hi, tMin: o.lo });
+  return out;
+}
+/** Smith-Kerns dollar spot probability (0–1) from 5-day mean humidity (%) and air temperature (°C). */
+export function smithKerns(rh, t) { const x = -11.4041 + 0.0894 * rh + 0.1932 * t; return 1 / (1 + Math.exp(-x)); }
+const r0 = v => Math.round(v);
+function rateDisease(id, date, hd, daily, s) {
+  const h = hd.get(date), w = daily.get(date) || {};
+  const NO = { level: Risk.NONE, why: 'No hourly weather for this day' };
+  if (id === 'dollar') {
+    const win = [0, 1, 2, 3, 4].map(k => hd.get(addDays(date, -k))).filter(Boolean);
+    if (!h || win.length < 4) return NO;
+    const t = win.reduce((a, x) => a + x.meanT, 0) / win.length, rh = win.reduce((a, x) => a + x.meanRh, 0) / win.length;
+    const avg = `5-day average ${t.toFixed(1)}°C and ${r0(rh)}% humidity`;
+    if (t < 10) return { level: Risk.LOW, why: `${avg}: too cold for dollar spot` };
+    if (t > 35) return { level: Risk.LOW, why: `${avg}: too hot for dollar spot` };
+    const p = smithKerns(rh, t) * 100, thr = s.dollarSpotPct > 0 ? s.dollarSpotPct : DEFAULT_DOLLAR_SPOT_PCT;
+    return { level: p >= thr ? Risk.HIGH : p >= thr / 2 ? Risk.MODERATE : Risk.LOW, pct: p, why: `${r0(p)}% chance (${avg})` };
+  }
+  if (!h) return NO;
+  const tMax = w.tMax ?? h.tMax, tMin = w.tMin ?? h.tMin, wet = h.wetHrs;
+  if (id === 'pythium') {
+    const why = `High ${r0(tMax)}°C, low ${r0(tMin)}°C, ${wet} h above 90% humidity`;
+    if (tMax >= 30 && tMin >= 20 && wet >= 14) return { level: Risk.HIGH, why };
+    if (tMax >= 28 && tMin >= 18 && wet >= 10) return { level: Risk.MODERATE, why };
+    return { level: Risk.LOW, why };
+  }
+  if (id === 'brownpatch') {
+    const why = `Low ${r0(tMin)}°C, ${wet} h above 90% humidity`;
+    if (tMin >= 20 && wet >= 10) return { level: Risk.HIGH, why };
+    if (tMin >= 16 && wet >= 8) return { level: Risk.MODERATE, why };
+    return { level: Risk.LOW, why };
+  }
+  if (id === 'largepatch') {
+    const soils = [0, 1, 2].map(k => (daily.get(addDays(date, -k)) || {}).soil).filter(v => v != null);
+    if (!soils.length) return NO;
+    const soil = soils.reduce((a, b) => a + b, 0) / soils.length;
+    const isWet = d => { const x = hd.get(d), y = daily.get(d) || {}; return (x && x.wetHrs >= 10) || (y.rain || 0) >= 5; };
+    const rain = w.rain || 0;
+    const why = `Soil ${soil.toFixed(1)}°C, ${wet} h above 90% humidity${rain >= 1 ? `, ${r0(rain)} mm rain` : ''}`;
+    if (soil < 10 || soil > 21) return { level: Risk.LOW, why: `${why}: soil ${soil < 10 ? 'too cold' : 'too warm'} for large patch` };
+    const today = isWet(date), prev = isWet(addDays(date, -1));
+    if (today && prev) return { level: Risk.HIGH, why };
+    if (today || prev || wet >= 6) return { level: Risk.MODERATE, why };
+    return { level: Risk.LOW, why };
+  }
+  return NO;
+}
+/** Diseases that suit the lawn's grass (each zone's own grass when there are zones) and aren't turned off. */
+export function diseasesFor(all) {
+  const s = all.settings, multi = multiZone(all);
+  const models = multi ? zoneList(all).map(z => zoneModel(s, z)) : [s];
+  const cool = models.some(m => coolSeason(m)), warm = models.some(m => !coolSeason(m));
+  const off = String(s.diseaseOff || '').split(',');
+  return DISEASES.filter(d => !off.includes(d.id) && (d.grass === 'all' || (d.grass === 'cool' ? cool : warm)));
+}
+/** Risk for each disease from `back` days ago to `ahead` days ahead. Returns [{ disease, days: [{ date, level, why, pct }] }]. */
+export function diseaseRisk(all, wx, today, ahead = 5, back = 3) {
+  const hd = hourlyDays(wx);
+  const daily = new Map(((wx && wx.recent) || []).map(d => [d.date, d]));
+  return diseasesFor(all).map(disease => {
+    const days = [];
+    for (let k = -back; k <= ahead; k++) { const date = addDays(today, k); days.push({ date, ...rateDisease(disease.id, date, hd, daily, all.settings) }); }
+    return { disease, days };
+  });
+}
+/** Disease alerts: once per run of high-risk days, when one starts within the next 3 days. */
+export function diseaseAlerts(all, wx, today) {
+  const out = [];
+  for (const { disease, days } of diseaseRisk(all, wx, today, 3, 7)) {
+    const i = days.findIndex(d => d.date >= today && d.level === Risk.HIGH);
+    if (i < 0) continue;
+    let st = i; while (st > 0 && days[st - 1].level === Risk.HIGH) st--;
+    const d = days[i];
+    const when = d.date === today ? 'today' : d.date === addDays(today, 1) ? 'tomorrow' : `from ${fmt.pretty(d.date)}`;
+    out.push({ key: `disease-${disease.id}-${days[st].date}`, title: `${disease.name} risk high ${when}`, body: `${d.why}. ${disease.todo[0]}` });
+  }
+  return out;
+}
+
 // ---------------- reminders (port of DailyCheckWorker.check) ----------------
 /**
  * Returns the reminders that apply today, each with a stable key so it is only sent once.
@@ -593,6 +721,7 @@ export function checkReminders(all, wx, nowLocal) {
     const t = engine.soilTiming(s.latitude);
     if (t && t.active && t.alertKey) once(t.alertKey, t.title, t.body);
   }
+  if (s.diseaseAlerts !== false && engine.hasWeather) for (const a of diseaseAlerts(all, wx, today)) once(a.key, a.title, a.body);
   if (s.sprayAlerts && (primoSoonAny || liquidSoonAny)) {
     const good = nextGood(sprayWindows(wx, s, 2, nowLocal));
     if (good) {
@@ -636,7 +765,7 @@ export async function fetchRecent(lat, lon) {
   const h = j.hourly || { time: [] };
   const nowLocal = j.current && j.current.time ? j.current.time : localNow(j.timezone);
   const today = nowLocal.slice(0, 10);
-  const lo = addDays(today, -1), hi = addDays(today, 15);
+  const lo = addDays(today, -7), hi = addDays(today, 15);
   h.time.forEach((t, i) => {
     const v = h.soil_temperature_6cm[i];
     if (v != null) { const k = t.slice(0, 10); if (!soil.has(k)) soil.set(k, []); soil.get(k).push(v); }

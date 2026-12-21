@@ -106,3 +106,31 @@ const { placeLabel } = await import('../js/geo.js');
 assert.equal(placeLabel('Dubbo', 'New South Wales', 'Australia', 'AU'), 'Dubbo, NSW');
 assert.equal(placeLabel('Auckland', 'Auckland', 'New Zealand', 'NZ'), 'Auckland, New Zealand');
 console.log('ok place labels');
+
+// Disease risk
+{
+  const hours = (from, n, f) => { const out = []; for (let k = 0; k < n; k++) { const d = E.addDays(from, k); for (let h = 0; h < 24; h++) out.push({ time: `${d}T${String(h).padStart(2, '0')}:00`, ...f(d, h) }); } return out; };
+  // Smith-Kerns: 20°C and 70% humidity is about a 22% chance
+  near(E.smithKerns(70, 20) * 100, 21.72, 0.01);
+  const base = { ...E.emptyData() };
+  // Hot, humid nights: pythium high, dollar spot high
+  const humid = { hourly: hours(E.addDays(today, -6), 12, (d, h) => ({ temp: h >= 10 && h <= 17 ? 32 : 22, rh: h >= 10 && h <= 17 ? 70 : 95 })), recent: [] };
+  const r = E.diseaseRisk(base, humid, today);
+  const lvl = id => r.find(x => x.disease.id === id).days.find(d => d.date === today).level;
+  assert.equal(lvl('pythium'), E.Risk.HIGH);
+  assert.equal(lvl('dollar'), E.Risk.HIGH);
+  assert.ok(!r.some(x => x.disease.id === 'brownpatch'), 'couch lawn shows large patch, not brown patch');
+  // Dry and mild: low
+  const dry = { hourly: hours(E.addDays(today, -6), 12, () => ({ temp: 18, rh: 45 })), recent: [] };
+  assert.ok(E.diseaseRisk(base, dry, today).every(x => x.days.find(d => d.date === today).level.rank <= 0));
+  // Large patch: cool soil and wet two days running
+  const recent = []; for (let k = -6; k <= 5; k++) recent.push({ date: E.addDays(today, k), tMax: 22, tMin: 10, rain: 8, soil: 16 });
+  const lp = E.diseaseRisk(base, { hourly: hours(E.addDays(today, -6), 12, () => ({ temp: 15, rh: 80 })), recent }, today);
+  assert.equal(lp.find(x => x.disease.id === 'largepatch').days.find(d => d.date === today).level, E.Risk.HIGH);
+  // Turned off, and alerts once per run of high days
+  assert.ok(!E.diseaseRisk({ ...base, settings: { ...base.settings, diseaseOff: 'pythium' } }, humid, today).some(x => x.disease.id === 'pythium'));
+  const a1 = E.diseaseAlerts(base, humid, today), a2 = E.diseaseAlerts(base, humid, E.addDays(today, 1));
+  assert.ok(a1.some(a => a.key.startsWith('disease-pythium-')));
+  assert.equal(a1.find(a => a.key.startsWith('disease-pythium')).key, a2.find(a => a.key.startsWith('disease-pythium')).key);
+  console.log('ok disease risk');
+}

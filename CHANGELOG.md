@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.19
+- **Disease risk on Home.** A new **Disease risk** card under Spray conditions shows one line per disease with today's risk (low, moderate or high) and a dot for each of the next 5 days. Tap a disease to see why it's flagged, the next few days with the numbers behind them, and what to do when it's high.
+- **Dollar spot** uses the published Smith-Kerns model: the 5-day average humidity and temperature give a % chance, high at 20% (you can change this in Settings). It was built on bentgrass, so on couch it's a guide.
+- **Pythium blight** uses the Nutter weather rule: a high of 30°C or more, a low of 20°C or more and 14+ hours above 90% humidity.
+- **Large patch** (couch, buffalo, zoysia, kikuyu) watches for soil at 10 to 21°C with long wet spells, mostly in autumn and spring. **Brown patch** shows instead for cool-season grass, on warm, humid nights. Each zone's own grass decides which one shows.
+- **Alerts**: a notification when a disease turns high within the next 3 days, once per spell. Turn it off, or turn single diseases off, under Settings > Disease risk.
+- It uses the humidity and temperature the app already downloads. The weather now keeps the last 7 days of hourly readings, so the 5-day averages work straight away after a refresh.
+- iPad alerts need the updated reminder function pasted into Supabase (see the setup guide). Same on the phone and the iPad.
+
 ## 2.18.1
 - **Fixed the missing Preview and Share PDF buttons on the phone.** On some phones the Create report screen ran past the bottom of the screen, so the buttons never showed and there was no way to make the report. The screen now fits the phone, with Preview and Share PDF along the bottom and a Preview button at the top as well.
 - The iPad was not affected.

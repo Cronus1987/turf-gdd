@@ -165,4 +165,25 @@ class EngineTest {
         }
         assertEquals(100.0, growthPotential(20.0, cool = true), 1e-9)
     }
+
+    @Test fun diseaseRisk() {
+        val today = java.time.LocalDate.of(2026, 12, 5)
+        fun hours(f: (Int) -> Pair<Double, Double>) = (-6..5).flatMap { k ->
+            val d = today.plusDays(k.toLong())
+            (0..23).map { h -> val (t, rh) = f(h); com.turfgdd.app.data.HourWx("${d}T${"%02d".format(h)}:00", temp = t, rh = rh) }
+        }
+        assertEquals(21.72, com.turfgdd.app.gdd.Diseases.smithKerns(70.0, 20.0) * 100, 0.01)
+        val humid = WeatherCache(0.0, 0.0, hourly = hours { h -> if (h in 10..17) 32.0 to 70.0 else 22.0 to 95.0 })
+        val all = AppData()
+        val r = com.turfgdd.app.gdd.Diseases.risk(all, humid, today)
+        fun lvl(id: String) = r.first { it.disease.id == id }.days.first { it.date == today }.level
+        assertEquals(com.turfgdd.app.gdd.Risk.HIGH, lvl("pythium"))
+        assertEquals(com.turfgdd.app.gdd.Risk.HIGH, lvl("dollar"))
+        assertFalse(r.any { it.disease.id == "brownpatch" })
+        val a1 = com.turfgdd.app.gdd.Diseases.alerts(all, humid, today).first { it.key.startsWith("disease-pythium") }
+        val a2 = com.turfgdd.app.gdd.Diseases.alerts(all, humid, today.plusDays(1)).first { it.key.startsWith("disease-pythium") }
+        assertEquals(a1.key, a2.key)
+        val off = all.copy(settings = all.settings.copy(diseaseOff = "pythium"))
+        assertFalse(com.turfgdd.app.gdd.Diseases.risk(off, humid, today).any { it.disease.id == "pythium" })
+    }
 }

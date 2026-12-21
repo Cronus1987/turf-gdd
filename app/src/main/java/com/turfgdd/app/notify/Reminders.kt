@@ -192,6 +192,10 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 }
             }
 
+            if (s.diseaseAlerts && engine.hasWeather) {
+                com.turfgdd.app.gdd.Diseases.alerts(all, Repo.weather.value, today).forEach { once(it.key, it.title, it.body) }
+            }
+
             if (s.sprayAlerts && (primoSoonAny || liquidSoonAny)) {
                 val now = LocalDateTime.now()
                 val good = com.turfgdd.app.gdd.Spray.windows(Repo.weather.value, s, days = 2, now = now)
