@@ -132,3 +132,40 @@ console.log('ok place labels');
   assert.equal(lines(files[2])[1].split(',').slice(-2).join(','), '2,'); // price per kg, no notes
   console.log('ok csv export');
 }
+
+// Season planner (port of PlanTest.kt)
+{
+  assert.equal(E.seasonStartOf('2026-12-21', -32), '2026-09-01');
+  assert.equal(E.seasonStartOf('2026-08-31', -32), '2025-09-01');
+  assert.equal(E.seasonStartOf('2026-12-21', 40), '2026-03-01');
+  assert.equal(E.seasonLabel('2026-09-01'), '2026–27');
+  const p = E.starterPlan('2026-09-01', false, 1.4, 0);
+  const ferts = p.filter(x => x.kind === 'FERT');
+  assert.equal(ferts.length, 4); near(ferts.reduce((a, x) => a + x.nKg, 0), 1.4);
+  const pgr = p.find(x => x.kind === 'PGR'); assert.equal(pgr.date, '2026-10-01'); assert.equal(pgr.endDate, '2027-04-30');
+  assert.equal(p.filter(x => x.kind === 'WETTING').length, 6);
+  assert.equal(new Set(p.map(x => x.id)).size, p.length);
+  near(E.planTotals(data({}), p).plannedN, 1.4);
+  near(E.rateForN(0.35, '32-0-5'), 10.938, 1e-3);
+  near(E.plannedN({ kind: 'FERT', rate: 10, rateUnit: 'g/m²', npk: '32-0-5' }, 100), 0.32);
+  // Spring pre-emergent follows soil: 5-day mean reaches 13°C on Sep 25.
+  const td = '2026-09-20', cross = '2026-09-25';
+  const recent = []; for (let d = E.addDays(td, -92); d <= E.addDays(td, 15); d = E.addDays(d, 1)) recent.push({ date: d, tMax: 25, tMin: 10, soil: 13.4 + 0.2 * E.daysBetween(cross, d) });
+  const e = new E.Engine({ archive: [], recent, hourly: [] }, 10, td);
+  const pe = { id: 1, kind: 'PRE_EM', date: '2026-09-01', soil: 'spring', zoneId: 0 };
+  const pd = E.planDate(e, pe); assert.ok(Math.abs(E.daysBetween(cross, pd.date)) <= 1, pd.date); assert.ok(pd.basis);
+  assert.equal(E.planDate(e, { ...pe, soil: '' }).date, '2026-09-01');
+  const fert = { id: 2, kind: 'FERT', date: '2026-09-22', category: 'FERT_GRANULAR', nKg: 0.35, zoneId: 0 };
+  const d0 = data({ plan: [fert] });
+  assert.equal(E.planDues(e, d0).length, 1);
+  assert.equal(E.planReminders(e, d0).length, 1);
+  const d1 = data({ plan: [fert], inputs: [{ id: 9, date: '2026-09-18', product: 'Fert', rate: 10, category: 'FERT_GRANULAR', zoneId: 0 }] });
+  assert.ok(E.matchEntry(fert, d1.inputs)); assert.equal(E.planDues(e, d1).length, 0);
+  const en = E.planToEntry(fert, td); assert.equal(en.reminderMode, 'NONE'); assert.equal(en.category, 'FERT_GRANULAR');
+  // Reminder job picks plan items up from cloud records.
+  const recs = [...toRecords(d0).entries()].map(([k, v]) => ({ kind: k.split('/')[0], id: k.split('/')[1], data: v }));
+  assert.equal(fromRecords(recs).plan.length, 1);
+  const rem = E.checkReminders({ ...d0, settings: { ...E.DEFAULT_SETTINGS } }, { archive: [], recent, hourly: [] }, `${td}T07:00`);
+  assert.ok(rem.some(r => r.key.startsWith('plan-2-')));
+  console.log('ok season planner');
+}

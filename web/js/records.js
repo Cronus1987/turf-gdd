@@ -3,7 +3,7 @@
 // The Android app uses the same kinds and field names (see Cloud.kt).
 import { DEFAULT_SETTINGS, DEVICE_SETTINGS, emptyData } from './engine.js';
 
-export const LIST_KINDS = { zone: 'zones', product: 'products', primo: 'primo', mow: 'mows', input: 'inputs', water: 'water' };
+export const LIST_KINDS = { zone: 'zones', product: 'products', primo: 'primo', mow: 'mows', input: 'inputs', water: 'water', plan: 'plan' };
 
 export function sharedSettings(s) {
   const o = {};

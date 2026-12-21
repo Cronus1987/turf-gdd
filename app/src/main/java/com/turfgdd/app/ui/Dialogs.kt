@@ -192,14 +192,14 @@ fun NeededBox(need: com.turfgdd.app.gdd.ProductNeed) {
 }
 
 @Composable
-fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<Product>, recentProducts: List<InputEntry>, onSave: (InputEntry, Product?) -> Unit, onDismiss: () -> Unit) {
+fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<Product>, recentProducts: List<InputEntry>, onSave: (InputEntry, Product?) -> Unit, onDismiss: () -> Unit, title: String? = null) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
     var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all, zone)) }
     var productId by remember { mutableStateOf(initial?.productId ?: 0L) }
     var form by remember { mutableStateOf(initial?.form ?: InputForm.GRANULAR) }
     var category by remember { mutableStateOf(InputCategory.of(initial?.category ?: InputCategory.FERT_GRANULAR.name)) }
     var product by remember { mutableStateOf(initial?.product ?: "") }
-    var rate by remember { mutableStateOf(initial?.rate?.let { num(it, 3) } ?: "") }
+    var rate by remember { mutableStateOf(initial?.rate?.takeIf { title == null || it > 0 }?.let { num(it, 3) } ?: "") }
     var unit by remember { mutableStateOf(initial?.rateUnit ?: "g/m²") }
     var npk by remember { mutableStateOf(initial?.npk ?: "") }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
@@ -215,7 +215,7 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
     val libProduct = findProduct(all.products, library, productId)
     val isShared = libProduct != null && all.products.none { it.id == libProduct.id }
     val sharedIds = remember(all.products, library) { library.map { it.id }.toSet() - all.products.map { it.id }.toSet() }
-    EntryDialog(if (initial == null) "Log fertiliser / amendment" else "Edit entry", ok,
+    EntryDialog(title ?: if (initial == null) "Log fertiliser / amendment" else "Edit entry", ok,
         onSave = {
             val newProd = if (saveToLibrary && libProduct == null)
                 Product(newId(), product.trim(), form, category.name, npk.trim(), r!!, unit, reminderMode = mode, intervalDays = iv ?: 0)
