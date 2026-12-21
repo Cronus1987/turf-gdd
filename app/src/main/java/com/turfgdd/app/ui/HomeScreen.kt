@@ -218,6 +218,9 @@ fun HomeScreen(
         // ---------- spray conditions (today's go / no-go), then the forecast ----------
         SprayCard(wx, s)
 
+        // ---------- heat and frost stress ----------
+        if (engine.hasWeather && s.stressAlerts) StressCard(engine, data)
+
         if (engine.hasWeather) {
             ForecastCard(engine, wx, data.settings)
         }

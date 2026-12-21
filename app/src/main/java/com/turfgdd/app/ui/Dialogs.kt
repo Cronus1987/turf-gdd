@@ -82,6 +82,7 @@ fun PrimoDialog(initial: PrimoApp?, all: AppData, zone: Long?, settings: Setting
     EntryDialog(if (initial == null) "Log PGR" else "Edit application", r != null && r > 0 && a != null && a > 0,
         onSave = { onSave(PrimoApp(initial?.id ?: newId(), date.toString(), r!!, a!!, notes.trim(), zoneId, photos)) }, onDismiss = onDismiss) {
         DateField("Date applied", date, { date = it })
+        if (initial == null) StressLogWarning(all, zoneId, date, com.turfgdd.app.gdd.Hold.PGR)
         ZoneField(all, zoneId) { zoneId = it; area = num(all.areaFor(it)) }
         NumberField("Rate", rate, { rate = it }, suffix = "mL / 100 m²")
         NumberField("Area treated", area, { area = it }, suffix = "m²")
@@ -248,6 +249,7 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
             }
         }
         DateField("Date applied", date, { date = it })
+        if (initial == null) StressLogWarning(all, zoneId, date, com.turfgdd.app.gdd.Stress.holdOf(category.name, form))
         ZoneField(all, zoneId) { zoneId = it }
         Segments(InputForm.all, form, { form = it; if (it == InputForm.LIQUID && unit.startsWith("g")) unit = "mL/100 m²" })
         Dropdown("Type", InputCategory.entries.toList(), category, { it.label }, { category = it })

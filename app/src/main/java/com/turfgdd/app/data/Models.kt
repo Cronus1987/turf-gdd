@@ -36,6 +36,13 @@ data class Settings(
     val nSeasonStartMonth: Int = 1,
     // Seasonal soil-temperature timing alerts
     val soilAlerts: Boolean = true,
+    // Heat and frost stress: hold off applications when the high reaches these (°C) or the low drops to frostC.
+    val stressAlerts: Boolean = true,
+    val herbHeatC: Double = 30.0,
+    val pgrHeatC: Double = 35.0,
+    val liquidHeatC: Double = 35.0,
+    val granularHeatC: Double = 38.0,
+    val frostC: Double = 2.0,
     // Backup
     val autoBackup: Boolean = false,
     val backupTreeUri: String = "",

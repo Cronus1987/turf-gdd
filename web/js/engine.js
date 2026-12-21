@@ -65,6 +65,7 @@ export const DEFAULT_SETTINGS = {
   primoNotify: true, inputNotify: true, weatherAlerts: true, mowReminderDays: 0, defaultMowHeightMm: 15.0,
   amStartMin: 420, amEndMin: 600, pmStartMin: 1140, pmEndMin: 1230, maxWindKmh: 20.0, sprayAlerts: true,
   defaultTrendDays: 30, nTargetKgPer100m2: 0.0, nSeasonStartMonth: 1, soilAlerts: true,
+  stressAlerts: true, herbHeatC: 30.0, pgrHeatC: 35.0, liquidHeatC: 35.0, granularHeatC: 38.0, frostC: 2.0,
   autoBackup: false, backupTreeUri: '', lastAutoBackup: 0, selectedZoneId: DEFAULT_ZONE_ID, primoPricePerL: 0.0,
 };
 /** Settings that belong to one device and are never synced. */
@@ -541,6 +542,76 @@ export function sprayWindows(wx, s, days = 7, nowLocal) {
 }
 export const nextGood = ws => ws.find(w => !w.passed && w.light === Light.GREEN) || null;
 
+// ---------------- heat and frost stress (port of gdd/Stress.kt) ----------------
+/** Kinds of application to hold off on before hot or frosty days. */
+export const Hold = {
+  PGR: { id: 'PGR', label: 'PGR', frost: true, key: 'pgrHeatC' },
+  HERBICIDE: { id: 'HERBICIDE', label: 'herbicide', frost: true, key: 'herbHeatC' },
+  LIQUID: { id: 'LIQUID', label: 'liquid fertiliser', frost: true, key: 'liquidHeatC' },
+  GRANULAR: { id: 'GRANULAR', label: 'granular fertiliser', frost: false, key: 'granularHeatC' },
+};
+const HOLDS = [Hold.PGR, Hold.HERBICIDE, Hold.LIQUID, Hold.GRANULAR];
+/**
+ * Herbicide labels warn against spraying stressed turf in hot weather, the PGR label against stressed or dormant turf,
+ * and foliar N and iron burn in the heat. Stress on the day of application or the 2 days after counts.
+ * Cool-season grasses get heat limits 4°C lower.
+ */
+export const Stress = {
+  AFTER_DAYS: 2, COOL_OFFSET: 4,
+  heatLimit: (h, s, cool) => (s[h.key] ?? DEFAULT_SETTINGS[h.key]) - (cool ? 4 : 0),
+  rate(date, tMax, tMin, s, cool) {
+    const hot = HOLDS.filter(h => tMax != null && tMax >= Stress.heatLimit(h, s, cool));
+    const frosty = tMin != null && tMin <= (s.frostC ?? DEFAULT_SETTINGS.frostC);
+    const holds = HOLDS.filter(h => hot.includes(h) || (frosty && h.frost));
+    return holds.length ? { date, tMax, tMin, heat: hot.length > 0, frost: frosty, holds } : null;
+  },
+  /** Stress days from today to the end of the forecast (at most `days` days). */
+  forecast(engine, s, days = 14) {
+    if (!engine.hasWeather) return [];
+    const e = engine.forSettings(s);
+    if (!e.forecastEnd) return [];
+    const last = e.forecastEnd < addDays(e.today, days - 1) ? e.forecastEnd : addDays(e.today, days - 1);
+    if (last < e.today) return [];
+    return e.range(e.today, last).filter(d => d.src !== Src.NORMAL).map(d => Stress.rate(d.date, d.tMax, d.tMin, s, e.cool)).filter(Boolean);
+  },
+  /** The first stress day that holds h on date or the days after. */
+  clash: (h, date, days) => days.find(d => d.holds.includes(h) && d.date >= date && d.date <= addDays(date, Stress.AFTER_DAYS)) || null,
+  /** First day from `from` whose application window is clear, up to `end`. */
+  nextClear(h, from, days, end) {
+    if (!end) return null;
+    for (let d = from; d <= end; d = addDays(d, 1)) if (!Stress.clash(h, d, days)) return d;
+    return null;
+  },
+  /** Which hold applies to an input log, or null when it isn't affected. */
+  holdOf(category, form) {
+    const c = categoryOf(category).name;
+    if (c === 'POST_EM') return Hold.HERBICIDE;
+    if (c === 'IRON' || c === 'FERT_LIQUID') return Hold.LIQUID;
+    if (c === 'FERT_GRANULAR') return form === InputForm.LIQUID ? Hold.LIQUID : Hold.GRANULAR;
+    return null;
+  },
+  list(holds) { const l = holds.map(h => h.label); return l.length <= 1 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]; },
+  why(d) { const w = []; if (d.heat && d.tMax != null) w.push(`${Math.round(d.tMax)}°C high`); if (d.frost && d.tMin != null) w.push(`${Math.round(d.tMin)}°C low (frost)`); return w.join(', '); },
+  /** PGR and input due dates (in the next 14 days) that clash with a stress day. */
+  clashes(engine, data, days) {
+    if (!days.length) return [];
+    const e = engine.forSettings(data.settings);
+    const today = e.today, horizon = addDays(today, 13);
+    const end = e.forecastEnd ? addDays(e.forecastEnd, -Stress.AFTER_DAYS) : null;
+    const out = [];
+    const check = (h, what, date) => {
+      if (!date || date > horizon) return;
+      const due = date < today ? today : date;
+      const c = Stress.clash(h, due, days);
+      if (c) out.push({ hold: h, what, due, day: c, nextClear: Stress.nextClear(h, due, days, end) });
+    };
+    const cycle = e.cycle(data);
+    if (cycle.last) check(Hold.PGR, 'PGR', cycle.predicted);
+    for (const d of e.activeDues(data)) { const h = Stress.holdOf(d.entry.category, d.entry.form); if (h) check(h, d.entry.product, d.date); }
+    return out.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+  },
+};
+
 // ---------------- reminders (port of DailyCheckWorker.check) ----------------
 /**
  * Returns the reminders that apply today, each with a stable key so it is only sent once.
@@ -553,6 +624,7 @@ export function checkReminders(all, wx, nowLocal) {
   const out = []; const seen = new Set();
   const once = (key, title, body) => { if (!seen.has(key)) { seen.add(key); out.push({ key, title, body }); } };
   let primoSoonAny = false, liquidSoonAny = false;
+  const heatHolds = [], frostHolds = []; // due applications that clash with tomorrow's heat or frost
   const multi = multiZone(all);
   for (const z of zoneList(all)) {
     const data = forZone(all, z);
@@ -576,17 +648,28 @@ export function checkReminders(all, wx, nowLocal) {
       if (d.date && d.date <= today) once(`input-${d.entry.id}${sfx(d.entry.zoneId ?? 0)}`, `${pre}${d.entry.product} is due again`,
         `Last applied ${fmt.pretty(d.entry.date)} at ${num(d.entry.rate)} ${d.entry.rateUnit}. ${d.basis}.`);
     }
+    if (s.stressAlerts && engine.hasWeather) {
+      const tmr = addDays(today, 1);
+      for (const c of Stress.clashes(engine, data, Stress.forecast(engine, data.settings))) {
+        if (c.day.date !== tmr || c.due > addDays(today, 3)) continue;
+        const due = c.due === today ? 'due today' : c.due === tmr ? 'due tomorrow' : `due ${fmt.pretty(c.due)}`;
+        const wait = c.nextClear ? `wait until ${fmt.pretty(c.nextClear)}` : 'hold off until the forecast clears';
+        (c.day.heat ? heatHolds : frostHolds).push(`${pre}${c.what} is ${due}, so ${wait}.`);
+      }
+    }
     if (s.mowReminderDays > 0) {
       const m = latest(data.mows);
       if (m) { const days = daysBetween(m.date, today); if (days >= s.mowReminderDays) once(`mow-${m.id}${sfx(m.zoneId ?? 0)}`, `${pre}Time to mow`, `It's been ${days} days since you mowed at ${num(m.heightMm)} mm.`); }
     }
   }
-  if (s.weatherAlerts && engine.hasWeather) {
+  if ((s.weatherAlerts || heatHolds.length || frostHolds.length) && engine.hasWeather) {
     const t = engine.day(addDays(today, 1));
     if (t.src !== Src.NORMAL) {
-      if (t.tMin != null && t.tMin <= 1) once(`frost-${t.date}`, 'Frost likely tomorrow', `Forecast low of ${Math.trunc(t.tMin)}°C. Keep foot and mower traffic off frosted turf until it thaws.`);
-      if (t.tMax != null && t.tMax >= 38) once(`heat-${t.date}`, 'Heat stress day tomorrow', `Forecast high of ${Math.trunc(t.tMax)}°C. Check irrigation and avoid spraying in the heat of the day.`);
-      if (t.rain != null && t.rain >= 10 && primoSoonAny) once(`rain-${t.date}`, 'Heavy rain forecast tomorrow', `${Math.trunc(t.rain)} mm forecast. Your PGR reapplication is due within 3 days, so consider timing it around the rain.`);
+      const frostAt = s.stressAlerts ? (s.frostC ?? DEFAULT_SETTINGS.frostC) : 1;
+      const extra = l => l.map(x => ' ' + x).join('');
+      if (t.tMin != null && ((s.weatherAlerts && t.tMin <= frostAt) || frostHolds.length)) once(`frost-${t.date}`, 'Frost likely tomorrow', `Forecast low of ${Math.trunc(t.tMin)}°C. Keep foot and mower traffic off frosted turf until it thaws.${extra(frostHolds)}`);
+      if (t.tMax != null && ((s.weatherAlerts && t.tMax >= 38) || heatHolds.length)) once(`heat-${t.date}`, 'Heat stress day tomorrow', `Forecast high of ${Math.trunc(t.tMax)}°C. Check irrigation and avoid spraying in the heat of the day.${extra(heatHolds)}`);
+      if (s.weatherAlerts && t.rain != null && t.rain >= 10 && primoSoonAny) once(`rain-${t.date}`, 'Heavy rain forecast tomorrow', `${Math.trunc(t.rain)} mm forecast. Your PGR reapplication is due within 3 days, so consider timing it around the rain.`);
     }
   }
   if (s.soilAlerts && engine.hasWeather) {

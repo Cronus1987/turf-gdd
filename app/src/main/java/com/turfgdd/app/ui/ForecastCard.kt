@@ -67,6 +67,7 @@ fun ForecastCard(engine: Engine, wx: WeatherCache?, s: Settings) {
         engine.range(today, end).filter { it.src != Src.NORMAL }
     }
     val windows = remember(wx, s, days.size) { Spray.windows(wx, s, days = days.size.coerceAtLeast(1)) }
+    val stress = remember(wx, engine, s) { if (s.stressAlerts) com.turfgdd.app.gdd.Stress.forecast(engine, s).associateBy { it.date } else emptyMap() }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val nowBg = MaterialTheme.colorScheme.surfaceContainerHighest
     val small = MaterialTheme.typography.labelSmall
@@ -74,8 +75,8 @@ fun ForecastCard(engine: Engine, wx: WeatherCache?, s: Settings) {
 
     SectionCard(title = "${days.size}-day forecast", icon = Icons.Filled.CalendarMonth) {
         // Row heights shared by the label column and each day column so they line up.
-        val heights = listOf(36.dp, 26.dp, 22.dp, 22.dp, 34.dp, 34.dp, 22.dp, 22.dp)
-        val labels = listOf("", "", "High °C", "Low °C", "Rain", "Wind km/h", "GDD", "Spray")
+        val heights = listOf(36.dp, 26.dp, 22.dp, 22.dp, 34.dp, 34.dp, 22.dp, 22.dp) + if (s.stressAlerts) listOf(22.dp) else emptyList()
+        val labels = listOf("", "", "High °C", "Low °C", "Rain", "Wind km/h", "GDD", "Spray") + if (s.stressAlerts) listOf("Stress") else emptyList()
         Row {
             Column(Modifier.width(LABEL_W)) {
                 labels.forEachIndexed { i, l ->
@@ -137,12 +138,19 @@ fun ForecastCard(engine: Engine, wx: WeatherCache?, s: Settings) {
                                     }
                                 }
                         }
+                        if (s.stressAlerts) Cell(heights[8]) {
+                            val sd = stress[d.date]
+                            if (sd == null) Text("–", color = muted) else Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                if (sd.heat) Icon(Icons.Filled.WbSunny, "Heat stress", Modifier.size(15.dp), tint = Palette.hot)
+                                if (sd.frost) Icon(Icons.Filled.AcUnit, "Frost", Modifier.size(15.dp), tint = Palette.cold)
+                            }
+                        }
                     }
                 }
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text("Rain: mm and chance. Wind: max km/h, arrow shows where it blows. Spray: ${fmtMin(s.amStartMin)} and ${fmtMin(s.pmStartMin)} windows.",
+        Text("Rain: mm and chance. Wind: max km/h, arrow shows where it blows. Spray: ${fmtMin(s.amStartMin)} and ${fmtMin(s.pmStartMin)} windows.${if (s.stressAlerts) " Stress: hot or frosty day, see Stress watch." else ""}",
             style = small, color = muted)
     }
 }

@@ -271,6 +271,25 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 { v -> set { it.copy(nSeasonStartMonth = v) } })
         }
 
+        SectionCard(title = "Heat and frost stress", icon = Icons.Filled.Thermostat) {
+            SwitchRow("Stress watch", "Home card, forecast markers, log warnings and notifications", s.stressAlerts) { v -> set { it.copy(stressAlerts = v) } }
+            if (s.stressAlerts) {
+                Spacer(Modifier.height(8.dp))
+                SettingNumber("Hold herbicide from", s.herbHeatC, "°C high", min = 20.0, max = 50.0) { v -> set { it.copy(herbHeatC = v) } }
+                Spacer(Modifier.height(8.dp))
+                SettingNumber("Hold PGR from", s.pgrHeatC, "°C high", min = 20.0, max = 50.0) { v -> set { it.copy(pgrHeatC = v) } }
+                Spacer(Modifier.height(8.dp))
+                SettingNumber("Hold liquid fertiliser and iron from", s.liquidHeatC, "°C high", min = 20.0, max = 50.0) { v -> set { it.copy(liquidHeatC = v) } }
+                Spacer(Modifier.height(8.dp))
+                SettingNumber("Hold granular fertiliser from", s.granularHeatC, "°C high", supporting = "Unless you water it in", min = 20.0, max = 50.0) { v -> set { it.copy(granularHeatC = v) } }
+                Spacer(Modifier.height(8.dp))
+                SettingNumber("Frost at or below", s.frostC, "°C low", supporting = "Holds PGR, herbicide and liquid fertiliser", min = -10.0, max = 10.0) { v -> set { it.copy(frostC = v) } }
+                Spacer(Modifier.height(6.dp))
+                Text("Counts the day you apply and the 2 days after. Zones with a cool-season grass hold 4°C lower.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
         SectionCard(title = "Lawn & product", icon = Icons.Filled.Grass) {
             SettingNumber("Usual PGR rate", s.defaultRateMl, "mL/100 m²", supporting = "Pre-fills new applications. 0 = use last rate", min = 0.0) { v ->
                 set { it.copy(defaultRateMl = v) }
@@ -288,7 +307,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         SectionCard(title = "Notifications", icon = Icons.Filled.Notifications) {
             SwitchRow("PGR reapply", "Early warning and when the interval is reached", s.primoNotify) { v -> set { it.copy(primoNotify = v) } }
             SwitchRow("Fertiliser & amendments", "When an input with a reminder is due", s.inputNotify) { v -> set { it.copy(inputNotify = v) } }
-            SwitchRow("Weather alerts", "Frost, heat (38°C+), heavy rain near a PGR due date", s.weatherAlerts) { v -> set { it.copy(weatherAlerts = v) } }
+            SwitchRow("Weather alerts", "Frost and heat the day before (with what to hold off on), heavy rain near a PGR due date", s.weatherAlerts) { v -> set { it.copy(weatherAlerts = v) } }
             SwitchRow("Seasonal timing alerts", "Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window", s.soilAlerts) { v -> set { it.copy(soilAlerts = v) } }
             Spacer(Modifier.height(8.dp))
             SettingNumber("Mow reminder after", s.mowReminderDays.toDouble(), "days", supporting = "0 = off", min = 0.0, max = 60.0) { v ->

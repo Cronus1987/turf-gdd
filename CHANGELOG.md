@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.19
+- **Heat and frost stress alerts.** A new **Stress watch** card on Home, under the spray card, lists the hot and frosty days in the 14-day forecast and what to hold off on, such as "Thu 24 Dec, 39°C high: hold PGR, herbicide, liquid fertiliser and granular fertiliser". Hot days that only affect herbicide share one line. With nothing coming up it shows one line: "No heat or frost stress in the forecast".
+- **Due dates that clash** get an amber banner on the card, for example "PGR due now. 36°C high Wed 23 Dec. Best to wait until Fri 25 Dec."
+- **Default rules**: herbicide is held from a 30°C high, PGR from 35°C, liquid fertiliser and iron from 35°C, and granular fertiliser from 38°C (unless you water it in). A frost (2°C low or below) holds PGR, herbicide and liquid fertiliser. The day you apply and the 2 days after all count. Zones with a cool-season grass hold 4°C lower. Change any of these in **Settings > Heat and frost stress**, or turn the feature off there.
+- The **14-day forecast** has a new Stress row with a sun on heat days and a snowflake on frost days.
+- **Logging** PGR, herbicide or fertiliser for a stress day shows a warning with the next clear day. It's only a warning, so you can still save.
+- The **"Frost likely tomorrow"** and **"Heat stress day tomorrow"** notifications now add what's due soon, for example "PGR is due tomorrow, so wait until Mon 28 Dec." Frost alerts now start at your frost setting (2°C) instead of 1°C.
+- Same on the phone and the iPad. For the iPad notifications, re-paste the send-reminders function in Supabase (see docs/IPAD-SETUP.md).
+
 ## 2.18.1
 - **Fixed the missing Preview and Share PDF buttons on the phone.** On some phones the Create report screen ran past the bottom of the screen, so the buttons never showed and there was no way to make the report. The screen now fits the phone, with Preview and Share PDF along the bottom and a Preview button at the top as well.
 - The iPad was not affected.

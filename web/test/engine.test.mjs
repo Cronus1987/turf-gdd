@@ -106,3 +106,35 @@ const { placeLabel } = await import('../js/geo.js');
 assert.equal(placeLabel('Dubbo', 'New South Wales', 'Australia', 'AU'), 'Dubbo, NSW');
 assert.equal(placeLabel('Auckland', 'Auckland', 'New Zealand', 'NZ'), 'Auckland, New Zealand');
 console.log('ok place labels');
+
+// Heat and frost stress (port of StressTest.kt)
+{
+  const td = '2026-12-21', s = E.DEFAULT_SETTINGS, H = E.Hold;
+  const recent = [];
+  for (let d = E.addDays(td, -30); d <= E.addDays(td, 13); d = E.addDays(d, 1))
+    recent.push(d === E.addDays(td, 3) ? { date: d, tMax: 37, tMin: 20 } : d === E.addDays(td, 6) ? { date: d, tMax: 15, tMin: 1 } : { date: d, tMax: 27, tMin: 13 });
+  const w = { archive: [], recent, hourly: [] };
+  assert.deepEqual(E.Stress.rate(td, 36, 20, s, false).holds, [H.PGR, H.HERBICIDE, H.LIQUID]);
+  assert.deepEqual(E.Stress.rate(td, 31, 18, s, false).holds, [H.HERBICIDE]);
+  assert.equal(E.Stress.rate(td, 29, 10, s, false), null);
+  assert.ok(!E.Stress.rate(td, 14, 2, s, false).holds.includes(H.GRANULAR));
+  assert.ok(E.Stress.rate(td, 31, 15, s, true).holds.includes(H.PGR));
+  const e = new E.Engine(w, s, td);
+  const days = E.Stress.forecast(e, s);
+  assert.deepEqual(days.map(d => d.date), [E.addDays(td, 3), E.addDays(td, 6)]);
+  assert.equal(E.Stress.clash(H.PGR, E.addDays(td, 1), days).date, E.addDays(td, 3));
+  assert.equal(E.Stress.clash(H.PGR, td, days), null);
+  assert.equal(E.Stress.nextClear(H.PGR, E.addDays(td, 1), days, E.addDays(td, 11)), E.addDays(td, 7));
+  const herb = { id: 1, date: E.addDays(td, -40), product: 'Spearhead', rate: 1, category: 'POST_EM', reminderMode: 'AUTO', intervalDays: 0 };
+  const c = E.Stress.clashes(e, data({ inputs: [herb] }), days);
+  assert.equal(c.length, 1); assert.equal(c[0].nextClear, E.addDays(td, 7));
+  assert.equal(E.Stress.holdOf('FERT_GRANULAR', 'Liquid'), H.LIQUID);
+  assert.equal(E.Stress.list([H.PGR, H.HERBICIDE, H.LIQUID]), 'PGR, herbicide and liquid fertiliser');
+  // Notification: PGR due tomorrow, heat the day after, and the alert says when to wait until.
+  const w2 = { archive: [], recent: recent.map(d => d.date === E.addDays(td, 1) ? { ...d, tMax: 36 } : d), hourly: [] };
+  const pgr = data({ primo: [{ id: 9, date: E.addDays(td, -20), rateMlPer100m2: 1, areaM2: 100 }] });
+  const out = E.checkReminders(pgr, w2, `${td}T07:00`);
+  const heat = out.find(r => r.key.startsWith('heat-'));
+  assert.ok(heat && /PGR is due/.test(heat.body), JSON.stringify(out));
+  console.log('ok stress');
+}
