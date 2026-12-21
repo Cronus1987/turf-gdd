@@ -137,6 +137,16 @@ class Engine(
         else DayVal(d, null, null, 0.0, Src.NORMAL, cool = cool)
     }
 
+    /** 10-year average for a calendar day, or null without normals. */
+    fun normalDay(d: LocalDate): DayVal? {
+        if (!hasNormals) return null
+        val i = idx(d)
+        return DayVal(d, nMax[i], nMin[i], nGdd[i], Src.NORMAL, nRain[i], cool = cool)
+    }
+
+    /** The stored weather for a day (wind etc.), or null. */
+    fun raw(d: LocalDate): WeatherDay? = byDate[d]
+
     fun range(from: LocalDate, toIncl: LocalDate): List<DayVal> {
         val out = ArrayList<DayVal>()
         var d = from

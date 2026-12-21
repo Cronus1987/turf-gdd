@@ -89,7 +89,7 @@ object OpenMeteo {
     fun fetchArchive(lat: Double, lon: Double, start: LocalDate, end: LocalDate): List<WeatherDay> {
         val root = get(
             "https://archive-api.open-meteo.com/v1/archive?latitude=${f(lat)}&longitude=${f(lon)}" +
-                "&start_date=$start&end_date=$end&daily=$DAILY&timezone=auto"
+                "&start_date=$start&end_date=$end&daily=$DAILY,wind_speed_10m_max,wind_direction_10m_dominant&wind_speed_unit=kmh&timezone=auto"
         )
         return parseDaily(root).filter { it.tMax != null && it.tMin != null }
     }

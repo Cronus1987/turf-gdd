@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
         var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
         var logTab by rememberSaveable { mutableIntStateOf(0) }
         var edit by remember { mutableStateOf<EditTarget?>(null) }
+        var report by remember { mutableStateOf(false) }
         val snackbar = remember { SnackbarHostState() }
         val engine = remember(wx, data.settings.baseTempC, data.settings.modelPreset) { Engine(wx, data.settings) }
 
@@ -107,6 +108,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     actions = {
+                        if (screen == Screen.TRENDS || screen == Screen.LOGS) IconButton(onClick = { report = true }) { Icon(Icons.Filled.Description, "Create report") }
                         if (loading) CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp), strokeWidth = 2.dp)
                         else IconButton(onClick = { scope.launch { Repo.refreshWeather(force = true) } }) { Icon(Icons.Filled.Refresh, "Refresh") }
                     },
@@ -137,11 +139,13 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     Screen.TRENDS -> ChartsScreen(view, wx, engine)
-                    Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) })
+                    Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) }, onReport = { report = true })
                     Screen.SETTINGS -> SettingsScreen(allData, onLocationChanged)
                 }
             }
         }
+
+        if (report) ReportDialog(allData, vzId, onDismiss = { report = false })
 
         edit?.let { t ->
             val close = { edit = null }

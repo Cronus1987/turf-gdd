@@ -317,7 +317,11 @@ data class WeatherCache(
     val forecastFrom: String = "",
     val currentTemp: Double? = null,
     val hourly: List<HourWx> = emptyList(),
+    /** Bumped when the archive gains fields (2 = daily wind, for the report's spray record). */
+    val archiveVersion: Int = 0,
 )
+
+const val ARCHIVE_VERSION = 2
 
 /** Hourly forecast used for spray conditions. time = local "yyyy-MM-ddTHH:mm". */
 @Serializable
