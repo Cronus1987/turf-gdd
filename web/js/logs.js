@@ -5,6 +5,7 @@ import { update, state } from './store.js';
 import { visibleLibrary, findProduct, copyOfLibrary } from './library.js';
 import { LibraryProductDialog } from './dialogs.js';
 import { COLORS, ZONE_COLORS } from './home.js';
+import { ReportButton } from './reportui.js';
 
 export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [0, 'PGR', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
 const FAB = { 0: 'Log PGR', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 4: 'Add product' };
@@ -79,7 +80,7 @@ function CalendarView({ data, all, engine, zoneId }) {
   </div>`;
 }
 
-export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit }) {
+export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onReport }) {
   const [del, setDel] = useState(null);
   const [imp, setImp] = useState(null);
   const [pq, setPq] = useState('');
@@ -191,6 +192,7 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit }) {
           onClick=${() => edit(3, w.id)} onDelete=${() => remove('water', w.id, 'this entry')} />`; });
   }
   return html`<div>
+    ${onReport && html`<${ReportButton} onClick=${onReport} />`}
     <div class="tabs">${LOG_TABS.map(([id, l, ic]) => html`<button class=${'chip' + (tab === id ? ' on' : '')} onClick=${() => setTab(id)}><${Icon} name=${ic} />${l}</button>`)}</div>
     <div class=${tab === 5 ? '' : 'col'} style=${{ maxWidth: tab === 5 ? 'none' : '760px', margin: '0 auto' }}>${body}</div>
     ${tab !== 5 && html`<button class="btn fab" onClick=${() => edit(tab, null)}><${Icon} name="plus" />${FAB[tab]}</button>`}

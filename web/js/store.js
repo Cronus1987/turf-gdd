@@ -1,5 +1,5 @@
 // App state: data and weather kept in IndexedDB on the device, plus a tiny subscribe/notify store.
-import { normalise, emptyData, fetchRecent, fetchArchive, addDays, localNow } from './engine.js';
+import { normalise, emptyData, fetchRecent, fetchArchive, addDays, localNow, ARCHIVE_VERSION } from './engine.js';
 
 // ---------- IndexedDB ----------
 let dbp = null;
@@ -68,7 +68,7 @@ export function refreshWeather(force = false, maxAgeMin = 60) {
     if (!same) c = { latitude: s.latitude, longitude: s.longitude, archive: [], archiveFetched: 0, recent: [], recentFetched: 0, forecastFrom: '', currentTemp: null, hourly: [] };
     const t = today();
     const needRecent = force || !c.recent.length || now - c.recentFetched > maxAgeMin * 60000 || c.forecastFrom !== t;
-    const needArchive = !c.archive.length || now - c.archiveFetched > 5 * 86400000;
+    const needArchive = !c.archive.length || now - c.archiveFetched > 5 * 86400000 || c.archiveVersion !== ARCHIVE_VERSION;
     if (!needRecent && !needArchive) return;
     set({ loading: true });
     try {
@@ -80,7 +80,7 @@ export function refreshWeather(force = false, maxAgeMin = 60) {
       if (needArchive) {
         try {
           const a = await fetchArchive(s.latitude, s.longitude, `${+t.slice(0, 4) - 10}${t.slice(4, 8)}01`, addDays(t, -6));
-          if (a.length) next = { ...next, archive: a, archiveFetched: now };
+          if (a.length) next = { ...next, archive: a, archiveFetched: now, archiveVersion: ARCHIVE_VERSION };
         } catch (_) { /* normals optional */ }
       }
       set({ wx: next, error: null });

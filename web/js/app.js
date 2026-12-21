@@ -8,6 +8,7 @@ import { HomeScreen } from './home.js';
 import { TrendsScreen } from './trends.js';
 import { LogsScreen } from './logs.js';
 import { SettingsScreen } from './settings.js';
+import { ReportDialog } from './reportui.js';
 import { PrimoDialog, MowDialog, InputDialog, WaterDialog, ProductDialog } from './dialogs.js';
 
 function useStore() {
@@ -106,6 +107,7 @@ function App() {
   const [screen, setScreen] = useState('home');
   const [logTab, setLogTab] = useState(0);
   const [edit, setEdit] = useState(null); // { tab, id, zone }
+  const [report, setReport] = useState(false);
   const [viewZone, setViewZone] = useState(ALL_ZONES); // Trends + Logs zone; starts on All areas
   const all = st.data;
   useEffect(() => applyTheme(all.settings.themeMode), [all.settings.themeMode]);
@@ -156,17 +158,18 @@ function App() {
         ${multiZone(all) && screen !== 'settings' && screen !== 'home' ? html`<${ZoneSwitcher} all=${all} value=${vzId} onChange=${setViewZone} />`
           : screen === 'home' ? html`<div class="sub">${all.settings.locationName}${st.wx && st.wx.currentTemp != null ? ` · ${num(st.wx.currentTemp, 0)}°C now` : ''}</div>` : null}</div>
       ${st.session && html`<span title=${st.sync.error || ''} style=${{ color: st.sync.status === 'error' ? 'var(--danger)' : 'var(--muted)' }}><${Icon} name=${st.sync.status === 'error' ? 'cloud-off' : syncing ? 'cloud-upload' : 'cloud'} /></span>`}
+      ${(screen === 'trends' || screen === 'logs') && html`<button class="iconbtn" aria-label="Create report" title="Create report" onClick=${() => setReport(true)}><${Icon} name="file-text" /></button>`}
       ${st.loading ? html`<div class="spin" style="margin:9px"></div>` : html`<button class="iconbtn" aria-label="Refresh" onClick=${() => refreshWeather(true)}><${Icon} name="refresh-cw" /></button>`}
     </header>
     <main>
       ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit}
         onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))} />`}
       ${screen === 'trends' && html`<${TrendsScreen} data=${view} engine=${engine} />`}
-      ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} />`}
+      ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} onReport=${() => setReport(true)} />`}
       ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} />`}
     </main>
     <nav class="bottom">${SCREENS.map(([id, l, ic]) => html`<button class=${screen === id ? 'on' : ''} onClick=${() => go(id)}><span class="pill"><${Icon} name=${ic} /></span>${l}</button>`)}</nav>
-    ${dialog}<${Toaster} /><${PhotoViewer} />
+    ${dialog}${report && html`<${ReportDialog} all=${all} zoneId=${vzId} onClose=${() => setReport(false)} />`}<${Toaster} /><${PhotoViewer} />
   </div>`;
 }
 
