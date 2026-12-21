@@ -270,3 +270,12 @@ a { color: var(--primary); }
 .disease .dz-today { font-size: 13px; display: flex; align-items: center; gap: 5px; }
 .disease .dz-dot { display: flex; justify-content: center; }
 table.hours td.left, table.hours th.left { text-align: left; }
+
+/* Season planner */
+.plan-grid { display: grid; grid-template-columns: 76px repeat(12, 1fr); gap: 3px 2px; align-items: center; }
+.plan-grid .h { text-align: center; font-size: 11px; color: var(--muted); }
+.plan-grid .lbl { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plan-grid .cell { height: 22px; border-radius: 4px; background: color-mix(in srgb, var(--muted) 12%, transparent); display: flex; align-items: center; justify-content: center; gap: 1px; }
+.plan-grid .cell .dot { width: 6px; height: 6px; }
+.plan-ic { width: 24px; height: 24px; border: 1.5px solid; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.plan-ic .icon { width: 14px; height: 14px; }

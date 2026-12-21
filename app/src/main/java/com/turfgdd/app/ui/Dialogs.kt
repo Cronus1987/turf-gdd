@@ -117,6 +117,14 @@ fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Doub
         DateField("Date mowed", date, { date = it })
         ZoneField(all, zoneId) { zoneId = it }
         NumberField("Height of cut", height, { height = it }, suffix = "mm")
+        run {
+            val z = all.zoneList().firstOrNull { it.id == zoneId } ?: all.currentZone()
+            val zs = if (all.multiZone) z.applyTo(all.settings) else all.settings
+            val p = com.turfgdd.app.gdd.mowProfile(zs)
+            Text("Suggested ${num(com.turfgdd.app.gdd.targetHeight(all, z), 0)} mm (${p.grass.lowercase()} guide ${p.rangeText}). " +
+                "Take off no more than a third of the leaf at once.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Clippings collected", Modifier.weight(1f))
             Switch(clippings, { clippings = it })
@@ -192,14 +200,14 @@ fun NeededBox(need: com.turfgdd.app.gdd.ProductNeed) {
 }
 
 @Composable
-fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<Product>, recentProducts: List<InputEntry>, onSave: (InputEntry, Product?) -> Unit, onDismiss: () -> Unit) {
+fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<Product>, recentProducts: List<InputEntry>, onSave: (InputEntry, Product?) -> Unit, onDismiss: () -> Unit, title: String? = null) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
     var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all, zone)) }
     var productId by remember { mutableStateOf(initial?.productId ?: 0L) }
     var form by remember { mutableStateOf(initial?.form ?: InputForm.GRANULAR) }
     var category by remember { mutableStateOf(InputCategory.of(initial?.category ?: InputCategory.FERT_GRANULAR.name)) }
     var product by remember { mutableStateOf(initial?.product ?: "") }
-    var rate by remember { mutableStateOf(initial?.rate?.let { num(it, 3) } ?: "") }
+    var rate by remember { mutableStateOf(initial?.rate?.takeIf { title == null || it > 0 }?.let { num(it, 3) } ?: "") }
     var unit by remember { mutableStateOf(initial?.rateUnit ?: "g/m²") }
     var npk by remember { mutableStateOf(initial?.npk ?: "") }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
@@ -215,7 +223,7 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
     val libProduct = findProduct(all.products, library, productId)
     val isShared = libProduct != null && all.products.none { it.id == libProduct.id }
     val sharedIds = remember(all.products, library) { library.map { it.id }.toSet() - all.products.map { it.id }.toSet() }
-    EntryDialog(if (initial == null) "Log fertiliser / amendment" else "Edit entry", ok,
+    EntryDialog(title ?: if (initial == null) "Log fertiliser / amendment" else "Edit entry", ok,
         onSave = {
             val newProd = if (saveToLibrary && libProduct == null)
                 Product(newId(), product.trim(), form, category.name, npk.trim(), r!!, unit, reminderMode = mode, intervalDays = iv ?: 0)

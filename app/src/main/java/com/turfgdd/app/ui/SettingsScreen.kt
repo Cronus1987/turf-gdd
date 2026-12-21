@@ -282,7 +282,10 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 set { it.copy(primoPricePerL = v) }
             }
             Spacer(Modifier.height(8.dp))
-            SettingNumber("Usual mowing height", s.defaultMowHeightMm, "mm", min = 1.0) { v -> set { it.copy(defaultMowHeightMm = v) } }
+            val mp = com.turfgdd.app.gdd.mowProfile(s)
+            SettingNumber("Cut height", s.mowHeightMm, "mm", min = 0.0, max = 200.0,
+                supporting = "For the mowing guide. 0 = ${mp.grass.lowercase()} guide (${num(mp.defaultMm)} mm, range ${mp.rangeText})" +
+                    if (data.multiZone) ". Zones can have their own." else "") { v -> set { it.copy(mowHeightMm = v) } }
         }
 
         SectionCard(title = "Disease risk", icon = Icons.Filled.BugReport) {
@@ -308,7 +311,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             SwitchRow("Weather alerts", "Frost, heat (38°C+), heavy rain near a PGR due date", s.weatherAlerts) { v -> set { it.copy(weatherAlerts = v) } }
             SwitchRow("Seasonal timing alerts", "Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window", s.soilAlerts) { v -> set { it.copy(soilAlerts = v) } }
             Spacer(Modifier.height(8.dp))
-            SettingNumber("Mow reminder after", s.mowReminderDays.toDouble(), "days", supporting = "0 = off", min = 0.0, max = 60.0) { v ->
+            SwitchRow("Smart mow reminder", "On the day the mowing guide says the grass needs a cut (one-third rule)", s.mowReminderSmart) { v -> set { it.copy(mowReminderSmart = v) } }
+            if (!s.mowReminderSmart) SettingNumber("Mow reminder after", s.mowReminderDays.toDouble(), "days", supporting = "0 = off", min = 0.0, max = 60.0) { v ->
                 set { it.copy(mowReminderDays = v.toInt()) }
             }
             Spacer(Modifier.height(8.dp))
@@ -429,6 +433,9 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         val zb = zBase.toDoubleOrNull()?.takeIf { it in -5.0..20.0 }
         val zi = zInt.toDoubleOrNull()?.takeIf { it in 20.0..2000.0 }
         val customOk = grass != ModelPreset.CUSTOM || (zb != null && zi != null)
+        var zMow by remember(z) { mutableStateOf(z.mowHeightMm?.let { num(it) } ?: "") }
+        val zm = zMow.trim().let { t -> if (t.isEmpty()) null else t.toDoubleOrNull()?.takeIf { it in 1.0..200.0 } }
+        val mowOk = zMow.isBlank() || zm != null
         AlertDialog(
             onDismissRequest = { editZone = null },
             title = { Text(if (z.id == 0L) "Add zone" else "Edit zone") },
@@ -444,15 +451,22 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                         NumberField("Reapply at", zInt, { zInt = it }, Modifier.weight(1f), suffix = "GDD")
                     }
                     if (data.multiZone || z.id == 0L) Text((grass ?: preset).note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (data.multiZone || z.id == 0L) {
+                        val gp = com.turfgdd.app.gdd.mowProfile(grass?.let { g -> s.copy(modelPreset = g.id, baseTempC = if (g == ModelPreset.CUSTOM) zb ?: s.baseTempC else g.base) } ?: s)
+                        NumberField("Cut height", zMow, { zMow = it }, suffix = "mm")
+                        Text("For the mowing guide. Blank = ${if (grass == null && s.mowHeightMm > 0) "lawn cut height (${num(s.mowHeightMm)} mm)" else "${gp.grass.lowercase()} guide (${num(gp.defaultMm)} mm, range ${gp.rangeText})"}.",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank() && a != null && a > 0 && customOk, onClick = {
+                TextButton(enabled = name.isNotBlank() && a != null && a > 0 && customOk && mowOk, onClick = {
                     val g = grass
                     val model: (Zone) -> Zone = { it.copy(
                         modelPreset = g?.id ?: "",
                         baseTempC = when { g == null -> null; g == ModelPreset.CUSTOM -> zb; else -> g.base },
                         reapplyGdd = when { g == null -> null; g == ModelPreset.CUSTOM -> zi; else -> g.threshold },
+                        mowHeightMm = zm,
                     ) }
                     Repo.update { d ->
                         val list = d.zoneList()
