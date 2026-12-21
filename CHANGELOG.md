@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.22
+- **Disease risk on Home.** A new **Disease risk** card under Spray conditions shows one line per disease with today's risk (low, moderate or high) and a dot for each of the next 5 days. Tap a disease to see why it's flagged, the next few days with the numbers behind them, and what to do when it's high.
+- **Dollar spot** uses the published Smith-Kerns model: the 5-day average humidity and temperature give a % chance, high at 20% (you can change this in Settings). It was built on bentgrass, so on couch it's a guide.
+- **Pythium blight** uses the Nutter weather rule: a high of 30°C or more, a low of 20°C or more and 14+ hours above 90% humidity.
+- **Large patch** (couch, buffalo, zoysia, kikuyu) watches for soil at 10 to 21°C with long wet spells, mostly in autumn and spring. **Brown patch** shows instead for cool-season grass, on warm, humid nights. Each zone's own grass decides which one shows.
+- **Alerts**: a notification when a disease turns high within the next 3 days, once per spell. Turn it off, or turn single diseases off, under Settings > Disease risk.
+- It uses the humidity and temperature the app already downloads. The weather now keeps the last 7 days of hourly readings, so the 5-day averages work straight away after a refresh.
+- iPad alerts need the updated reminder function pasted into Supabase (see the setup guide). Same on the phone and the iPad.
+
 ## 2.21
 - **Mowing guide.** A new Mowing card on Home, under the Log buttons, shows one line per zone: the predicted next mow day (or "Mow now"), the cut height and how often to mow right now, for example "Front: Mow Thu (in 3 days) · about 2× a week · 25 mm".
 - **Cut height for each grass.** Home-lawn guides: couch 20–30 mm (25), buffalo 35–50 (40), zoysia 25–40 (30), kikuyu 30–40 (35), ryegrass 40–50 (45), Kentucky bluegrass 45–65 (50), tall fescue 50–75 (60). Set your own in Settings > Lawn & product > Cut height (it replaces "Usual mowing height"), or per zone under Settings > Lawn zones.

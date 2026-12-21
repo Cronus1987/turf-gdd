@@ -227,6 +227,9 @@ fun HomeScreen(
         // ---------- spray conditions (today's go / no-go), then the forecast ----------
         SprayCard(wx, s)
 
+        // ---------- disease risk ----------
+        DiseaseCard(allData, wx)
+
         if (engine.hasWeather) {
             ForecastCard(engine, wx, data.settings)
         }

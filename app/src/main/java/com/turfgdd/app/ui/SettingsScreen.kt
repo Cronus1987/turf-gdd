@@ -288,6 +288,23 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                     if (data.multiZone) ". Zones can have their own." else "") { v -> set { it.copy(mowHeightMm = v) } }
         }
 
+        SectionCard(title = "Disease risk", icon = Icons.Filled.BugReport) {
+            Text("The Home card rates fungal disease risk from humidity and temperature. Brown patch shows for cool-season grass and large patch for warm-season grass.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val off = s.diseaseOff.split(',').filter { it.isNotBlank() }
+            com.turfgdd.app.gdd.Diseases.ALL.forEach { dz ->
+                SwitchRow(dz.name, null, dz.id !in off) { v ->
+                    set { st -> val o = st.diseaseOff.split(',').filter { it.isNotBlank() && it != dz.id }; st.copy(diseaseOff = (if (v) o else o + dz.id).joinToString(",")) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            SettingNumber("Dollar spot alert at", s.dollarSpotPct.toDouble(), "% chance",
+                supporting = "Smith-Kerns model. ${com.turfgdd.app.gdd.Diseases.DEFAULT_DOLLAR_SPOT_PCT}% is the published threshold; lower warns earlier", min = 5.0, max = 60.0) { v ->
+                set { it.copy(dollarSpotPct = v.toInt()) }
+            }
+            SwitchRow("Disease risk alerts", "A notification when a disease turns high within the next 3 days", s.diseaseAlerts) { v -> set { it.copy(diseaseAlerts = v) } }
+        }
+
         SectionCard(title = "Notifications", icon = Icons.Filled.Notifications) {
             SwitchRow("PGR reapply", "Early warning and when the interval is reached", s.primoNotify) { v -> set { it.copy(primoNotify = v) } }
             SwitchRow("Fertiliser & amendments", "When an input with a reminder is due", s.inputNotify) { v -> set { it.copy(inputNotify = v) } }

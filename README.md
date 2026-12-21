@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.21** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.22** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -20,7 +20,7 @@ Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`),
 The icon is a grass tuft inside a growth ring on a dark green tile. Android uses an adaptive icon (`app/src/main/res/mipmap-*/ic_launcher_foreground.png` and `ic_launcher_monochrome.png` for themed icons, background colour `ic_launcher_background`). The web app uses `web/icons/` (`icon-192.png` and `icon-512.png` with rounded corners, full-square `icon-512-maskable.png` and `apple-touch-icon.png`).
 
 ## Home screen
-Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and Trends, the Log mow / input / irrigation buttons, the Mowing guide, today's tiles (min/max, soil temp, growth potential, 7-day water balance), spray conditions, the 14-day forecast, Upcoming reminders, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
+Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and Trends, the Log mow / input / irrigation buttons, the Mowing guide, today's tiles (min/max, soil temp, growth potential, 7-day water balance), spray conditions, disease risk, the 14-day forecast, Upcoming reminders, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
 
 ## Features
 
@@ -34,6 +34,13 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 ### Spray conditions
 - A **traffic light** covers your morning and evening spray windows for the next 7 days. Each window is rated on wind, gusts, Delta T, rain chance (during and in the 3 hours after) and heat. You can tap a window for hourly detail.
 - An alert tells you about a good window when PGR or a liquid input is due within 3 days.
+
+### Disease risk
+- A compact **Disease risk** card on Home rates each disease low, moderate or high for today and the next 5 days, from hourly humidity and temperature. Tap a disease for the reasons and what to do.
+- **Dollar spot**: Smith-Kerns model (Smith et al. 2018), logit = −11.4041 + 0.0894 × RH + 0.1932 × T using 5-day averages of daily mean humidity and air temperature, used when that temperature is 10–35 °C. High at 20% (changeable), moderate from half of it. Built on bentgrass, so a guide on couch.
+- **Pythium blight**: Nutter, Cole & Schein (1983): high ≥ 30 °C, low ≥ 20 °C and ≥ 14 h above 90% humidity.
+- **Large patch** (warm-season grass): 3-day soil average at 6 cm of 10–21 °C plus wet days (10+ h above 90% humidity or 5+ mm rain). **Brown patch** (cool-season grass): low ≥ 20 °C with 10+ humid hours (moderate from 16 °C and 8 h).
+- A notification when a disease turns high within 3 days, once per spell. Settings > Disease risk turns diseases and alerts on or off and sets the dollar spot level.
 
 ### Nutrition and inputs
 - **Fertiliser and amendment log** (granular or liquid, type, product, rate, NPK). Iron, seaweed/biostimulant, wetting agent, herbicides, fungicide/insecticide, amendments and topdressing are separate types.

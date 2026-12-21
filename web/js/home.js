@@ -1,4 +1,5 @@
 import { html, useState, useEffect, useRef, Card, Icon, Badge, Bar, Modal } from './ui.js';
+import { DiseaseCard } from './disease.js';
 import { ZONES, forZone, zoneList, multiZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName, planDues, planTitle, planKind, zoneName, mowPlans, mowDue, mowFrequencyText, mowRangeText, STRESS_TEXT } from './engine.js';
 
 export const COLORS = { warn: '#F9A825', danger: '#D32F2F', rain: '#1E88E5', irrigation: '#00897B', hot: '#E53935', cold: '#1E88E5', soil: '#8D6E63', forecast: '#2E7D32', normal: '#9E9E9E', actual: '#6A1B9A' };
@@ -271,7 +272,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
   const quick = html`<div class="quick"><button class="btn" onClick=${() => edit(1, null)}><${Icon} name="scissors" />Log mow</button>
     <button class="btn" onClick=${() => edit(2, null)}><${Icon} name="flask-conical" />Log input</button>
     <button class="btn" onClick=${() => edit(3, null)}><${Icon} name="droplets" />Log irrigation</button></div>`;
-  // Order: PGR, log buttons, today, spray, forecast, reminders, seasonal, radar (same as the Android app).
+  // Order: PGR, log buttons, today, spray, disease risk, forecast, reminders, seasonal, radar (same as the Android app).
   // On wide screens the PGR card and today's tiles sit side by side, with the log buttons under them.
   return html`<div class="home">
     <div class="home-hero">${hero}</div>
@@ -280,6 +281,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
     <div class="home-stats">${W.stats || html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`}</div>
     ${W.water && html`<div class="span2 col">${W.water}</div>`}
     <div class="span2"><${SprayCard} wx=${wx} s=${s} /></div>
+    <div class="span2"><${DiseaseCard} all=${all} wx=${wx} /></div>
     ${W.days && html`<div class="span2">${W.days}</div>`}
     <div>${upcoming}</div>
     ${W.nitrogen && html`<div>${W.nitrogen}</div>`}

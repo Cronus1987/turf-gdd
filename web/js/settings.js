@@ -1,5 +1,5 @@
 import { html, useState, useEffect, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, Modal, toast } from './ui.js';
-import { num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel, mowProfile, mowRangeText } from './engine.js';
+import { num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel, mowProfile, mowRangeText, DISEASES, DEFAULT_DOLLAR_SPOT_PCT } from './engine.js';
 import { state, update, replaceData } from './store.js';
 import { signOut, syncNow, changeEmail, setNewPassword, confirmPassword, deleteAccount, sb, reloadLibrary } from './sync.js';
 import { publishLibrary } from './library.js';
@@ -248,6 +248,14 @@ export function SettingsScreen({ data, onLocationChanged }) {
         <${Select} label="to" options=${times} value=${s.pmEndMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, pmEndMin: v }))} /></div>
       <div class="mt"><${SettingNumber} label="Max wind speed" value=${s.maxWindKmh} suffix="km/h" supporting="Red above this; amber above 75% of it, or when gusty" min=${5} max=${60} onSet=${v => setS(x => ({ ...x, maxWindKmh: v }))} /></div>
       <${Switch} title="Good spray window alerts" sub="When PGR or a liquid input is due within 3 days and a green window is coming up" checked=${s.sprayAlerts} onChange=${v => setS(x => ({ ...x, sprayAlerts: v }))} />
+    <//>
+    <${Card} title="Disease risk" icon="triangle-alert">
+      <p class="small muted">The Home card rates fungal disease risk from humidity and temperature. Brown patch shows for cool-season grass and large patch for warm-season grass.</p>
+      ${DISEASES.map(dz => { const off = String(s.diseaseOff || '').split(',').filter(Boolean); return html`<${Switch} title=${dz.name} checked=${!off.includes(dz.id)}
+        onChange=${v => setS(x => { const o = String(x.diseaseOff || '').split(',').filter(id => id && id !== dz.id); return { ...x, diseaseOff: (v ? o : [...o, dz.id]).join(',') }; })} />`; })}
+      <div class="mt"><${SettingNumber} label="Dollar spot alert at" value=${s.dollarSpotPct} suffix="% chance" min=${5} max=${60} decimal=${false}
+        supporting=${`Smith-Kerns model. ${DEFAULT_DOLLAR_SPOT_PCT}% is the published threshold; lower warns earlier`} onSet=${v => setS(x => ({ ...x, dollarSpotPct: Math.round(v) }))} /></div>
+      <${Switch} title="Disease risk alerts" sub="A notification when a disease turns high within the next 3 days" checked=${s.diseaseAlerts} onChange=${v => setS(x => ({ ...x, diseaseAlerts: v }))} />
     <//>
     <${Card} title="Trends & appearance" icon="palette">
       <${Select} label="Default trend range" options=${TREND_RANGES.map(r => r[0])} value=${s.defaultTrendDays} display=${d => (TREND_RANGES.find(r => r[0] === d) || [0, `${d} d`])[1]} onChange=${v => setS(x => ({ ...x, defaultTrendDays: v }))} />

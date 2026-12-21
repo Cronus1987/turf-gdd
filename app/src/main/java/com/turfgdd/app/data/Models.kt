@@ -48,6 +48,10 @@ data class Settings(
     val selectedZoneId: Long = DEFAULT_ZONE_ID,
     // Cost
     val primoPricePerL: Double = 0.0,
+    // Disease risk (Home card + alerts). diseaseOff = comma-separated disease ids turned off.
+    val diseaseAlerts: Boolean = true,
+    val diseaseOff: String = "",
+    val dollarSpotPct: Int = 20,
 )
 
 const val DEFAULT_ZONE_ID = 1L
