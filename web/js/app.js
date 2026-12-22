@@ -193,7 +193,7 @@ function App() {
     <main>
       ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit} onLogJob=${onLogJob}
         onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))}
-onWatered=${mm => watered(mm, [multiZone(all) ? zone.id : ALL_ZONES])} />`}
+        onWatered=${mm => watered(mm, [multiZone(all) ? zone.id : ALL_ZONES])} />`}
       ${screen === 'trends' && html`<${TrendsScreen} data=${view} engine=${engine} zone=${zoneList(all).find(z => z.id === vzId) || currentZone(all)} />`}
       ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} onReport=${() => setReport(true)} onLogPlan=${onLogPlan} />`}
       ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} />`}

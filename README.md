@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.26** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.27** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -20,7 +20,10 @@ Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`),
 The icon is a grass tuft inside a growth ring on a dark green tile. Android uses an adaptive icon (`app/src/main/res/mipmap-*/ic_launcher_foreground.png` and `ic_launcher_monochrome.png` for themed icons, background colour `ic_launcher_background`). The web app uses `web/icons/` (`icon-192.png` and `icon-512.png` with rounded corners, full-square `icon-512-maskable.png` and `apple-touch-icon.png`).
 
 ## Home screen
-Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and Trends, the Log mow / input / irrigation buttons, the Mowing guide, today's tiles (min/max, soil temp, growth potential, next watering), spray conditions, Stress watch (heat and frost), disease risk, the 14-day forecast, Upcoming reminders, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
+Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge with Log PGR, the Log mow / input / irrigation buttons, today's tiles (min/max, soil temp, growth potential, next watering), spray conditions, Stress watch (heat and frost), disease risk, the 14-day forecast, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
+
+- **Today card**: every zone's jobs for today (watering, mowing, PGR, products, planner items) and any warnings, then the next 7 days. **Log it** opens the log already filled in. The **bin** removes a job this time only, and it comes back one normal interval later. **Reschedule** moves it to a suggested day or any date. Both have Undo and sync between devices.
+- Jobs that fall due in a hot or frosty spell move to the first clear day and say why.
 
 ## Features
 
@@ -37,11 +40,11 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 - An alert tells you about a good window when PGR or a liquid input is due within 3 days.
 
 ### Heat and frost stress
-- **Stress watch** on Home lists the hot and frosty days in the forecast and what to hold off on. Herbicide-only hot days share one line. When a PGR or input due date clashes with a stress day, an amber banner gives the first clear day to apply instead.
+- **Stress watch** on Home lists the hot and frosty days in the forecast and what to hold off on. Herbicide-only hot days share one line. The Today card moves a PGR or input job that clashes with a stress day to the first clear day.
 - **Default rules** (all changeable in Settings > Heat and frost stress): herbicide from a 30°C high, PGR from 35°C, liquid fertiliser and iron from 35°C, granular fertiliser from 38°C, and PGR, herbicide and liquid fertiliser on a frost (2°C low or below). The day you apply and the 2 days after count. Zones with a cool-season grass hold 4°C lower.
 - A **Stress** row on the 14-day forecast shows a sun on heat days and a snowflake on frost days.
 - **Log warning**: logging PGR, herbicide or fertiliser for a stress day shows a warning with the next clear day. You can still save.
-- The "Frost likely tomorrow" and "Heat stress day tomorrow" notifications now say which due applications to hold and until when.
+- The morning summary warns of frost and extreme heat the day before.
 - The alert banner (`ui/AlertBanner.kt`, `web/js/alerts.js`) is shared, so other alerts can use the same look.
 
 ### Disease risk
@@ -49,7 +52,7 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 - **Dollar spot**: Smith-Kerns model (Smith et al. 2018), logit = −11.4041 + 0.0894 × RH + 0.1932 × T using 5-day averages of daily mean humidity and air temperature, used when that temperature is 10–35 °C. High at 20% (changeable), moderate from half of it. Built on bentgrass, so a guide on couch.
 - **Pythium blight**: Nutter, Cole & Schein (1983): high ≥ 30 °C, low ≥ 20 °C and ≥ 14 h above 90% humidity.
 - **Large patch** (warm-season grass): 3-day soil average at 6 cm of 10–21 °C plus wet days (10+ h above 90% humidity or 5+ mm rain). **Brown patch** (cool-season grass): low ≥ 20 °C with 10+ humid hours (moderate from 16 °C and 8 h).
-- A notification when a disease turns high within 3 days, once per spell. Settings > Disease risk turns diseases and alerts on or off and sets the dollar spot level.
+- A warning on the Today card and in the morning summary when a disease turns high within 3 days. Settings > Disease risk turns diseases and alerts on or off and sets the dollar spot level.
 
 ### Nutrition and inputs
 - **Fertiliser and amendment log** (granular or liquid, type, product, rate, NPK). Iron, seaweed/biostimulant, wetting agent, herbicides, fungicide/insecticide, amendments and topdressing are separate types.
@@ -57,18 +60,18 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 - **Reminders**: none, manual (every X days) or **Auto**. Auto is weather-based: growth-driven products come due after a GDD target, capped at a number of days.
 - **Nitrogen budget**: kg N per 100 m² this season against your yearly target, paced to the season's growth. The year starts with the season planner's (September in the south) unless you pick a month in Settings. If you don't set a target, it uses 1.4 kg N/100 m²/yr, Lawn Solutions Australia's maximum for TifTuf.
 - **Product library**: save each product's NPK, rate, price and default reminder once, then pick it when logging. Shows N and cost per application and 12-month spend.
-- **Product stock in the shed**: turn on stock for a product, enter how much you have, and each log that uses it takes off rate × area (PGR logs take mL off the product marked as your plant growth regulator). **Bought more** adds packs and **Stocktake** sets the amount you counted. Editing or deleting a log puts the stock back. Products get an amber Low or red Out tag, Home's Upcoming card says when a product coming due can't cover its next application, and you get one notification when a product runs low or out. Logs > Products has an "In the shed" filter with low products first.
+- **Product stock in the shed**: turn on stock for a product, enter how much you have, and each log that uses it takes off rate × area (PGR logs take mL off the product marked as your plant growth regulator). **Bought more** adds packs and **Stocktake** sets the amount you counted. Editing or deleting a log puts the stock back. Products get an amber Low or red Out tag, the Today card says when there isn't enough for a job, and the morning summary tells you once when a product runs low or out. Logs > Products has an "In the shed" filter with low products first.
 - **Shared product library**: one list of products (with the brands' website rates) that everyone signed in can see and pick from. Only the library owner can change it, using Settings > Shared product library > Publish. Anyone can copy a library product into their own list and change it. Whenever a library product, or an unchanged copy, is picked, a bright amber banner says to check the product label before applying.
 
 ### Lawn records
 - **Mowing log** (date, height in mm, clippings) with an optional mow reminder: after a fixed number of days, or **Smart** (on the day the mowing guide predicts).
-- **Mowing guide** on Home: one line per zone with the predicted next mow day, the cut height and how often to mow right now (for example "about 2× a week"). Each grass has a home-lawn cut height guide (couch 20–30 mm, buffalo 35–50, zoysia 25–40, kikuyu 30–40, ryegrass 40–50, Kentucky bluegrass 45–65, tall fescue 50–75) and you can set your own cut height in Settings or per zone. The next mow follows the one-third rule (mow before the grass reaches 1.5× the last cut). Daily growth is estimated from growth potential and the PGR regulation % (about half the growth at peak suppression); the growth rates are estimates, so treat the day as a guide. Before heat runs (2+ days over 35°C, 30°C for cool-season grass), frost, or in slow cool-season growth, the guide suggests raising the cut by about 20%. The Log mow dialog shows the suggested height, and Logs > Mowing shows the guide's gap next to your typical gap.
+- **Mowing guide**: the Today card shows the predicted mow day and cut height for each zone. Each grass has a home-lawn cut height guide (couch 20–30 mm, buffalo 35–50, zoysia 25–40, kikuyu 30–40, ryegrass 40–50, Kentucky bluegrass 45–65, tall fescue 50–75) and you can set your own cut height in Settings or per zone. The next mow follows the one-third rule (mow before the grass reaches 1.5× the last cut). Daily growth is estimated from growth potential and the PGR regulation % (about half the growth at peak suppression); the growth rates are estimates, so treat the day as a guide. Before heat runs (2+ days over 35°C, 30°C for cool-season grass), frost, or in slow cool-season growth, the guide suggests raising the cut by about 20%. The Log mow dialog shows the suggested height, and Logs > Mowing shows the guide's gap next to your typical gap.
 - **Irrigation log** (mm).
-- **Irrigation scheduler**: a daily soil-water bucket for each zone. It loses ET₀ × 0.6 (warm-season) or × 0.8 (cool-season) each day and gains rain (2 mm or more, and 60%+ chance for forecasts) and logged irrigation. When the root zone is half dry it says "Water X mm on <day>", enough to fill it back up, using the 16-day forecast. It waits when rain due in the next two days will do the job. Each zone has a soil type (sandy, loam or clay sets the bucket size), an optional sprinkler rate (shows minutes) and optional watering days. The Home tile shows the next watering, 7 day dots and a **Done** button that logs it; tap it for the 14-day plan. Trends > History shows the plan for the next 7 days. A morning reminder (default 6 am) goes out on watering days.
+- **Irrigation scheduler**: a daily soil-water bucket for each zone. It loses ET₀ × 0.6 (warm-season) or × 0.8 (cool-season) each day and gains rain (2 mm or more, and 60%+ chance for forecasts) and logged irrigation. When the root zone is half dry it says "Water X mm on <day>", enough to fill it back up, using the 16-day forecast. It waits when rain due in the next two days will do the job. Each zone has a soil type (sandy, loam or clay sets the bucket size), an optional sprinkler rate (shows minutes) and optional watering days. The Home tile shows the next watering, 7 day dots and a **Done** button that logs it; tap it for the 14-day plan. Trends > History shows the plan for the next 7 days. Watering days are in the Today card and the morning summary.
 - **Photos** on any entry, from the gallery or the camera.
 - **Calendar** of everything logged plus upcoming due dates. With more than one zone, each entry for the picked day has a small tag with the zone name and its Home gauge colour.
 - **Lawn report**: tap **Create report** at the top of Logs (or the report icon on Trends and Logs) to make a professional PDF to share. Pick the dates (last 30 days, this month, this season, last 90 days, year to date or custom), all areas or one zone, and tick the sections you want: summary tiles and highlights, PGR program, inputs, nitrogen budget, mowing, weather (vs the 10-year normal), irrigation and water balance (rain + irrigation vs ET₀), spray record (wind, temperature and rain on each spray day), costs, photos, what's coming up and your notes. Options: compare with the same dates last year, break down by area, Detailed / One page / Table only, and a title, "prepared by" and "prepared for". Preview it, then share it through the phone's share sheet or save it on the iPad.
-- **Season planner** (Logs > Planner): a 12-month program (September to August) of PGR window, fertiliser, pre-emergent and wetting agent, with a month grid, a one-tap starter program for your grass that fits your N budget, pre-emergent dates that follow soil temperature (13 °C spring, 21 °C autumn), planned items on the Calendar and in Upcoming with a **Log it** button, and a reminder 3 days before each one.
+- **Season planner** (Logs > Planner): a 12-month program (September to August) of PGR window, fertiliser, pre-emergent and wetting agent, with a month grid, a one-tap starter program for your grass that fits your N budget, pre-emergent dates that follow soil temperature (13 °C spring, 21 °C autumn), planned items on the Calendar and the Today card with a **Log it** button.
 - **Lawn zones** (for example front and back), each with its own area, PGR cycle, logs and reminders. Trends and Logs open on **All areas** (every zone together); pick a zone from the drop-down under the heading to see just that one.
 
 ### Seasonal and weather
@@ -79,7 +82,7 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 - **Live rain radar** (free Windy embed) at the bottom of Home, centred on your location with about 250 km each way, with a full-screen view.
 
 ### App
-- Daily notifications at a time you choose, plus a **home-screen widget** (PGR %, next reapply, next spray light).
+- **One morning summary** at a time you choose, with the day's jobs and any warnings and nothing on a day with nothing to do, plus a **home-screen widget** (PGR %, next reapply, next spray light).
 - Light, dark or system theme, with optional Material You colour.
 - **Backup**: a .zip with photos (manual export/restore), plus optional weekly automatic backups to a folder (keeps the latest 4).
 

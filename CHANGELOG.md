@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.27
+**A Today card at the top of Home**
+- **What to do today, for every zone, in one list**: watering, mowing, PGR, products and planner items, then the next 7 days. Tap **Log it** (or **Done** for watering) and the log opens already filled in. A mow due on two zones is one job and logs both.
+- **Bin**: removes a job this time only. Mowing, PGR and products come back one normal interval later, watering comes back tomorrow if it's still needed, and a planner item goes from the list but stays in your planner. Nothing is deleted from your logs, and **Undo** puts it straight back.
+- **Reschedule**: pick one of three suggested days with the forecast for each, or any other date. The job and its reminder move to that day. Undo works here too.
+- Jobs you remove or move on the phone also change on the iPad, and the other way round.
+- **Heat and frost are taken into account.** If PGR, fertiliser or a herbicide falls due in a hot or frosty spell, the job moves to the first clear day and says why. If there's no clear day yet, it says to hold off.
+- Spray jobs say whether today has a good window, or when the next one is. Jobs also say when there isn't enough product in the shed.
+
+**One notification a day**
+- **A single morning summary** with the day's jobs and any warnings replaces the separate notifications. Nothing is sent on a day with nothing to do. Choose the time in Settings > Notifications > **Morning summary time**.
+- Warnings that last several days, low stock and seasonal timing only trigger a summary once.
+- The separate watering time and the good spray window alert are gone, because both are in the summary.
+- iPad notifications need the send-reminders function pasted into Supabase again (docs/IPAD-SETUP.md).
+
+**A shorter Home**
+- The PGR gauge is smaller. The Mowing and Upcoming cards and the clash warnings on Stress watch are gone, because the Today card covers them. **All reminders** opens the full list in Logs.
+
 ## 2.26
 A reliability update. There are no new screens.
 
