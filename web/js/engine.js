@@ -138,13 +138,13 @@ export const RATE_UNITS = ['g/m²', 'kg/100 m²', 'kg total', 'mL/100 m²', 'L/1
 
 // ---------------- AppData helpers ----------------
 export function emptyData() {
-  return { version: 1, settings: { ...DEFAULT_SETTINGS }, primo: [], mows: [], inputs: [], water: [], notified: [], zones: [], products: [], plan: [] };
+  return { version: 1, settings: { ...DEFAULT_SETTINGS }, primo: [], mows: [], inputs: [], water: [], notified: [], zones: [], products: [], plan: [], marks: [] };
 }
 export function normalise(d) {
   const e = emptyData();
   const out = { ...e, ...(d || {}) };
   out.settings = { ...DEFAULT_SETTINGS, ...(d && d.settings || {}) };
-  for (const k of ['primo', 'mows', 'inputs', 'water', 'zones', 'products', 'notified', 'plan']) if (!Array.isArray(out[k])) out[k] = [];
+  for (const k of ['primo', 'mows', 'inputs', 'water', 'zones', 'products', 'notified', 'plan', 'marks']) if (!Array.isArray(out[k])) out[k] = [];
   return out;
 }
 /** Zones in use. A zone deleted in Settings stays in d.zones with removed = true, so its old logs keep their name and area. */
@@ -159,6 +159,15 @@ export function removeZone(d, id) {
   if (!left.length || left.length === zoneList(d).length) return d;
   return { ...d, zones: all, plan: (d.plan || []).filter(p => p.zoneId !== id),
     settings: { ...d.settings, selectedZoneId: d.settings.selectedZoneId === id ? left[0].id : d.settings.selectedZoneId } };
+}
+// Marks record what was done to a job on the Today card: { id, key, date, on }. date = the day it was moved to, or '' when it
+// was removed for this time; on = the day that was done. A job's key names the log it follows, so a new log starts clean.
+export const markFor = (d, key) => (d.marks || []).reduce((b, m) => (m.key === key && (!b || m.id > b.id) ? m : b), null);
+export const clearMarks = (d, keys) => ({ ...d, marks: (d.marks || []).filter(m => !keys.includes(m.key)) });
+/** Moves jobs to `date`, or removes them for this time when date is ''. Marks over a year old are dropped. */
+export function setMarks(d, keys, date, on) {
+  const base = newId();
+  return { ...d, marks: [...clearMarks(d, keys).marks.filter(m => m.on >= addDays(on, -400)), ...keys.map((key, i) => ({ id: base + i, key, date, on }))] };
 }
 export function currentZone(d) { const z = zoneList(d); return z.find(x => x.id === d.settings.selectedZoneId) || z[0]; }
 export function multiZone(d) { return d.zones.filter(z => !z.removed).length > 1; }
@@ -712,19 +721,6 @@ export const Stress = {
     for (let d = from; d <= end; d = addDays(d, 1)) if (!Stress.clash(h, d, days)) return d;
     return null;
   },
-  /** clashes() for every zone, with zones that share one merged: [{ ...clash, zones: [names] }] (empty names = whole lawn). */
-  clashesAll(engine, all) {
-    const zs = zoneList(all), by = new Map();
-    for (const z of zs) {
-      const data = forZone(all, z);
-      for (const c of Stress.clashes(engine, data, Stress.forecast(engine, data.settings))) {
-        const k = [c.hold.id, c.what, c.due, c.day.date, c.nextClear].join('|');
-        if (!by.has(k)) by.set(k, { ...c, zones: [] });
-        const o = by.get(k); if (!o.zones.includes(z.name)) o.zones.push(z.name);
-      }
-    }
-    return [...by.values()].map(c => (c.zones.length === zs.length ? { ...c, zones: [] } : c)).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
-  },
   /** Which hold applies to an input log, or null when it isn't affected. */
   holdOf(category, form) {
     const c = categoryOf(category).name;
@@ -735,24 +731,6 @@ export const Stress = {
   },
   list(holds) { const l = holds.map(h => h.label); return l.length <= 1 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]; },
   why(d) { const w = []; if (d.heat && d.tMax != null) w.push(`${Math.round(d.tMax)}°C high`); if (d.frost && d.tMin != null) w.push(`${Math.round(d.tMin)}°C low (frost)`); return w.join(', '); },
-  /** PGR and input due dates (in the next 14 days) that clash with a stress day. */
-  clashes(engine, data, days) {
-    if (!days.length) return [];
-    const e = engine.forSettings(data.settings);
-    const today = e.today, horizon = addDays(today, 13);
-    const end = e.forecastEnd ? addDays(e.forecastEnd, -Stress.AFTER_DAYS) : null;
-    const out = [];
-    const check = (h, what, date) => {
-      if (!date || date > horizon) return;
-      const due = date < today ? today : date;
-      const c = Stress.clash(h, due, days);
-      if (c) out.push({ hold: h, what, due, day: c, nextClear: Stress.nextClear(h, due, days, end) });
-    };
-    const cycle = e.cycle(data);
-    if (cycle.last) check(Hold.PGR, 'PGR', cycle.predicted);
-    for (const d of e.activeDues(data)) { const h = Stress.holdOf(d.entry.category, d.entry.form); if (h) check(h, d.entry.product, d.date); }
-    return out.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
-  },
 };
 // ---------------- disease risk ----------------
 export const Risk = {
@@ -876,7 +854,7 @@ export function diseaseAlerts(all, wx, today) {
     let st = i; while (st > 0 && days[st - 1].level === Risk.HIGH) st--;
     const d = days[i];
     const when = d.date === today ? 'today' : d.date === addDays(today, 1) ? 'tomorrow' : `from ${fmt.pretty(d.date)}`;
-    out.push({ key: `disease-${disease.id}-${days[st].date}`, title: `${disease.name} risk high ${when}`, body: `${d.why}. ${disease.todo[0]}` });
+    out.push({ key: `disease-${disease.id}-${days[st].date}`, title: `${disease.name} risk high ${when}`, why: d.why, todo: disease.todo[0] });
   }
   return out;
 }
@@ -973,96 +951,6 @@ export function mowPlan(engine, data, targetMm) {
   return { ...base, heightNowMm: nowH, mowAtMm: mowAt, next, nextSrc };
 }
 export const mowDue = (p, today) => p.next != null && p.next <= today;
-export const mowPlans = (engine, all) => zoneList(all).map(z => [z, mowPlan(engine, forZone(all, z), targetHeight(all, z))]);
-
-// ---------------- reminders (port of DailyCheckWorker.check) ----------------
-/**
- * Returns the reminders that apply today, each with a stable key so it is only sent once.
- * nowLocal = "YYYY-MM-DDTHH:mm" at the lawn.
- */
-export function checkReminders(all, wx, nowLocal) {
-  const s = all.settings;
-  const today = nowLocal.slice(0, 10);
-  const engine = new Engine(wx, s, today);
-  const out = []; const seen = new Set();
-  const once = (key, title, body) => { if (!seen.has(key)) { seen.add(key); out.push({ key, title, body }); } };
-  let primoSoonAny = false, liquidSoonAny = false;
-  const heatHolds = [], frostHolds = []; // due applications that clash with tomorrow's heat or frost
-  const multi = multiZone(all);
-  for (const z of zoneList(all)) {
-    const data = forZone(all, z);
-    const pre = multi ? `${z.name}: ` : '';
-    const sfx = entryZone => (multi && entryZone === ALL_ZONES ? '' : multi ? `-z${z.id}` : '');
-    if (s.primoNotify) {
-      const c = engine.cycle(data);
-      if (c.last && !c.paused) {
-        const pct = Math.trunc(c.fraction * 100);
-        const predicted = c.predicted ? fmt.pretty(c.predicted) : 'soon';
-        if (c.fraction >= 1) once(`primo-due-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}Time to reapply PGR`,
-          `${Math.trunc(c.gddSince)} of ${Math.trunc(c.threshold)} GDD since ${fmt.pretty(c.last.date)}. Reapply now to avoid rebound growth.`);
-        else if (pct >= s.warnPercent) once(`primo-warn-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}PGR reapply coming up`,
-          `${pct}% of the interval used (${Math.trunc(c.gddSince)}/${Math.trunc(c.threshold)} GDD). Predicted reapply: ${predicted}.`);
-        if (c.predicted && c.predicted <= addDays(today, 3)) primoSoonAny = true;
-      }
-    }
-    const dues = engine.activeDues(data);
-    if (dues.some(d => d.entry.form === InputForm.LIQUID && d.date && d.date <= addDays(today, 3))) liquidSoonAny = true;
-    if (s.inputNotify) for (const d of dues) {
-      if (d.date && d.date <= today) once(`input-${d.entry.id}${sfx(d.entry.zoneId ?? 0)}`, `${pre}${d.entry.product} is due again`,
-        `Last applied ${fmt.pretty(d.entry.date)} at ${num(d.entry.rate)} ${d.entry.rateUnit}. ${d.basis}.`);
-    }
-    if (s.stressAlerts && engine.hasWeather) {
-      const tmr = addDays(today, 1);
-      for (const c of Stress.clashes(engine, data, Stress.forecast(engine, data.settings))) {
-        if (c.day.date !== tmr || c.due > addDays(today, 3)) continue;
-        const due = c.due === today ? 'due today' : c.due === tmr ? 'due tomorrow' : `due ${fmt.pretty(c.due)}`;
-        const wait = c.nextClear ? `wait until ${fmt.pretty(c.nextClear)}` : 'hold off until the forecast clears';
-        (c.day.heat ? heatHolds : frostHolds).push(`${pre}${c.what} is ${due}, so ${wait}.`);
-      }
-    }
-    if (s.mowReminderSmart) {
-      const p = mowPlan(engine, data, targetHeight(all, z));
-      if (p.last && mowDue(p, today)) once(`mow-smart-${p.last.id}${sfx(p.last.zoneId ?? 0)}`, `${pre}Time to mow`,
-        `The grass is about ${Math.round(p.heightNowMm)} mm. Mow back to ${num(p.raiseToMm ?? p.targetMm)} mm, taking off no more than a third.`);
-    } else if (s.mowReminderDays > 0) {
-      const m = latest(data.mows);
-      if (m) { const days = daysBetween(m.date, today); if (days >= s.mowReminderDays) once(`mow-${m.id}${sfx(m.zoneId ?? 0)}`, `${pre}Time to mow`, `It's been ${days} days since you mowed at ${num(m.heightMm)} mm.`); }
-    }
-  }
-  if (s.inputNotify) for (const [p, st] of shedList(all)) {
-    if (st.status === StockStatus.OUT) once(stockAlertKey(p, st), `Out of ${p.name}`,
-      `Your logs have used up the ${p.name} in the shed. Tap Bought more on the product once you've restocked.`);
-    else if (st.status === StockStatus.LOW) once(stockAlertKey(p, st), `Running low: ${p.name}`,
-      `${fmtAmount(Math.max(0, st.left), p.packUnit || 'kg')} left in the shed, below your warning level of ${fmtAmount(st.warnAt, p.packUnit || 'kg')}.`);
-  }
-  // Season planner: 3 days before each planned item (and on the day).
-  if (s.inputNotify) for (const r of planReminders(engine, all)) once(r.key, r.title, r.body);
-  if ((s.weatherAlerts || heatHolds.length || frostHolds.length) && engine.hasWeather) {
-    const t = engine.day(addDays(today, 1));
-    if (t.src !== Src.NORMAL) {
-      const frostAt = s.stressAlerts ? (s.frostC ?? DEFAULT_SETTINGS.frostC) : 1;
-      const extra = l => l.map(x => ' ' + x).join('');
-      if (t.tMin != null && ((s.weatherAlerts && t.tMin <= frostAt) || frostHolds.length)) once(`frost-${t.date}`, 'Frost likely tomorrow', `Forecast low of ${Math.trunc(t.tMin)}°C. Keep foot and mower traffic off frosted turf until it thaws.${extra(frostHolds)}`);
-      if (t.tMax != null && ((s.weatherAlerts && t.tMax >= 38) || heatHolds.length)) once(`heat-${t.date}`, 'Heat stress day tomorrow', `Forecast high of ${Math.trunc(t.tMax)}°C. Check irrigation and avoid spraying in the heat of the day.${extra(heatHolds)}`);
-      if (s.weatherAlerts && t.rain != null && t.rain >= 10 && primoSoonAny) once(`rain-${t.date}`, 'Heavy rain forecast tomorrow', `${Math.trunc(t.rain)} mm forecast. Your PGR reapplication is due within 3 days, so consider timing it around the rain.`);
-    }
-  }
-  if (s.soilAlerts && engine.hasWeather) {
-    const t = engine.soilTiming(s.latitude);
-    if (t && t.active && t.alertKey) once(t.alertKey, t.title, t.body);
-  }
-  if (s.diseaseAlerts !== false && engine.hasWeather) for (const a of diseaseAlerts(all, wx, today)) once(a.key, a.title, a.body);
-  if (s.sprayAlerts && (primoSoonAny || liquidSoonAny)) {
-    const good = nextGood(sprayWindows(wx, s, 2, nowLocal));
-    if (good) {
-      const what = primoSoonAny ? 'PGR' : 'your liquid application';
-      const day = good.date === today ? 'Today' : 'Tomorrow';
-      once(`spray-${good.date}-${good.morning}`, `Good spray window: ${day} ${good.label}`,
-        `Light wind (${good.maxWind != null ? Math.trunc(good.maxWind) : '?'} km/h) and no rain expected. A good time for ${what}.`);
-    }
-  }
-  return out;
-}
 
 // ---------------- weather (Open-Meteo, no key) ----------------
 const DAILY = 'temperature_2m_max,temperature_2m_min,precipitation_sum,et0_fao_evapotranspiration';
@@ -1240,24 +1128,6 @@ export function mergeUpcoming(dues, planned) {
     if (hit) hit.plan = p; else rest.push(p);
   }
   return { dues: out, planned: rest };
-}
-export function planTitle(p) { return p.kind === 'PGR' ? 'PGR window opens' : planKind(p).label + (p.product ? `: ${p.product}` : ''); }
-export function planReminders(engine, all) {
-  const out = []; const multi = multiZone(all);
-  for (const d of planDues(engine, all, 3, 0)) {
-    const p = d.item; const k = planKind(p);
-    const pre = multi ? `${zoneName(all, p.zoneId ?? 0)}: ` : '';
-    const n = daysBetween(engine.today, d.date);
-    const when = n === 0 ? 'today' : n === 1 ? 'tomorrow' : `on ${fmt.pretty(d.date)}`;
-    let body;
-    if (p.kind === 'PGR') body = `Your PGR window opens ${when}. Log your first application when you spray and the GDD model takes it from there.`;
-    else {
-      const what = p.rate > 0 ? `${p.product || k.label} at ${num(p.rate, 3)} ${p.rateUnit}` : p.nKg > 0 ? `${k.label.toLowerCase()} (${num(p.nKg, 3)} kg N/100 m²)` : k.label.toLowerCase();
-      body = `Planned ${when}: ${what}.${d.basis ? ` ${d.basis}.` : ''} Tap Log it in Logs > Planner when it's done.`;
-    }
-    out.push({ key: `plan-${p.id}-${d.date}`, title: `${pre}${k.label} ${p.kind === 'PGR' ? 'opens' : 'planned'} ${when}`, body });
-  }
-  return out;
 }
 /** A new input entry for logging a planned item today (no reminder of its own: the plan has the next one). */
 export function planToEntry(p, today) {

@@ -1,9 +1,9 @@
 // Maps app data to cloud records and back. Shared by the web app and the reminder function.
-// Each record is { kind, id, data }. Kinds: settings, zone, product, primo, mow, input, water.
+// Each record is { kind, id, data }. Kinds: settings, zone, product, primo, mow, input, water, plan, mark.
 // The Android app uses the same kinds and field names (see Cloud.kt).
 import { DEFAULT_SETTINGS, DEVICE_SETTINGS, emptyData } from './engine.js';
 
-export const LIST_KINDS = { zone: 'zones', product: 'products', primo: 'primo', mow: 'mows', input: 'inputs', water: 'water', plan: 'plan' };
+export const LIST_KINDS = { zone: 'zones', product: 'products', primo: 'primo', mow: 'mows', input: 'inputs', water: 'water', plan: 'plan', mark: 'marks' };
 
 export function sharedSettings(s) {
   const o = {};

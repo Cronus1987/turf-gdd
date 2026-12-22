@@ -211,36 +211,6 @@ fun mergeUpcoming(dues: List<Due>, planned: List<PlanDue>): Pair<List<UpcomingDu
     return out to rest
 }
 
-/** Title for a planned item, e.g. "Fertiliser: Sir Walter Fert" or "PGR window opens". */
-fun PlanItem.title(): String = when (planKind) {
-    PlanKind.PGR -> "PGR window opens"
-    else -> planKind.label + (product.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "")
-}
-
-/** A reminder three days before (and on the day of) each planned item. Key, title, text. */
-fun Engine.planReminders(all: AppData): List<Triple<String, String, String>> {
-    val out = ArrayList<Triple<String, String, String>>()
-    for (d in planDues(all, aheadDays = 3, backDays = 0)) {
-        val p = d.item
-        val pre = if (all.multiZone) "${all.zoneName(p.zoneId)}: " else ""
-        val n = ChronoUnit.DAYS.between(today, d.date)
-        val whenTxt = when (n) { 0L -> "today"; 1L -> "tomorrow"; else -> "on ${d.date.format(dFmt)}" }
-        val body = when (p.planKind) {
-            PlanKind.PGR -> "Your PGR window opens $whenTxt. Log your first application when you spray and the GDD model takes it from there."
-            else -> {
-                val what = if (p.rate > 0) "${p.product.ifBlank { p.planKind.label }} at ${trimNum(p.rate)} ${p.rateUnit}"
-                    else if (p.nKg > 0) "${p.planKind.label.lowercase()} (${trimNum(p.nKg)} kg N/100 m²)" else p.planKind.label.lowercase()
-                "Planned $whenTxt: $what." + (d.basis?.let { " $it." } ?: "") + " Tap Log it in Logs > Planner when it's done."
-            }
-        }
-        val title = "$pre${p.planKind.label} " + (if (p.planKind == PlanKind.PGR) "opens $whenTxt" else "planned $whenTxt")
-        out += Triple("plan-${p.id}-${d.date}", title, body)
-    }
-    return out
-}
-
-private fun trimNum(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.3f".format(v).trimEnd('0').trimEnd('.')
-
 /** A new input entry for logging a planned item today (its own reminder is off, because the plan has the next one). */
 fun PlanItem.toEntry(today: LocalDate): InputEntry {
     val k = planKind

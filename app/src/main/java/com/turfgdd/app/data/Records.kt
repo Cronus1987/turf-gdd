@@ -18,7 +18,7 @@ import java.security.MessageDigest
 object Records {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true; isLenient = true }
     private val DEVICE_SETTINGS = setOf("themeMode", "dynamicColor", "autoBackup", "backupTreeUri", "lastAutoBackup", "selectedZoneId")
-    private val LIST_KINDS = listOf("zone", "product", "primo", "mow", "input", "water", "plan")
+    private val LIST_KINDS = listOf("zone", "product", "primo", "mow", "input", "water", "plan", "mark")
 
     private fun sha(s: String): String =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
@@ -53,6 +53,7 @@ object Records {
         d.inputs.forEach { m["input/${it.id}"] = json.encodeToJsonElement(it) }
         d.water.forEach { m["water/${it.id}"] = json.encodeToJsonElement(it) }
         d.plan.forEach { m["plan/${it.id}"] = json.encodeToJsonElement(it) }
+        d.marks.forEach { m["mark/${it.id}"] = json.encodeToJsonElement(it) }
         return m
     }
 
@@ -75,6 +76,7 @@ object Records {
             "input" -> d.copy(inputs = d.inputs.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<InputEntry>(data)))
             "water" -> d.copy(water = d.water.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<WaterEntry>(data)))
             "plan" -> d.copy(plan = d.plan.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<PlanItem>(data)))
+            "mark" -> d.copy(marks = d.marks.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<Mark>(data)))
             else -> d
         }
     }

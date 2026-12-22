@@ -23,9 +23,6 @@ data class StressDay(
     val holds: List<Hold>,
 )
 
-/** A due application that clashes with a stress day, and the first clear day to apply instead (null = none in the forecast). */
-data class StressClash(val hold: Hold, val what: String, val due: LocalDate, val day: StressDay, val nextClear: LocalDate?)
-
 /**
  * Heat and frost stress rules. Herbicide labels warn against spraying stressed turf in hot weather, the PGR label against
  * stressed or dormant turf, and foliar N and iron burn in the heat. Stress on the day of application or the
@@ -96,41 +93,4 @@ object Stress {
         if (d.heat && d.tMax != null) add("${Math.round(d.tMax)}°C high")
         if (d.frost && d.tMin != null) add("${Math.round(d.tMin)}°C low (frost)")
     }.joinToString(", ")
-
-    /** PGR and input due dates (from the next 14 days) that clash with a stress day. */
-    fun clashes(engine: Engine, data: com.turfgdd.app.data.AppData, days: List<StressDay>): List<StressClash> {
-        if (days.isEmpty()) return emptyList()
-        val e = engine.forSettings(data.settings)
-        val today = e.today
-        val horizon = today.plusDays(13)
-        val end = e.forecastEnd?.minusDays(AFTER_DAYS)
-        val out = mutableListOf<StressClash>()
-        fun check(h: Hold, what: String, date: LocalDate?) {
-            if (date == null || date.isAfter(horizon)) return
-            val due = if (date.isBefore(today)) today else date
-            val c = clash(h, due, days) ?: return
-            out += StressClash(h, what, due, c, nextClear(h, due, days, end))
-        }
-        val cycle = e.cycle(data)
-        if (cycle.last != null) check(Hold.PGR, "PGR", cycle.predicted)
-        e.activeDues(data).forEach { d ->
-            holdOf(d.entry.category, d.entry.form)?.let { check(it, d.entry.product, d.date) }
-        }
-        return out.sortedBy { it.due }
-    }
-
-    /** [clashes] for every zone, with zones that share one merged. Empty zone names = the whole lawn. */
-    fun clashesAll(engine: Engine, all: com.turfgdd.app.data.AppData): List<Pair<StressClash, List<String>>> {
-        val zs = all.zoneList()
-        val by = LinkedHashMap<StressClash, LinkedHashSet<String>>()
-        for (z in zs) {
-            val data = all.forZone(z)
-            // A warm and a cool-season zone hold different things on the same day, so only the day is compared.
-            clashes(engine, data, forecast(engine, data.settings)).forEach { c ->
-                val k = by.keys.firstOrNull { it.hold == c.hold && it.what == c.what && it.due == c.due && it.day.date == c.day.date && it.nextClear == c.nextClear } ?: c
-                by.getOrPut(k) { LinkedHashSet() } += z.name
-            }
-        }
-        return by.map { (c, names) -> c to (if (names.size == zs.size) emptyList() else names.toList()) }.sortedBy { it.first.due }
-    }
 }

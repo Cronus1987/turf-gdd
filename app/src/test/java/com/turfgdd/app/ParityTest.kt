@@ -23,7 +23,7 @@ class ParityTest {
     private fun f(v: Double?) = if (v == null) "null" else "%.3f".format(Locale.ROOT, v).let { if (it == "-0.000") "0.000" else it }
     private fun s(v: Any?) = v?.toString() ?: ""
 
-    private fun answers(data: AppData, wx: WeatherCache, today: LocalDate): List<String> {
+    private fun answers(data: AppData, wx: WeatherCache, today: LocalDate, n: Int): List<String> {
         val out = ArrayList<String>()
         fun p(k: String, v: List<Any?>) { out += "$k=" + v.joinToString(",") { s(it) } }
         fun p(k: String, v: String) { out += "$k=$v" }
@@ -47,7 +47,6 @@ class ParityTest {
         val dues = e.activeDues(view)
         p("allDues", dues.map { "${it.entry.id}:${it.date}" }.sorted())
         e.nBudget(view).let { p("allN", listOf(f(it.applied), f(it.expectedByNow))) }
-        p("clash", Stress.clashesAll(e, data).map { (c, z) -> "${c.hold.name}/${c.what}/${c.due}/${c.day.date}/${s(c.nextClear)}/${z.joinToString("+")}" }.sorted())
         val (up, rest) = mergeUpcoming(dues, e.planDues(data))
         p("upcoming", up.map { "${it.due.entry.id}>${s(it.plan?.item?.id)}" }.sorted() + rest.map { "p${it.item.id}" }.sorted())
         p("soil", e.soilTiming(-32.25)?.let { "${it.title}|${it.body}" } ?: "null")
@@ -56,8 +55,15 @@ class ParityTest {
         p("shed", shedList(data).map { (q, i) -> "${q.id}${i.status.name}${f(i.left)}${f(i.warnAt)}" })
         p("low", runningLow(data, dues.map { it.entry }).map { "${it.product.id}${f(it.need)}" }.sorted())
         p("plan", e.planDues(data).map { "${it.item.id}${it.date}" })
-        p("planReminders", e.planReminders(data).map { it.first + it.second + it.third })
-        p("waterReminders", Irrigation.reminders(data, e).map { it.key + it.title + it.body })
+        val now = LocalDateTime.parse(today.toString() + if (n % 3 != 0) "T06:30" else "T15:00")
+        val jobs = Today.jobs(data, wx, now)
+        fun line(j: Job) = listOf(j.kind.name.lowercase(), j.keys.joinToString("+"), j.date, j.title, j.detail, j.zones.joinToString("+"), j.moved, j.held, j.why,
+            if (j.kind == JobKind.WARN) "" else j.log.run { "$zoneId:${zones.joinToString("+")}:${s(entry?.id)}:${s(item?.id)}" }).joinToString("|")
+        for (j in jobs.today) p("today", line(j))
+        for (j in jobs.next) p("next", line(j))
+        p("paused", "${jobs.paused}")
+        for (j in jobs.today.filter { it.kind != JobKind.WARN }.take(3)) p("move", Today.moveOptions(data, wx, j, now).joinToString(";") { "${it.date}/${it.note}/${it.best}" })
+        for (seen in listOf(emptySet(), setOf("heat-${today.plusDays(1)}"))) p("summary", Today.summary(data, wx, seen, now)?.let { "${it.title}|${it.body}|${it.keys.joinToString("+")}" } ?: "none")
         p("spray", Spray.windows(wx, data.settings, 7, LocalDateTime.parse("${today}T12:00")).map { "${it.date}${it.morning}${it.light.name}${it.passed}" })
         return out
     }
@@ -70,7 +76,7 @@ class ParityTest {
         for (file in files) {
             val c = json.decodeFromString<Case>(file.readText())
             val web = File(dir, file.nameWithoutExtension + ".txt").readLines()
-            val phone = answers(c.data, c.wx, LocalDate.parse(c.today))
+            val phone = answers(c.data, c.wx, LocalDate.parse(c.today), file.nameWithoutExtension.toInt())
             web.indices.forEach { i -> assertEquals("lawn ${file.nameWithoutExtension} on ${c.today}", web[i], phone.getOrNull(i)) }
             assertEquals(web.size, phone.size)
         }

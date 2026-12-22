@@ -2,7 +2,7 @@
 // Each day the root zone loses the lawn's water use (ET0 x crop coefficient) and gains rain and logged irrigation.
 // When it has dried to the refill point, water enough to fill it again. Same maths as the Android app's
 // gdd/Irrigation.kt. Pure functions only, so the Supabase reminder function can reuse it.
-import { addDays, dowIndex, coolSeason, Src, num, fmt, forZone, zoneList, multiZone } from './engine.js';
+import { addDays, dowIndex, coolSeason, Src, num, fmt, markFor } from './engine.js';
 
 /** Plant-available water per mm of soil depth (FAO-56 typical values). */
 export const SOILS = [
@@ -43,6 +43,10 @@ export function waterPlan(engine, data, zone, horizon = 14) {
   const rate = zone && zone.sprinklerMmHr > 0 ? zone.sprinklerMmHr : 0;
   const logs = new Map();
   for (const w of data.water) logs.set(w.date, (logs.get(w.date) || 0) + (w.mm || 0));
+  // Watering that was moved or skipped on the Today card waits for its new day, unless the zone was watered since.
+  const mark = zone && markFor(data, `water-z${zone.id}`);
+  const hold = mark && !data.water.some(w => w.date >= mark.on && w.mm > 0) ? mark.date || addDays(mark.on, 1) : null;
+  const canWater = d => !hold || d >= hold;
   const clamp = v => Math.max(0, Math.min(b.taw, v));
   // Spin up over the last four weeks from half full.
   let D = b.raw * 0.5;
@@ -59,7 +63,7 @@ export function waterPlan(engine, data, zone, horizon = 14) {
     const logged = logs.get(d) || 0;
     const row = { date: d, mm: 0, minutes: null, logged, held: null, rain: counts(v) ? v.rain : 0, rainProb: v.rainProb ?? null, depletion: D };
     if (logged > 0) D = clamp(D - logged);
-    else if (D >= b.raw && (!allowed.length || allowed.includes(dowIndex(d)))) {
+    else if (D >= b.raw && canWater(d) && (!allowed.length || allowed.includes(dowIndex(d)) || (mark && d === mark.date))) {
       // Rain likely today or in the next two days: hold off if it brings the soil back above the refill point,
       // otherwise water only what the rain won't cover.
       let due = 0, rainDate = null;
@@ -98,19 +102,4 @@ export function planSummary(plan, today) {
   if (loggedToday && !(next && next.date === today)) sub = [`Watered ${num(loggedToday, 0)} mm today`, sub].filter(Boolean).join(' · ');
   const count = week.filter(x => x.mm > 0);
   return { title, sub, next, today: !!(next && next.date === today), loggedToday, week, totalMm: count.reduce((a, x) => a + x.mm, 0), waterings: count.length };
-}
-
-/** Watering reminders for the morning of a watering day, one per zone: [{ key, title, body }]. */
-export function waterReminders(all, engine, today) {
-  const out = [];
-  const multi = multiZone(all);
-  for (const z of zoneList(all)) {
-    const data = forZone(all, z);
-    const p = waterPlan(engine.forSettings(data.settings), data, z, 3);
-    const d = p && p.days[0];
-    if (!d || d.date !== today || !(d.mm > 0)) continue;
-    out.push({ key: `water-${today}${multi ? `-z${z.id}` : ''}`, title: `${multi ? `${z.name}: w` : 'W'}ater ${num(d.mm, 0)} mm today`,
-      body: `The soil has dried to the refill point and no useful rain is due.${d.minutes ? ` That's about ${minLabel(d.minutes)} at ${num(p.rate, 1)} mm/h.` : ''} Tap Done on Home once you've watered.` });
-  }
-  return out;
 }

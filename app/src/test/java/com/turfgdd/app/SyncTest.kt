@@ -63,6 +63,19 @@ class SyncTest {
         assertEquals(35.0, Records.merge(mine, listOf(row("settings/main", cloud)), s, null, false, true, old).data.settings.pgrHeatC, 0.0)
     }
 
+    @Test fun movedAndRemovedJobsSyncAndUndo() {
+        val on = java.time.LocalDate.parse("2026-12-20")
+        val moved = lawn.setMarks(listOf("mow-2-z1"), on.plusDays(2), on)
+        val m = Records.merge(lawn, rows(moved), snap(lawn), "2026-12-19T00:00:00Z", first = false)
+        assertEquals("2026-12-22", m.data.markFor("mow-2-z1")!!.date)
+        val removed = m.data.setMarks(listOf("mow-2-z1"), null, on) // the latest choice replaces the earlier one
+        assertEquals(listOf(""), removed.marks.map { it.date })
+        val undone = m.data.clearMarks(listOf("mow-2-z1"))
+        assertNull(undone.markFor("mow-2-z1"))
+        assertNull(Records.changes(undone, m.snap, false).values.single()) // undo reaches the other device as a delete
+        assertTrue(removed.setMarks(listOf("x"), null, on.plusDays(401)).marks.none { it.key == "mow-2-z1" })
+    }
+
     @Test fun zonesSavedByOlderVersionsDontLookEdited() {
         assertFalse("removed" in Records.toRecords(lawn)["zone/1"]!!.jsonObject)
         assertTrue("removed" in Records.toRecords(lawn.copy(zones = listOf(lawn.zones[0].copy(removed = true))))["zone/1"]!!.jsonObject)

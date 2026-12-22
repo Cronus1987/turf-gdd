@@ -79,6 +79,10 @@ object Irrigation {
         val rate = z?.sprinklerMmHr?.takeIf { it > 0 } ?: 0.0
         val logs = HashMap<LocalDate, Double>()
         data.water.forEach { w -> val d = LocalDate.parse(w.date); logs[d] = (logs[d] ?: 0.0) + w.mm }
+        // Watering that was moved or skipped on the Today card waits for its new day, unless the zone was watered since.
+        val mark = z?.let { data.markFor("water-z${it.id}") }
+        val movedTo = mark?.date?.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) }
+        val hold = mark?.takeIf { m -> data.water.none { it.date >= m.on && it.mm > 0 } }?.let { movedTo ?: LocalDate.parse(it.on).plusDays(1) }
         fun clamp(v: Double) = max(0.0, min(b.taw, v))
         var dep = b.raw * 0.5
         var d = today.minusDays(28)
@@ -98,7 +102,7 @@ object Irrigation {
             val rain = counted(e, v)
             var row = PlanDay(d, logged = logged, rain = rain, depletion = dep)
             if (logged > 0) dep = clamp(dep - logged)
-            else if (dep >= b.raw && (allowed.isEmpty() || (d.dayOfWeek.value - 1) in allowed)) {
+            else if (dep >= b.raw && (hold == null || !d.isBefore(hold)) && (allowed.isEmpty() || (d.dayOfWeek.value - 1) in allowed || d == movedTo)) {
                 // Rain likely today or in the next two days: hold off if it brings the soil back above the refill
                 // point, otherwise water only what the rain won't cover.
                 var due = 0.0; var rainDate: LocalDate? = null
@@ -128,7 +132,7 @@ object Irrigation {
     }
     fun minLabel(m: Int) = if (m >= 90) "${m / 60} h${if (m % 60 != 0) " ${m % 60} min" else ""}" else "$m min"
     private fun n0(v: Double) = v.roundToInt().toString()
-    private fun n1(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(v)
+    fun n1(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else java.math.BigDecimal(v).setScale(1, java.math.RoundingMode.HALF_UP).toPlainString()
 
     fun summary(p: WaterPlan?, today: LocalDate): PlanSummary? {
         if (p == null) return null
@@ -147,22 +151,5 @@ object Irrigation {
         if (loggedToday > 0 && next?.date != today) sub = listOfNotNull("Watered ${n0(loggedToday)} mm today", sub).joinToString(" · ")
         val w = week.filter { it.mm > 0 }
         return PlanSummary(title, sub, next, next?.date == today, loggedToday, week, w.sumOf { it.mm }, w.size)
-    }
-
-    data class Reminder(val key: String, val title: String, val body: String)
-
-    /** Watering reminders for the morning of a watering day, one per zone. */
-    fun reminders(all: AppData, e: Engine): List<Reminder> {
-        val today = e.today
-        return all.zoneList().mapNotNull { z ->
-            val data = all.forZone(z)
-            val p = plan(e, data, z, 3) ?: return@mapNotNull null
-            val d = p.days.firstOrNull()?.takeIf { it.date == today && it.mm > 0 } ?: return@mapNotNull null
-            Reminder("water-$today${if (all.multiZone) "-z${z.id}" else ""}",
-                "${if (all.multiZone) "${z.name}: w" else "W"}ater ${d.mm} mm today",
-                "The soil has dried to the refill point and no useful rain is due." +
-                    (d.minutes?.let { " That's about ${minLabel(it)} at ${n1(p.rate)} mm/h." } ?: "") +
-                    " Tap Done on Home once you've watered.")
-        }
     }
 }

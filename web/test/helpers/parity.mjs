@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import * as E from '../../js/engine.js';
 import * as I from '../../js/irrigation.js';
+import * as T from '../../js/today.js';
 import { climate, weather, lawn } from './lawns.mjs';
 
 const dir = process.argv[2];
@@ -11,7 +12,7 @@ fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive:
 const days = climate('2014-01-01', '2028-12-31');
 const f = v => (v == null ? 'null' : v.toFixed(3));
 
-export function answers(data, wx, today) {
+export function answers(data, wx, today, n) {
   const out = []; const p = (k, v) => out.push(`${k}=${v}`);
   const e = new E.Engine(wx, data.settings, today);
   for (const zn of E.zoneList(data)) {
@@ -28,7 +29,6 @@ export function answers(data, wx, today) {
   const view = E.forView(data, E.ALL_ZONES), dues = e.activeDues(view);
   p('allDues', dues.map(x => `${x.entry.id}:${x.date}`).sort());
   const allN = e.nBudget(view); p('allN', [f(allN.applied), f(allN.expectedByNow)]);
-  p('clash', E.Stress.clashesAll(e, data).map(x => [x.hold.id, x.what, x.due, x.day.date, x.nextClear, x.zones.join('+')].join('/')).sort());
   const up = E.mergeUpcoming(dues, E.planDues(e, data));
   p('upcoming', [...up.dues.map(x => `${x.entry.id}>${x.plan ? x.plan.item.id : ''}`).sort(), ...up.planned.map(x => `p${x.item.id}`).sort()]);
   const st = e.soilTiming(-32.25); p('soil', st && `${st.title}|${st.body}`);
@@ -37,17 +37,32 @@ export function answers(data, wx, today) {
   p('shed', E.shedList(data).map(([q, s]) => q.id + s.status + f(s.left) + f(s.warnAt)));
   p('low', E.runningLow(data, dues.map(x => x.entry)).map(x => x.product.id + f(x.need)).sort());
   p('plan', E.planDues(e, data).map(x => x.item.id + x.date));
-  p('planReminders', E.planReminders(e, data).map(x => x.key + x.title + x.body));
-  p('waterReminders', I.waterReminders(data, e, today).map(x => x.key + x.title + x.body));
+  const now = `${today}T${n % 3 ? '06:30' : '15:00'}`, jobs = T.lawnJobs(data, wx, now);
+  const line = j => [j.kind, j.keys.join('+'), j.date, j.title, j.detail, (j.zones || []).join('+'), !!j.moved, !!j.held, j.why || '', j.log ? `${j.log.zoneId}:${j.log.zones.join('+')}:${j.log.entry ? j.log.entry.id : ''}:${j.log.item ? j.log.item.id : ''}` : ''].join('|');
+  for (const j of jobs.today) p('today', line(j));
+  for (const j of jobs.next) p('next', line(j));
+  p('paused', jobs.paused);
+  for (const j of jobs.today.filter(x => x.kind !== 'warn').slice(0, 3)) p('move', T.moveOptions(data, wx, now, j).map(o => `${o.date}/${o.note}/${o.best}`).join(';'));
+  for (const seen of [[], [`heat-${E.addDays(today, 1)}`]]) { const m = T.morningSummary(data, wx, now, new Set(seen)); p('summary', m ? `${m.title}|${m.body}|${m.keys.join('+')}` : 'none'); }
   p('spray', E.sprayWindows(wx, data.settings, 7, `${today}T12:00`).map(x => x.date + x.morning + x.light.id + x.passed));
   return out;
+}
+
+/** Moves or removes some of the jobs, today or a few days ago, the way the bin and Reschedule do. */
+function addMarks(data, wx, today, n) {
+  if (n % 4 === 0) return;
+  const on = E.addDays(today, -(n % 3)), jobs = T.lawnJobs(data, wx, `${on}T06:30`);
+  const all = [...jobs.today, ...jobs.next].filter(j => j.kind !== 'warn' || j.why);
+  all.forEach((j, i) => { if ((i + n) % 3 !== 0) Object.assign(data, E.setMarks(data, j.keys, (i + n) % 3 === 1 ? '' : E.addDays(on, 1 + (n + i) % 5), on)); });
+  data.marks = data.marks.map((m, i) => ({ ...m, id: 1.8e15 + i })); // the same every run
 }
 
 const N = 52;
 for (let n = 0; n < N; n++) {
   const today = E.addDays('2026-01-04', n * 7 + (n * 3) % 5), wx = weather(days, today), data = lawn(n, today);
+  addMarks(data, wx, today, n);
   const name = String(n).padStart(2, '0');
   fs.writeFileSync(`${dir}/${name}.json`, JSON.stringify({ today, data, wx }));
-  fs.writeFileSync(`${dir}/${name}.txt`, `${answers(data, wx, today).join('\n')}\n`);
+  fs.writeFileSync(`${dir}/${name}.txt`, `${answers(data, wx, today, n).join('\n')}\n`);
 }
 console.log(`wrote ${N} lawns to ${dir}`);

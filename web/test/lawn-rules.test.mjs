@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine.js';
+import { lawnJobs } from '../js/today.js';
 import { climate, weather } from './helpers/lawns.mjs';
 
 const days = climate('2015-01-01', '2028-12-31');
@@ -37,14 +38,14 @@ test('with one zone left, a deleted zone still shows in the history but not in t
   assert.equal(E.removeZone(d, 1), d, 'the last zone stays');
 });
 
-test('no PGR reminders while the grass is dormant, and they come back in spring', () => {
+test('no PGR jobs while the grass is dormant, and they come back in spring', () => {
   const d = lawn({ primo: [pgr(1, '2026-03-20', 0)] });
-  const keys = t => E.checkReminders(d, weather(days, t), `${t}T07:00`).map(r => r.key).filter(k => k.startsWith('primo'));
+  const keys = t => lawnJobs(d, weather(days, t), `${t}T07:00`).today.flatMap(r => r.keys).filter(k => k.startsWith('pgr'));
   const winter = engine('2026-07-10').cycle(d);
   assert.equal(winter.zone, 'PAUSED');
   assert.ok(winter.predicted > '2026-08-15', winter.predicted);
   assert.deepEqual(keys('2026-07-10'), []);
-  assert.deepEqual(keys('2026-11-10'), ['primo-due-1']);
+  assert.deepEqual(keys('2026-11-10'), ['pgr-1-z1']);
   assert.ok(!engine('2026-06-01').projection(d, 60).some(p => p.reapply && p.date < '2026-08-01'));
 });
 
@@ -72,9 +73,9 @@ test('Upcoming lists a reminder and its planned item once', () => {
   assert.deepEqual(up.planned.map(x => x.item.id), [6]);
 });
 
-test('Stress watch covers zones that are not selected', () => {
+test('a heat clash shows for zones that are not selected', () => {
   const wx = weather(days, today); wx.recent = wx.recent.map(x => (x.date >= today ? { ...x, tMax: 40, tMin: 22 } : x));
-  const e = new E.Engine(wx, E.DEFAULT_SETTINGS, today);
   const d = lawn({ zones: zones.slice(0, 2), primo: [pgr(2, '2026-11-15', 2)] });
-  assert.deepEqual(E.Stress.clashesAll(e, d).map(c => [c.what, c.zones]), [['PGR', ['Back']]]);
+  const j = lawnJobs(d, wx, `${today}T07:00`).today.find(x => x.kind === 'pgr');
+  assert.equal(j.title, 'PGR on Back'); assert.match(j.detail, /^Hold off: 40°C is forecast/);
 });

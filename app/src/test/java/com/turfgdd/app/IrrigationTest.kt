@@ -27,7 +27,6 @@ class IrrigationTest {
         val sm = Irrigation.summary(p, today)!!
         assertEquals("Water 23 mm today", sm.title)
         assertTrue(sm.today)
-        assertEquals(1, Irrigation.reminders(AppData(zones = listOf(zone)), e).size)
     }
 
     @Test fun loggedWaterCountsAndRestrictedDays() {

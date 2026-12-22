@@ -16,20 +16,11 @@ const HOT = '#E53935', COLD = '#1E88E5';
 export const stressIcon = d => (d.heat ? ['sun', HOT] : ['snowflake', COLD]);
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function clashText(c, today) {
-  const title = `${c.zones && c.zones.length ? `${c.zones.join(', ')}: ` : ''}${c.what} ${c.due === today ? 'due now' : `due ${fmt.pretty(c.due)}`}`;
-  const on = c.day.date === c.due ? 'that day' : fmt.pretty(c.day.date);
-  const body = `${cap(Stress.why(c.day))} ${on}. ` + (c.nextClear ? `Best to wait until ${c.nextClear === today ? 'today' : fmt.pretty(c.nextClear)}.`
-    : 'No clear day in the forecast yet, so check again in a few days.');
-  return [title, body];
-}
-
 /** Home card: heat and frost stress days in the forecast and what to hold off on. */
-export function StressCard({ engine, data, all }) {
+export function StressCard({ engine, data }) {
   const s = data.settings, today = engine.today;
   const days = Stress.forecast(engine, s);
-  const clashes = Stress.clashesAll(engine.forSettings(all.settings), all);
-  if (!days.length && !clashes.length) return html`<${Card} title="Stress watch" icon="thermometer">
+  if (!days.length) return html`<${Card} title="Stress watch" icon="thermometer">
     <div class="row"><${Icon} name="check" style="color:var(--primary)" /><span>No heat or frost stress in the forecast</span></div><//>`;
   const e = engine.forSettings(s);
   const dn = d => (d === today ? 'Today' : fmt.pretty(d));
@@ -37,8 +28,6 @@ export function StressCard({ engine, data, all }) {
   const herbOnly = days.filter(d => d.holds.length === 1 && d.holds[0] === Hold.HERBICIDE);
   const major = days.filter(d => !herbOnly.includes(d));
   return html`<${Card} title="Stress watch" icon="thermometer">
-    ${clashes.map(c => { const [t, b] = clashText(c, today); const [ic, col] = stressIcon(c.day);
-      return html`<div class="mb"><${AlertBanner} title=${t} body=${b} icon=${ic} iconColor=${col} /></div>`; })}
     ${major.slice(0, 5).map(d => { const [ic, col] = stressIcon(d); return html`<div class="list-item stress-day">
       <${Icon} name=${ic} style=${{ color: col }} />
       <div class="grow"><div class="strong">${dn(d.date)}</div><div class="tiny muted">Hold ${Stress.list(d.holds)}</div></div>

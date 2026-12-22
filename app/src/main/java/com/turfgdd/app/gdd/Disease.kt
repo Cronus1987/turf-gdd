@@ -68,7 +68,7 @@ object Diseases {
     fun smithKerns(rh: Double, t: Double): Double = 1.0 / (1.0 + exp(-(-11.4041 + 0.0894 * rh + 0.1932 * t)))
 
     private fun r0(v: Double) = v.roundToInt()
-    private fun f1(v: Double) = String.format(java.util.Locale.US, "%.1f", v)
+    private fun f1(v: Double) = java.math.BigDecimal(v).setScale(1, java.math.RoundingMode.HALF_UP).toPlainString() // rounds like the web app
 
     private fun rate(id: String, date: LocalDate, hd: Map<LocalDate, HourDay>, daily: Map<LocalDate, com.turfgdd.app.data.WeatherDay>, s: Settings): DiseaseDay {
         val h = hd[date]
@@ -133,7 +133,7 @@ object Diseases {
         return forLawn(all).map { d -> DiseaseRisk(d, (-back..ahead).map { k -> rate(d.id, today.plusDays(k.toLong()), hd, daily, all.settings) }) }
     }
 
-    data class Alert(val key: String, val title: String, val body: String)
+    data class Alert(val key: String, val title: String, val why: String, val todo: String)
 
     /** Disease alerts: once per run of high-risk days, when one starts within the next 3 days. */
     fun alerts(all: AppData, wx: WeatherCache?, today: LocalDate): List<Alert> = risk(all, wx, today, 3, 7).mapNotNull { r ->
@@ -143,6 +143,6 @@ object Diseases {
         while (st > 0 && r.days[st - 1].level == Risk.HIGH) st--
         val d = r.days[i]
         val whenTxt = when (d.date) { today -> "today"; today.plusDays(1) -> "tomorrow"; else -> "from ${d.date.format(DateTimeFormatter.ofPattern("EEE d MMM"))}" }
-        Alert("disease-${r.disease.id}-${r.days[st].date}", "${r.disease.name} risk high $whenTxt", "${d.why}. ${r.disease.todo.first()}")
+        Alert("disease-${r.disease.id}-${r.days[st].date}", "${r.disease.name} risk high $whenTxt", d.why, r.disease.todo.first())
     }
 }

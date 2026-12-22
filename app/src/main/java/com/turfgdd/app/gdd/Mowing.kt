@@ -157,7 +157,3 @@ fun Engine.mowPlan(data: AppData, targetMm: Double): MowPlan {
     }
     return MowPlan(profile, targetMm, last, nowH, mowAt, next, nextSrc, interval, stress, raise)
 }
-
-/** Mowing plan for every zone (or the single lawn). */
-fun Engine.mowPlans(all: AppData): List<Pair<LawnZone, MowPlan>> =
-    all.zoneList().map { z -> z to mowPlan(all.forZone(z), targetHeight(all, z)) }

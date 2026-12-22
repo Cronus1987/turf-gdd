@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.turfgdd.app.data.Repo
 import com.turfgdd.app.gdd.Engine
+import com.turfgdd.app.gdd.JobKind
 import com.turfgdd.app.gdd.toEntry
 import com.turfgdd.app.notify.DailyCheckWorker
 import com.turfgdd.app.notify.Notifier
@@ -78,11 +79,30 @@ class MainActivity : ComponentActivity() {
         var logTab by rememberSaveable { mutableIntStateOf(0) }
         var edit by remember { mutableStateOf<EditTarget?>(null) }
         var report by remember { mutableStateOf(false) }
+        var mowJob by remember { mutableStateOf<com.turfgdd.app.gdd.Job?>(null) }
+        var repeatLog by remember { mutableStateOf<com.turfgdd.app.gdd.Job?>(null) }
         var planLog by remember { mutableStateOf<com.turfgdd.app.data.PlanItem?>(null) }
         val onLogPlan: (com.turfgdd.app.data.PlanItem) -> Unit = { p ->
             if (com.turfgdd.app.gdd.PlanKind.of(p.kind) == com.turfgdd.app.gdd.PlanKind.PGR) edit = EditTarget(0, null, p.zoneId) else planLog = p
         }
         val snackbar = remember { SnackbarHostState() }
+        fun watered(mm: Int, zones: List<Long>) {
+            val base = com.turfgdd.app.data.newId()
+            Repo.update { it.copy(water = it.water + zones.mapIndexed { i, z ->
+                com.turfgdd.app.data.WaterEntry(base + i, java.time.LocalDate.now().toString(), mm.toDouble(), "Watering plan", z) }) }
+            scope.launch { snackbar.showSnackbar("Logged $mm mm of irrigation") }
+        }
+        // "Log it" on the Today card: the usual log dialog, filled in for the job.
+        val onLogJob: (com.turfgdd.app.gdd.Job) -> Unit = { j ->
+            val log = j.log
+            when {
+                j.kind == JobKind.WATER -> watered(j.mm, log.zones)
+                j.kind == JobKind.PGR -> edit = EditTarget(0, null, log.zoneId)
+                j.kind == JobKind.MOW -> { mowJob = j; edit = EditTarget(1, null, log.zoneId) }
+                log.entry != null -> repeatLog = j
+                log.item != null -> onLogPlan(log.item)
+            }
+        }
         val engine = remember(wx, data.settings.baseTempC, data.settings.modelPreset) { Engine(wx, data.settings) }
 
         // Ask for notification permission once (Android 13+)
@@ -139,16 +159,14 @@ class MainActivity : ComponentActivity() {
                             onLogMow = { edit = EditTarget(1, null) },
                             onLogInput = { edit = EditTarget(2, null) },
                             onLogWater = { edit = EditTarget(3, null) },
-                            onOpenCharts = { screen = Screen.TRENDS },
                             onOpenInputs = { logTab = 2; screen = Screen.LOGS },
                             onSelectZone = { id -> Repo.update { it.copy(settings = it.settings.copy(selectedZoneId = id)) } },
-                            onWatered = { mm ->
-                                val zid = if (allData.multiZone) allData.currentZone().id else com.turfgdd.app.data.ALL_ZONES
-                                Repo.update { it.copy(water = it.water + com.turfgdd.app.data.WaterEntry(com.turfgdd.app.data.newId(),
-                                    java.time.LocalDate.now().toString(), mm.toDouble(), "Watering plan", zid)) }
-                                scope.launch { snackbar.showSnackbar("Logged $mm mm of irrigation") }
-                            },
-                            onLogPlan = onLogPlan,
+                            onWatered = { mm -> watered(mm, listOf(if (allData.multiZone) allData.currentZone().id else com.turfgdd.app.data.ALL_ZONES)) },
+                            onLogJob = onLogJob,
+                            onDone = { msg, undo -> scope.launch {
+                                snackbar.currentSnackbarData?.dismiss()
+                                if (snackbar.showSnackbar(msg, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
+                            } },
                         )
                     }
                     Screen.TRENDS -> ChartsScreen(view, wx, engine, allData.zoneList().firstOrNull { it.id == vzId } ?: allData.currentZone())
@@ -175,8 +193,24 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+        repeatLog?.log?.let { l ->
+            val last = l.entry ?: return@let
+            val close = { repeatLog = null }
+            InputDialog(
+                last.copy(id = remember(last.id) { com.turfgdd.app.data.newId() }, date = engine.today.toString(), notes = "", photos = emptyList(), reminderDone = false),
+                allData, last.zoneId, library.items, emptyList(),
+                onSave = { e, np ->
+                    Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != e.id } + e, products = d.products + listOfNotNull(np),
+                        plan = d.plan.map { if (it.id == l.item?.id) it.copy(loggedId = e.id) else it }) }
+                    close()
+                },
+                onDismiss = close,
+                title = "Log ${last.product}",
+            )
+        }
+
         edit?.let { t ->
-            val close = { edit = null }
+            val close = { edit = null; mowJob = null }
             when (t.tab) {
                 0 -> PrimoDialog(
                     allData.primo.firstOrNull { it.id == t.id }, allData, t.zone, data.settings,
@@ -186,8 +220,13 @@ class MainActivity : ComponentActivity() {
                 )
                 1 -> MowDialog(
                     allData.mows.firstOrNull { it.id == t.id }, allData, t.zone,
-                    data.mows.maxByOrNull { it.date }?.heightMm ?: com.turfgdd.app.gdd.targetHeight(allData, allData.currentZone()),
-                    onSave = { m -> Repo.update { d -> d.copy(mows = d.mows.filter { it.id != m.id } + m) }; close() },
+                    mowJob?.height ?: data.mows.maxByOrNull { it.date }?.heightMm ?: com.turfgdd.app.gdd.targetHeight(allData, allData.currentZone()),
+                    zones = mowJob?.log?.zones ?: emptyList(),
+                    onSave = { m -> // a job for several zones logs one mow each, unless the zone was changed
+                        val zones = mowJob?.log?.zones?.takeIf { it.size > 1 && m.zoneId == t.zone } ?: listOf(m.zoneId)
+                        Repo.update { d -> d.copy(mows = d.mows.filter { it.id != m.id } + zones.mapIndexed { i, z -> m.copy(id = m.id + i, zoneId = z) }) }
+                        close()
+                    },
                     onDismiss = close,
                 )
                 2 -> InputDialog(

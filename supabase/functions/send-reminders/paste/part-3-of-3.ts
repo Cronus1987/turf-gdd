@@ -1,131 +1,146 @@
 // Turf Pilot send-reminders, PART 3 of 3. Paste parts 1, 2 and 3 one after another.
-al used (${Math.trunc(p.gddSince)}/${Math.trunc(p.threshold)} GDD). Predicted reapply: ${k}.`),p.predicted&&p.predicted<=
-y(r,3)&&(d=!0)}}let w=s.activeDues(g);if(w.some(p=>p.entry.form===Ut.LIQUID&&p.date&&p.date<=y(r,3))&&(l=!0),o.inputNotify)
-for(let p of w)p.date&&p.date<=r&&c(`input-${p.entry.id}${b(p.entry.zoneId??0)}`,`${x}${p.entry.product} is due again`,`\
-Last applied ${O.pretty(p.entry.date)} at ${R(p.entry.rate)} ${p.entry.rateUnit}. ${p.basis}.`);if(o.stressAlerts&&s.hasWeather){
-let p=y(r,1);for(let M of v.clashes(s,g,v.forecast(s,g.settings))){if(M.day.date!==p||M.due>y(r,3))continue;let k=M.due===
-r?"due today":M.due===p?"due tomorrow":`due ${O.pretty(M.due)}`,E=M.nextClear?`wait until ${O.pretty(M.nextClear)}`:"hol\
-d off until the forecast clears";(M.day.heat?h:m).push(`${x}${M.what} is ${k}, so ${E}.`)}}if(o.mowReminderSmart){let p=Pe(
-s,g,Ge(e,u));p.last&&Le(p,r)&&c(`mow-smart-${p.last.id}${b(p.last.zoneId??0)}`,`${x}Time to mow`,`The grass is about ${Math.
-round(p.heightNowMm)} mm. Mow back to ${R(p.raiseToMm??p.targetMm)} mm, taking off no more than a third.`)}else if(o.mowReminderDays>
-0){let p=tt(g.mows);if(p){let M=rt(p.date,r);M>=o.mowReminderDays&&c(`mow-${p.id}${b(p.zoneId??0)}`,`${x}Time to mow`,`I\
-t's been ${M} days since you mowed at ${R(p.heightMm)} mm.`)}}}if(o.inputNotify)for(let[u,g]of $e(e))g.status===nt.OUT?c(
-Gt(u,g),`Out of ${u.name}`,`Your logs have used up the ${u.name} in the shed. Tap Bought more on the product once you've\
- restocked.`):g.status===nt.LOW&&c(Gt(u,g),`Running low: ${u.name}`,`${Ct(Math.max(0,g.left),u.packUnit||"kg")} left in \
-the shed, below your warning level of ${Ct(g.warnAt,u.packUnit||"kg")}.`);if(o.inputNotify)for(let u of je(s,e))c(u.key,
-u.title,u.body);if((o.weatherAlerts||h.length||m.length)&&s.hasWeather){let u=s.day(y(r,1));if(u.src!==_.NORMAL){let g=o.
-stressAlerts?o.frostC??U.frostC:1,x=b=>b.map(w=>" "+w).join("");u.tMin!=null&&(o.weatherAlerts&&u.tMin<=g||m.length)&&c(
-`frost-${u.date}`,"Frost likely tomorrow",`Forecast low of ${Math.trunc(u.tMin)}\xB0C. Keep foot and mower traffic off fros\
-ted turf until it thaws.${x(m)}`),u.tMax!=null&&(o.weatherAlerts&&u.tMax>=38||h.length)&&c(`heat-${u.date}`,"Heat stress\
- day tomorrow",`Forecast high of ${Math.trunc(u.tMax)}\xB0C. Check irrigation and avoid spraying in the heat of the day.${x(
-h)}`),o.weatherAlerts&&u.rain!=null&&u.rain>=10&&d&&c(`rain-${u.date}`,"Heavy rain forecast tomorrow",`${Math.trunc(u.rain)}\
- mm forecast. Your PGR reapplication is due within 3 days, so consider timing it around the rain.`)}}if(o.soilAlerts&&s.
-hasWeather){let u=s.soilTiming(o.latitude);u&&u.active&&u.alertKey&&c(u.alertKey,u.title,u.body)}if(o.diseaseAlerts!==!1&&
-s.hasWeather)for(let u of Oe(e,t,r))c(u.key,u.title,u.body);if(o.sprayAlerts&&(d||l)){let u=Ae(De(t,o,2,n));if(u){let g=d?
-"PGR":"your liquid application",x=u.date===r?"Today":"Tomorrow";c(`spray-${u.date}-${u.morning}`,`Good spray window: ${x}\
- ${u.label}`,`Light wind (${u.maxWind!=null?Math.trunc(u.maxWind):"?"} km/h) and no rain expected. A good time for ${g}.`)}}
-return i}var qt="temperature_2m_max,temperature_2m_min,precipitation_sum,et0_fao_evapotranspiration",ft=e=>Number(e).toFixed(
-4);function Qt(e){let t=e.daily;if(!t)return[];let n=(o,r)=>t[o]?t[o][r]??null:void 0;return t.time.map((o,r)=>{let s={date:o,
-tMax:t.temperature_2m_max[r],tMin:t.temperature_2m_min[r],rain:t.precipitation_sum[r],et0:t.et0_fao_evapotranspiration[r]};
-return t.weather_code?Object.assign(s,{code:n("weather_code",r),rainProb:n("precipitation_probability_max",r),wind:n("wi\
-nd_speed_10m_max",r),gust:n("wind_gusts_10m_max",r),windDir:n("wind_direction_10m_dominant",r)}):t.wind_speed_10m_max&&Object.
-assign(s,{wind:n("wind_speed_10m_max",r),windDir:n("wind_direction_10m_dominant",r)}),s})}var Ie="weather_code,precipita\
-tion_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant";async function Yt(e){let t=await fetch(
-e);if(!t.ok)throw new Error(`Weather service error ${t.status}`);return t.json()}async function Vt(e,t){let n=await Yt(`\
-https://api.open-meteo.com/v1/forecast?latitude=${ft(e)}&longitude=${ft(t)}&daily=${qt},${Ie}&hourly=soil_temperature_6c\
-m,temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,precipitation_probability,precipitation&wind_speed_u\
-nit=kmh&current=temperature_2m&past_days=92&forecast_days=16&timezone=auto`),o=Qt(n),r=new Map,s=[],i=n.hourly||{time:[]},
-c=(n.current&&n.current.time?n.current.time:pt(n.timezone)).slice(0,10),d=y(c,-7),l=y(c,15);i.time.forEach((h,m)=>{let f=i.
-soil_temperature_6cm[m];if(f!=null){let g=h.slice(0,10);r.has(g)||r.set(g,[]),r.get(g).push(f)}let u=h.slice(0,10);u>=d&&
-u<=l&&s.push({time:h,temp:i.temperature_2m[m],rh:i.relative_humidity_2m[m],wind:i.wind_speed_10m[m],gust:i.wind_gusts_10m[m],
-rainProb:i.precipitation_probability[m],rain:i.precipitation[m]})});for(let h of o){let m=r.get(h.date);m&&m.length>=12&&
-(h.soil=m.reduce((f,u)=>f+u,0)/m.length)}return{days:o,currentTemp:n.current?n.current.temperature_2m:null,hours:s,timezone:n.
-timezone,today:c}}var Ue="wind_speed_10m_max,wind_direction_10m_dominant";async function Xt(e,t,n,o){let r=await Yt(`https://archive-api.open-meteo.com/v1/archive?latitude=${ft(e)}&longitude=${ft(
-t)}&start_date=${n}&end_date=${o}&daily=${qt},${Ue}&wind_speed_unit=kmh&timezone=auto`);return Qt(r).filter(s=>s.tMax!=null&&
-s.tMin!=null)}var Lt={PGR:{name:"PGR",label:"PGR window",short:"PGR",categories:[],icon:"flower-2"},FERT:{name:"FERT",label:"\
-Fertiliser",short:"Fertiliser",categories:["FERT_GRANULAR","FERT_LIQUID"],icon:"wheat"},PRE_EM:{name:"PRE_EM",label:"Pre\
--emergent",short:"Pre-em",categories:["PRE_EM"],icon:"shield"},WETTING:{name:"WETTING",label:"Wetting agent",short:"Wett\
-ing",categories:["WETTING"],icon:"droplet"}},te=e=>Lt[e.kind]||Lt.FERT,Fe=e=>e.endDate||e.date;var He=e=>e<0?9:3,Ke=e=>e.nSeasonStartMonth>=1&&e.nSeasonStartMonth<=12?e.nSeasonStartMonth:He(e.latitude);var ee=(e,t)=>e===t||e===H||t===H;function ze(e,t,n=e.date){if(e.kind==="PGR")return null;if(e.loggedId){let i=t.find(a=>a.
-id===e.loggedId);if(i)return i}let o=te(e).categories,r=null,s=99;for(let i of t){if(!o.includes(mt(i.category).name)||!ee(
-i.zoneId??0,e.zoneId??0))continue;let a=Math.abs(rt(n,i.date));a<=14&&a<s&&(r=i,s=a)}return r}function Be(e,t){if(!t.soil||
-t.kind!=="PRE_EM")return{date:t.date,basis:null};let n=t.soil==="spring",o=e.range(y(t.date,-60),y(t.date,75)).filter(a=>a.
-soil!=null&&a.src!==_.NORMAL);if(o.length<5)return{date:t.date,basis:n?"Follows soil temperature (13\xB0C)":"Follows soi\
-l temperature (21\xB0C)"};let r=a=>{let c=o.slice(Math.max(0,a-4),a+1);return c.reduce((d,l)=>d+l.soil,0)/c.length};for(let a=4;a<
-o.length;a++)if(n?r(a)>=13:r(a)<=21){let c=o[a].date,d=c>e.today;return{date:c,basis:`${n?d?"Soil forecast to reach 13\xB0C":
-"Soil reached 13\xB0C":d?"Soil forecast to drop below 21\xB0C":"Soil dropped below 21\xB0C"} ${O.pretty(c)}`}}let s=o[o.
-length-1],i=Math.round(r(o.length-1));return{date:s.date>=t.date?y(s.date,1):t.date,basis:n?`Waiting for soil to reach 1\
-3\xB0C (now ${i}\xB0C)`:`Waiting for soil to drop below 21\xB0C (now ${i}\xB0C)`}}function We(e,t,n=14,o=14){let r=e.today,
-s=[],i=d=>!gt(t,d.zoneId??0),a=t.inputs.filter(i),c=t.primo.filter(i);for(let d of t.plan||[]){let l=Be(e,d);if(!(l.date<
-y(r,-o)||l.date>y(r,n))){if(d.kind==="PGR"){if(c.some(h=>ee(h.zoneId??0,d.zoneId??0)&&h.date>=d.date&&h.date<=Fe(d)))continue}else if(ze(
-d,a,l.date))continue;s.push({item:d,date:l.date,basis:l.basis})}}return s.sort((d,l)=>d.date.localeCompare(l.date))}function je(e,t){let n=[],o=z(t);for(let r of We(e,t,3,0)){let s=r.item,i=te(s),a=o?`${he(t,s.zoneId??0)}: `:"",c=rt(e.today,
-r.date),d=c===0?"today":c===1?"tomorrow":`on ${O.pretty(r.date)}`,l;if(s.kind==="PGR")l=`Your PGR window opens ${d}. Log\
- your first application when you spray and the GDD model takes it from there.`;else{let h=s.rate>0?`${s.product||i.label}\
- at ${R(s.rate,3)} ${s.rateUnit}`:s.nKg>0?`${i.label.toLowerCase()} (${R(s.nKg,3)} kg N/100 m\xB2)`:i.label.toLowerCase();
-l=`Planned ${d}: ${h}.${r.basis?` ${r.basis}.`:""} Tap Log it in Logs > Planner when it's done.`}n.push({key:`plan-${s.id}\
--${r.date}`,title:`${a}${i.label} ${s.kind==="PGR"?"opens":"planned"} ${d}`,body:l})}return n}var ne=[{id:"sandy",label:"Sandy",awc:.08,note:"Drains fast and holds little, so it needs smaller, more frequent waterin\
+s=[],a=u=>!pt(e,u.zoneId??0),i=e.inputs.filter(a),c=e.primo.filter(a);for(let u of e.plan||[]){let l=an(t,u);if(!(l.date<
+w(o,-r)||l.date>w(o,n))){if(u.kind==="PGR"){if(c.some(d=>vt(d.zoneId??0,u.zoneId??0)&&d.date>=u.date&&d.date<=tn(u)))continue}else if(sn(
+u,i,l.date))continue;s.push({item:u,date:l.date,basis:l.basis})}}return s.sort((u,l)=>u.date.localeCompare(l.date))}function me(t,e){
+let n=t.map(o=>({...o,plan:null})),r=[];for(let o of e){let s=et(o.item).categories,a=n.find(i=>!i.plan&&i.date&&s.includes(
+j(i.entry.category).name)&&vt(i.entry.zoneId??0,o.item.zoneId??0)&&Math.abs(ft(i.date,o.date))<=14);a?a.plan=o:r.push(o)}
+return{dues:n,planned:r}}function pe(t,e){let n=t.category||et(t).categories[0]||"OTHER",r=t.rate>0?t.rate:t.nKg>0&&rn(t.
+nKg,t.npk)||0;return{id:Ce(),date:e,form:t.form||X.GRANULAR,category:n,product:t.product||"",rate:r,rateUnit:t.rate>0?t.
+rateUnit:r>0?"g/m\xB2":t.rateUnit,npk:t.npk||"",notes:t.notes||"",reminderMode:it.NONE,intervalDays:0,reminderDone:!1,zoneId:t.
+zoneId??v,photos:[],productId:t.productId||0}}var ge=[{id:"sandy",label:"Sandy",awc:.08,note:"Drains fast and holds little, so it needs smaller, more frequent waterin\
 gs."},{id:"loam",label:"Loam",awc:.15,note:"Holds a medium amount of water. The usual garden soil."},{id:"clay",label:"C\
-lay",awc:.18,note:"Holds the most water. Water slowly or in two goes so it soaks in rather than running off."}],Je=e=>ne.
-find(t=>t.id===e)||ne[1];var Ze=2,qe=60;function Qe(e,t){let n=K(e),o=Je(t&&t.soil),r=n?.8:.6,s=n?100:150,i=o.awc*s;return{cool:n,soil:o,kc:r,rootMm:s,
-taw:i,raw:i*.5}}var At=e=>e.rain!=null&&e.rain>=Ze&&(e.src!==_.FORECAST||e.rainProb==null||e.rainProb>=qe);function Ye(e,t,n,o=14){
-if(!e.hasWeather)return null;let r=Qe(t.settings,n),s=e.today,i=n&&n.waterDays||[],a=n&&n.sprinklerMmHr>0?n.sprinklerMmHr:
-0,c=new Map;for(let u of t.water)c.set(u.date,(c.get(u.date)||0)+(u.mm||0));let d=u=>Math.max(0,Math.min(r.taw,u)),l=r.raw*
-.5;for(let u=y(s,-28);u<s;u=y(u,1)){let g=e.day(u);l=d(l-(c.get(u)||0)+(g.et0||0)*r.kc-(At(g)?g.rain:0))}let h=l,m=[],f=e.
-forecastEnd&&e.forecastEnd<y(s,o-1)?e.forecastEnd:y(s,o-1);for(let u=s;u<=f;u=y(u,1)){let g=e.day(u);if(g.src===_.NORMAL)
-break;let x=c.get(u)||0,b={date:u,mm:0,minutes:null,logged:x,held:null,rain:At(g)?g.rain:0,rainProb:g.rainProb??null,depletion:l};
-if(x>0)l=d(l-x);else if(l>=r.raw&&(!i.length||i.includes(X(u)))){let w=0,p=null;for(let M=0;M<=2;M++){let k=e.day(y(u,M));
-k.src!==_.NORMAL&&At(k)&&(w+=k.rain,p=p||k.date)}w>0&&l-w<r.raw?b.held={rain:w,date:p}:(b.mm=Math.max(1,Math.ceil(l-w)),
-b.minutes=a?Math.round(b.mm/a*60):null,l=0)}l=d(l+(g.et0||0)*r.kc-b.rain),m.push(b)}return{...r,depletion:h,fullPct:r.taw>
-0?Math.round((1-h/r.taw)*100):100,days:m,rate:a,allowed:i}}var Ve=e=>e>=90?`${Math.floor(e/60)} h ${e%60?`${e%60} min`:""}`.trim():`${e} min`;function oe(e,t,n){let o=[],r=z(e);for(let s of P(e)){let i=st(e,s),a=Ye(t.forSettings(i.settings),i,s,3),c=a&&a.days[0];
-!c||c.date!==n||!(c.mm>0)||o.push({key:`water-${n}${r?`-z${s.id}`:""}`,title:`${r?`${s.name}: w`:"W"}ater ${R(c.mm,0)} m\
-m today`,body:`The soil has dried to the refill point and no useful rain is due.${c.minutes?` That's about ${Ve(c.minutes)}\
- at ${R(a.rate,1)} mm/h.`:""} Tap Done on Home once you've watered.`})}return o}var re={zone:"zones",product:"products",primo:"primo",mow:"mows",input:"inputs",water:"water",plan:"plan"};function se(e){let t=Ft();for(let n of e)n.deleted||(n.kind==="settings"?t.settings={...U,...n.data}:re[n.kind]&&t[re[n.
-kind]].push(n.data));return t}var B=new TextEncoder;function yt(e){let t=e instanceof Uint8Array?e:new Uint8Array(e),n="";for(let o of t)n+=String.fromCharCode(
-o);return btoa(n).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}function ae(e){for(e=e.replace(/-/g,"+").replace(
-/_/g,"/");e.length%4;)e+="=";let t=atob(e),n=new Uint8Array(t.length);for(let o=0;o<t.length;o++)n[o]=t.charCodeAt(o);return n}
-var at=(...e)=>{let t=e.reduce((r,s)=>r+s.length,0),n=new Uint8Array(t),o=0;for(let r of e)n.set(r,o),o+=r.length;return n};
-async function it(e,t){let n=await crypto.subtle.importKey("raw",e,{name:"HMAC",hash:"SHA-256"},!1,["sign"]);return new Uint8Array(
-await crypto.subtle.sign("HMAC",n,t))}async function ie(){let e=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"\
-P-256"},!0,["sign","verify"]),t=new Uint8Array(await crypto.subtle.exportKey("raw",e.publicKey)),n=await crypto.subtle.exportKey(
-"jwk",e.privateKey);return{publicKey:yt(t),privateJwk:JSON.stringify({kty:n.kty,crv:n.crv,x:n.x,y:n.y,d:n.d})}}async function Xe(e,t,n){
-let o=new URL(e).origin,r=yt(B.encode(JSON.stringify({typ:"JWT",alg:"ES256"}))),s=yt(B.encode(JSON.stringify({aud:o,exp:Math.
-floor(Date.now()/1e3)+12*3600,sub:n}))),i=await crypto.subtle.importKey("jwk",{...JSON.parse(t.privateJwk),ext:!0},{name:"\
-ECDSA",namedCurve:"P-256"},!1,["sign"]),a=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},i,B.encode(
-`${r}.${s}`)));return`vapid t=${r}.${s}.${yt(a)}, k=${t.publicKey}`}async function tn(e,t){let n=ae(e.p256dh),o=ae(e.auth),
-r=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},!0,["deriveBits"]),s=new Uint8Array(await crypto.subtle.
-exportKey("raw",r.publicKey)),i=await crypto.subtle.importKey("raw",n,{name:"ECDH",namedCurve:"P-256"},!1,[]),a=new Uint8Array(
-await crypto.subtle.deriveBits({name:"ECDH",public:i},r.privateKey,256)),c=await it(o,a),d=(await it(c,at(B.encode("WebP\
-ush: info\0"),n,s,new Uint8Array([1])))).slice(0,32),l=crypto.getRandomValues(new Uint8Array(16)),h=await it(l,d),m=(await it(
-h,at(B.encode("Content-Encoding: aes128gcm\0"),new Uint8Array([1])))).slice(0,16),f=(await it(h,at(B.encode("Content-Enc\
-oding: nonce\0"),new Uint8Array([1])))).slice(0,12),u=await crypto.subtle.importKey("raw",m,"AES-GCM",!1,["encrypt"]),g=at(
-typeof t=="string"?B.encode(t):t,new Uint8Array([2])),x=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:f},
-u,g)),b=new Uint8Array(21+s.length);return b.set(l,0),new DataView(b.buffer).setUint32(16,4096),b[20]=s.length,b.set(s,21),
-at(b,x)}async function le(e,t,n,o,r=86400){let s=await tn({p256dh:e.p256dh,auth:e.auth},JSON.stringify(t)),i=await fetch(
-e.endpoint,{method:"POST",headers:{Authorization:await Xe(e.endpoint,n,o),TTL:String(r),"Content-Encoding":"aes128gcm","\
-Content-Type":"application/octet-stream",Urgency:"normal"},body:s});try{await i.text()}catch{}return i.status}function Z(e,t=200){return new Response(JSON.stringify(e),{status:t,headers:{"Content-Type":"application/json"}})}async function en(e){
-let t=await Vt(e.latitude,e.longitude),n={latitude:e.latitude,longitude:e.longitude,recent:t.days,hourly:t.hours,archive:[],
-timezone:t.timezone};try{n.archive=await Xt(e.latitude,e.longitude,y(t.today,-3*365),y(t.today,-6))}catch{}return n}var nn=[
+lay",awc:.18,note:"Holds the most water. Water slowly or in two goes so it soaks in rather than running off."}],ln=t=>ge.
+find(e=>e.id===t)||ge[1];var cn=2,un=60;function dn(t,e){let n=H(t),r=ln(e&&e.soil),o=n?.8:.6,s=n?100:150,a=r.awc*s;return{cool:n,soil:r,kc:o,rootMm:s,
+taw:a,raw:a*.5}}var Ot=t=>t.rain!=null&&t.rain>=cn&&(t.src!==T.FORECAST||t.rainProb==null||t.rainProb>=un);function ye(t,e,n,r=14){
+if(!t.hasWeather)return null;let o=dn(e.settings,n),s=t.today,a=n&&n.waterDays||[],i=n&&n.sprinklerMmHr>0?n.sprinklerMmHr:
+0,c=new Map;for(let p of e.water)c.set(p.date,(c.get(p.date)||0)+(p.mm||0));let u=n&&L(e,`water-z${n.id}`),l=u&&!e.water.
+some(p=>p.date>=u.on&&p.mm>0)?u.date||w(u.on,1):null,d=p=>!l||p>=l,f=p=>Math.max(0,Math.min(o.taw,p)),h=o.raw*.5;for(let p=w(
+s,-28);p<s;p=w(p,1)){let g=t.day(p);h=f(h-(c.get(p)||0)+(g.et0||0)*o.kc-(Ot(g)?g.rain:0))}let m=h,M=[],x=t.forecastEnd&&
+t.forecastEnd<w(s,r-1)?t.forecastEnd:w(s,r-1);for(let p=s;p<=x;p=w(p,1)){let g=t.day(p);if(g.src===T.NORMAL)break;let D=c.
+get(p)||0,k={date:p,mm:0,minutes:null,logged:D,held:null,rain:Ot(g)?g.rain:0,rainProb:g.rainProb??null,depletion:h};if(D>
+0)h=f(h-D);else if(h>=o.raw&&d(p)&&(!a.length||a.includes(V(p))||u&&p===u.date)){let y=0,R=null;for(let S=0;S<=2;S++){let E=t.
+day(w(p,S));E.src!==T.NORMAL&&Ot(E)&&(y+=E.rain,R=R||E.date)}y>0&&h-y<o.raw?k.held={rain:y,date:R}:(k.mm=Math.max(1,Math.
+ceil(h-y)),k.minutes=i?Math.round(k.mm/i*60):null,h=0)}h=f(h+(g.et0||0)*o.kc-k.rain),M.push(k)}return{...o,depletion:m,fullPct:o.
+taw>0?Math.round((1-m/o.taw)*100):100,days:M,rate:i,allowed:a}}var we=t=>t>=90?`${Math.floor(t/60)} h ${t%60?`${t%60} min`:""}`.trim():`${t} min`;var ke=7,Me={water:0,mow:1,pgr:2,input:3,plan:4,warn:5},hn={HEAT:"the heat",FROST:"frost",COLD:"slow growth"},yt=t=>`${U.
+dowShort(t)} ${+t.slice(8)}`,fn=t=>t.length<=1?t.join(""):`${t.slice(0,-1).join(", ")} and ${t[t.length-1]}`,Gt=t=>{let e=t.
+filter(Boolean);return e.length>1?`${e.join(". ")}.`:e[0]||""},mn=t=>t.charAt(0).toLowerCase()+t.slice(1);function pn(t,e,n){
+let r=t.settings,o=n.slice(0,10),s=new ut(e,r,o),a=P(t),i=a.map(m=>m.id),c=new Map(a.map(m=>[m.id,r.stressAlerts?G.forecast(
+s,K(t,m).settings):[]])),u=ne(e,r,14,n).filter(m=>m.light!==$.NONE),l=m=>m===v||!i.includes(m)?i:[m],d=(m,M,x)=>{for(let p of M){
+let g=m&&G.clash(m,x,c.get(p));if(g)return g}return null},f=s.forecastEnd?w(s.forecastEnd,-G.AFTER_DAYS):null;return{all:t,
+wx:e,s:r,today:o,e:s,zones:a,ids:i,windows:u,covered:l,clash:d,wait:(m,M,x)=>{let p=d(m,M,x);if(!p)return null;for(let g=x;f&&
+g<=f;g=w(g,1))if(!d(m,M,g))return{day:p,date:g};return{day:p,date:null}},multi:tt(t)}}var Lt=t=>t.heat?`${Math.round(t.tMax)}\
+\xB0C is forecast`:"frost is forecast",gn=t=>t.charAt(0).toUpperCase()+t.slice(1);function yn(t){let e=t.windows.filter(
+a=>a.date===t.today);if(!e.length)return null;let n=e.filter(a=>!a.passed),r=n.find(a=>a.light===$.GREEN),o=n.find(a=>a.
+light===$.AMBER);if(r)return`Good spray window ${r.label}`;if(o)return`Spray with care ${o.label}`;let s=oe(t.windows);return(n.
+length?"Not spraying weather today":"Today's spray windows have passed")+(s?`, so try ${s.date===w(t.today,1)?"tomorrow":
+`${yt(s.date)} in the`} ${s.morning?"morning":"evening"}`:"")}function xe(t){if(!t)return null;let e=t.product.packUnit||
+"kg";return t.left<=1e-9?"None left in the shed":`Only ${gt(t.left,e)} left and this needs ${gt(t.need,e)}`}function wn(t,e){
+let{today:n}=t,r=L(t.all,e.keys[0]),o=!!(r&&r.date)&&e.kind!=="water",s=o?r.date:e.due,a=s<n?n:s,i=e.hold&&o?t.clash(e.hold,
+e.zones,a):null,c=e.hold&&!o?t.wait(e.hold,e.zones,a):null,u=c&&c.date?c.date:a,l=[];o&&l.push(`Moved from ${yt(r.on)}`),
+i&&l.push(gn(Lt(i))),c?l.push(c.date?`Due ${s<=n?"now":yt(s)}, but ${Lt(c.day)}, so wait`:`Hold off: ${Lt(c.day)} and th\
+ere's no clear day yet`):!o&&s<n&&e.showLate&&l.push(`Due since ${U.pretty(s)}`);let d=u===n;d&&!c&&e.spray&&l.push(yn(t)),
+l.push(d?e.todayNote:e.nextNote,e.stock);let{stock:f,todayNote:h,nextNote:m,showLate:M,due:x,...p}=e;return{...p,date:u,
+detail:Gt(l),moved:o,waitDue:c&&c.date?s:null,hold:e.hold||null,held:!!(c&&!c.date),late:!!(c&&c.date)&&s<=w(n,ke)}}function Mn(t){
+let e=[],n=!1,r=Ct(t.all,[])[0];for(let o of t.zones){let s=K(t.all,o),a=t.e.cycle(s);if(!a.last)continue;let i=`pgr-${a.
+last.id}-z${o.id}`,c=L(t.all,i);if(c&&!c.date&&(a=t.e.cycle({...s,primo:[{...a.last,date:c.on}]})),a.paused){n=!0;continue}
+a.predicted&&e.push({kind:"pgr",keys:[i],due:a.predicted,zones:[o.id],hold:O.PGR,spray:!0,showLate:!0,stock:xe(r),name:"\
+PGR"})}return{out:e,paused:n}}function kn(t,e){let{all:n,e:r,today:o}=t,s=[],a=l=>xe(Ct(n,[l]).find(d=>String(d.product.
+id)===String(l.productId))),i=r.activeDues(Vt(n,v)).map(l=>{let d=L(n,`input-${l.entry.id}`);return d&&!d.date?{...l,date:r.
+due({...l.entry,date:d.on}).date}:l}),c=fe(r,n,14,400).filter(l=>{let d=L(n,`plan-${l.item.id}`);return!(d&&!d.date)&&(l.
+date>=w(o,-14)||d&&d.date>=w(o,-14))}),u=me(i,c);for(let l of u.dues){if(!l.date)continue;let d=l.entry.zoneId??0,f=l.entry.
+form===X.LIQUID;s.push({kind:"input",keys:[`input-${l.entry.id}`,...l.plan?[`plan-${l.plan.item.id}`]:[]],due:l.date,zones:t.
+covered(d),zoneId:d,hold:G.holdOf(l.entry.category,l.entry.form),spray:f,showLate:!0,stock:a(l.entry),name:l.entry.product,
+log:{entry:l.entry,item:l.plan?l.plan.item:null}})}for(let l of u.planned){let d=l.item,f=d.zoneId??0,h=t.covered(f),m=d.
+kind==="PGR";if(m&&e.some(p=>p.zones.some(g=>h.includes(g))))continue;let M=pe(d,o),x=L(n,`plan-${d.id}`);s.push({kind:"\
+plan",keys:[`plan-${d.id}`],due:x&&x.date?x.date:l.date,zones:h,zoneId:f,hold:m?O.PGR:G.holdOf(M.category,M.form),spray:m||
+M.form===X.LIQUID,showLate:!m,stock:m?null:a(M),name:m?"PGR window":d.product||et(d).label,window:m,log:{entry:null,item:d}})}
+return s}function xn(t){let{all:e,e:n,s:r,today:o}=t,s=[];for(let a of t.zones){let i=ie(n,K(e,a),ae(e,a));if(!i.last)continue;
+let c=`mow-${i.last.id}-z${a.id}`,u=L(e,c),l=!r.mowReminderSmart&&r.mowReminderDays>0,d=l?w(i.last.date,r.mowReminderDays):
+i.next;if(u&&!u.date&&(d=w(u.on,l?r.mowReminderDays:Math.max(1,Math.round(i.intervalDays??7)))),!d)continue;let f=i.raiseToMm??
+i.targetMm;s.push({kind:"mow",keys:[c],due:d,zones:[a.id],height:f,name:"Mow",todayNote:`Cut at ${C(f,0)} mm${i.raiseToMm!=
+null?`, higher than usual for ${hn[i.stress]}`:""}`})}return s}function bn(t){let e=[];for(let n of t.zones){let r=K(t.all,
+n),o=ye(t.e.forSettings(r.settings),r,n),s=o&&o.days.find(l=>l.mm>0);if(!s)continue;let a=`water-z${n.id}`,i=L(t.all,a),
+c=i&&i.date===s.date&&i.on<s.date?`Moved from ${yt(i.on)}`:null,u=s.minutes?`About ${we(s.minutes)}`:null;e.push({kind:"\
+water",keys:[a],due:s.date,zones:[n.id],mm:s.mm,name:"Water",todayNote:Gt([c,u&&`${u} at ${C(o.rate,1)} mm/h`]),nextNote:Gt(
+[c,u])})}return e}function Dn(t,e){let n=new Map,r=[];for(let o of e){if(!["pgr","mow","water"].includes(o.kind)){r.push(
+o);continue}let s=[o.kind,o.date,o.waitDue?"wait":o.detail,o.height??"",o.mm??""].join("|"),a=n.get(s);if(a){if(o.waitDue!==
+a.waitDue){let i=o.waitDue<a.waitDue?o:a;a.waitDue=i.waitDue,a.detail=i.detail.replace(/^Due (?!now|from)/,"Due from ")}
+a.keys.push(...o.keys),a.zones.push(...o.zones),a.late=a.late||o.late}else{let i={...o,keys:[...o.keys],zones:[...o.zones]};
+n.set(s,i),r.push(i)}}return r.flatMap(o=>o.kind==="pgr"&&o.date===t.today&&o.zones.length>1&&o.zones.length<t.ids.length?
+o.zones.map((s,a)=>({...o,zones:[s],keys:[o.keys[a]]})):[o])}function Sn(t,e){let n=e.date===t.today,r=e.zones.length===
+t.ids.length,o=fn(e.zones.map(f=>qt(t.all,f))),s;if(e.kind==="water")s=`Water ${t.multi&&!r?`${o} `:""}${C(e.mm,0)} mm`;else if(e.
+kind==="mow")s=`Mow ${t.multi?o:"the lawn"}${n?"":` at ${C(e.height,0)} mm`}`;else if(e.kind==="pgr")s=n?t.multi&&!r?`PG\
+R on ${o}`:"PGR is due":`PGR${t.multi?` on ${o}`:""}`;else{let f=t.multi&&!r?` on ${o}`:"";s=n?`${e.name}${f} is ${e.window?
+"open":"due"}`:`${e.name}${f}${e.window?" opens":t.multi&&r?", all zones":""}`}let a=t.multi&&!r?e.zones[0]:v,{name:i,zoneId:c,
+window:u,waitDue:l,...d}=e;return{...d,title:s,log:{entry:null,item:null,...e.log||{},zoneId:c??a,zones:t.multi&&!r?e.zones:
+[v]}}}function $n(t,e){let{s:n,e:r,today:o}=t,s=[];if(!r.hasWeather)return s;let a=(c,u,l,d,f="")=>s.push({kind:"warn",keys:[
+c],date:o,title:u,detail:l,why:f,icon:d}),i=r.day(w(o,1));if(n.weatherAlerts&&i.src!==T.NORMAL&&(i.tMin!=null&&i.tMin<=(n.
+stressAlerts?n.frostC??I.frostC:1)&&a(`frost-${i.date}`,"Frost likely tomorrow",`Low of ${Math.round(i.tMin)}\xB0C. Keep of\
+f the lawn until it thaws.`,"frost"),i.tMax!=null&&i.tMax>=38&&a(`heat-${i.date}`,"Very hot tomorrow",`High of ${Math.round(
+i.tMax)}\xB0C. Water early and don't spray in the heat.`,"heat"),i.rain!=null&&i.rain>=10&&e.some(c=>c.kind==="pgr"&&c.date<=
+w(o,3))&&a(`rain-${i.date}`,"Heavy rain tomorrow",`${Math.round(i.rain)} mm is forecast. PGR is due, so time it around t\
+he rain.`,"rain")),n.diseaseAlerts!==!1)for(let c of re(t.all,t.wx,o))L(t.all,c.key)||a(c.key,c.title,c.todo,"disease",c.
+why);return s}function An(t){let e=Mn(t),n=[...bn(t),...xn(t),...e.out,...kn(t,e.out)].map(s=>wn(t,s)),r=Dn(t,n).map(s=>Sn(t,s)).sort(
+(s,a)=>s.date<a.date?-1:s.date>a.date?1:Me[s.kind]-Me[a.kind]),o=r.filter(s=>s.date>t.today&&(s.date<=w(t.today,ke)||s.moved||
+s.late));return{today:[...r.filter(s=>s.date===t.today),...$n(t,r)],next:o,paused:e.paused}}function En(t){let{all:e,s:n,e:r}=t,o=[];if(n.inputNotify)for(let[s,a]of ee(e)){let i=s.packUnit||"kg";a.status===Z.OUT?
+o.push({key:Nt(s,a),title:`Out of ${s.name}`,detail:"Tap Bought more on the product once you have restocked"}):a.status===
+Z.LOW&&o.push({key:Nt(s,a),title:`Running low: ${s.name}`,detail:`${gt(Math.max(0,a.left),i)} left in the shed`})}if(n.soilAlerts&&
+r.hasWeather){let s=r.soilTiming(n.latitude);s&&s.active&&s.alertKey&&o.push({key:s.alertKey,title:s.title,detail:s.body})}
+return o}function be(t,e,n,r){let o=pn(t,e,n),{s}=o,{today:a,next:i}=An(o),c=y=>y.kind==="pgr"?s.primoNotify:y.kind==="w\
+ater"?s.waterNotify!==!1:y.kind==="mow"?s.mowReminderSmart||s.mowReminderDays>0:y.kind==="warn"?!0:s.inputNotify,u=a.filter(
+c),l=u.filter(y=>y.kind!=="warn"&&!y.held),d=u.filter(y=>y.held),f=u.filter(y=>y.kind==="warn"),h=En(o).filter(y=>!r.has(
+y.key)),m=[...f.filter(y=>!r.has(y.keys[0])),...h];if(!l.length&&!m.length)return null;let M=y=>y.title.replace(/ is due$|, all zones$/,
+""),x=y=>y.detail?`${M(y)}: ${mn(y.detail)}`:y.title,p,g=[],D=null;l.length?(p=l.length>2?`${l.length} lawn jobs today`:
+`Today: ${l.length===1?l[0].title:l.map(M).join(", ")}`,g=l.length===1?[l[0].detail]:l.map(x)):(D=m[0],p=D.title,g=[D.detail]),
+g.push(...d.map(x),...[...f,...h].filter(y=>y!==D).map(y=>y.title));let k=i.filter(y=>y.date===w(o.today,1)&&c(y));return k.
+length&&g.push(`Tomorrow: ${k.map(M).join(", ")}`),{title:p,body:g.filter(Boolean).map(y=>`${y.replace(/\.$/,"")}.`).join(
+" "),keys:[`today-${o.today}`,...f.map(y=>y.keys[0]),...h.map(y=>y.key)]}}var De={zone:"zones",product:"products",primo:"primo",mow:"mows",input:"inputs",water:"water",plan:"plan",mark:"marks"};function Se(t){let e=Qt();for(let n of t)n.deleted||(n.kind==="settings"?e.settings={...I,...n.data}:De[n.kind]&&e[De[n.
+kind]].push(n.data));return e}var B=new TextEncoder;function wt(t){let e=t instanceof Uint8Array?t:new Uint8Array(t),n="";for(let r of e)n+=String.fromCharCode(
+r);return btoa(n).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}function $e(t){for(t=t.replace(/-/g,"+").replace(
+/_/g,"/");t.length%4;)t+="=";let e=atob(t),n=new Uint8Array(e.length);for(let r=0;r<e.length;r++)n[r]=e.charCodeAt(r);return n}
+var nt=(...t)=>{let e=t.reduce((o,s)=>o+s.length,0),n=new Uint8Array(e),r=0;for(let o of t)n.set(o,r),r+=o.length;return n};
+async function ot(t,e){let n=await crypto.subtle.importKey("raw",t,{name:"HMAC",hash:"SHA-256"},!1,["sign"]);return new Uint8Array(
+await crypto.subtle.sign("HMAC",n,e))}async function Ae(){let t=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"\
+P-256"},!0,["sign","verify"]),e=new Uint8Array(await crypto.subtle.exportKey("raw",t.publicKey)),n=await crypto.subtle.exportKey(
+"jwk",t.privateKey);return{publicKey:wt(e),privateJwk:JSON.stringify({kty:n.kty,crv:n.crv,x:n.x,y:n.y,d:n.d})}}async function Rn(t,e,n){
+let r=new URL(t).origin,o=wt(B.encode(JSON.stringify({typ:"JWT",alg:"ES256"}))),s=wt(B.encode(JSON.stringify({aud:r,exp:Math.
+floor(Date.now()/1e3)+12*3600,sub:n}))),a=await crypto.subtle.importKey("jwk",{...JSON.parse(e.privateJwk),ext:!0},{name:"\
+ECDSA",namedCurve:"P-256"},!1,["sign"]),i=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},a,B.encode(
+`${o}.${s}`)));return`vapid t=${o}.${s}.${wt(i)}, k=${e.publicKey}`}async function _n(t,e){let n=$e(t.p256dh),r=$e(t.auth),
+o=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},!0,["deriveBits"]),s=new Uint8Array(await crypto.subtle.
+exportKey("raw",o.publicKey)),a=await crypto.subtle.importKey("raw",n,{name:"ECDH",namedCurve:"P-256"},!1,[]),i=new Uint8Array(
+await crypto.subtle.deriveBits({name:"ECDH",public:a},o.privateKey,256)),c=await ot(r,i),u=(await ot(c,nt(B.encode("WebP\
+ush: info\0"),n,s,new Uint8Array([1])))).slice(0,32),l=crypto.getRandomValues(new Uint8Array(16)),d=await ot(l,u),f=(await ot(
+d,nt(B.encode("Content-Encoding: aes128gcm\0"),new Uint8Array([1])))).slice(0,16),h=(await ot(d,nt(B.encode("Content-Enc\
+oding: nonce\0"),new Uint8Array([1])))).slice(0,12),m=await crypto.subtle.importKey("raw",f,"AES-GCM",!1,["encrypt"]),M=nt(
+typeof e=="string"?B.encode(e):e,new Uint8Array([2])),x=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:h},
+m,M)),p=new Uint8Array(21+s.length);return p.set(l,0),new DataView(p.buffer).setUint32(16,4096),p[20]=s.length,p.set(s,21),
+nt(p,x)}async function Ee(t,e,n,r,o=86400){let s=await _n({p256dh:t.p256dh,auth:t.auth},JSON.stringify(e)),a=await fetch(
+t.endpoint,{method:"POST",headers:{Authorization:await Rn(t.endpoint,n,r),TTL:String(o),"Content-Encoding":"aes128gcm","\
+Content-Type":"application/octet-stream",Urgency:"normal"},body:s});try{await a.text()}catch{}return a.status}function Q(t,e=200){return new Response(JSON.stringify(t),{status:e,headers:{"Content-Type":"application/json"}})}async function Tn(t){
+let e=await de(t.latitude,t.longitude),n={latitude:t.latitude,longitude:t.longitude,recent:e.days,hourly:e.hours,archive:[],
+timezone:e.timezone};try{n.archive=await he(t.latitude,t.longitude,w(e.today,-3*365),w(e.today,-6))}catch{}return n}var Nn=[
 /^fcm\.googleapis\.com$/,/^(web\.push|[a-z0-9-]+\.push)\.apple\.com$/,/^updates\.push\.services\.mozilla\.com$/,/^[a-z0-9.-]+\.notify\.windows\.com$/,
-/^android\.googleapis\.com$/];function on(e){try{let t=new URL(e);return t.protocol==="https:"&&nn.some(n=>n.test(t.hostname))}catch{
-return!1}}function rn(e){try{let t=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}");if(t.default)return t.default}catch{}
-return Deno.env.get("SUPABASE_ANON_KEY")||e.headers.get("apikey")||""}async function sn(e,t){let{key:n}=e||{},o=(Deno.env.
-get("SUPABASE_URL")||"").replace(/\/$/,""),r=rn(t);if(typeof n!="string"||n.length<32)return Z({error:"forbidden"},403);
-if(!o||!r)return Z({error:"function is missing SUPABASE_URL or its API key"},500);let s={apikey:r,"Content-Type":"applic\
-ation/json"};r.startsWith("sb_")||(s.Authorization=`Bearer ${r}`);let i=async(l,h={})=>{let m=await fetch(`${o}/rest/v1/\
-rpc/${l}`,{method:"POST",headers:s,body:JSON.stringify({k:n,...h})}),f=await m.text();if(!m.ok)throw new Error(`${l}: ${m.
-status} ${f}`);return f?JSON.parse(f):null},a;try{a=await i("cron_vapid")}catch(l){if(/forbidden/.test(l.message))return Z(
-{error:"forbidden"},403);throw l}if(!a||!a.publicKey||!a.privateJwk){let l=await ie();a=await i("cron_vapid",{pub:l.publicKey,
-priv:l.privateJwk})}let c=await i("cron_jobs")||[],d=[];for(let l of c){let h=l.subs||[];if(!h.length)continue;let m={...U,
-...l.settings||{}},f=h.find($=>$.tz)?.tz||"Australia/Sydney",u=pt(f),g=l.requests||[],x=g.filter($=>$.kind==="test"),b=g.
-filter($=>$.kind==="check"),w=l.last_daily!==u.slice(0,10)&&+u.slice(11,13)>=m.notifyHour,p=m.waterNotify!==!1,M=+u.slice(
-11,13)===(m.waterHour??6),k=`water-chk-${u.slice(0,10)}`,E=[],C=null,L=null,q=async $=>{let T=0;for(let N of h){if(!on(N.
-endpoint)){await i("cron_drop_sub",{ep:N.endpoint}),d.push("dropped non-push endpoint");continue}try{let S=await le(N,$,
-a,N.origin||"mailto:turf-pilot@example.invalid");S===404||S===410?await i("cron_drop_sub",{ep:N.endpoint}):S>=200&&S<300?
-T++:d.push(`push ${S}`)}catch(S){d.push(`push error ${S.message}`)}}return T};if(x.length&&await q({title:"Turf Pilot",body:"\
-Notifications are working.",tag:`test-${Date.now()}`}),w||b.length||p&&M)try{let $=await i("cron_user_data",{uid:l.user_id}),
-T=new Set($.notified||[]),N=w||b.length;if(N||!T.has(k)){let S=se($.records||[]);S.settings={...m,...S.settings};let Q=await en(
-S.settings),Y=pt(Q.timezone||f),I=Y.slice(0,10),F=p&&+u.slice(11,13)>=(m.waterHour??6),V=F?oe(S,new ot(Q,S.settings,I),I):
-[];F&&E.push(k);let lt=[...N?Zt(S,Q,Y):[],...V].filter(W=>!T.has(W.key));for(let W of lt)await q({title:W.title,body:W.body,
-tag:W.key})>0&&E.push(W.key);d.push(`${l.user_id}: ${lt.length} reminder(s)`)}w&&(L=u.slice(0,10))}catch($){C=String($.message||
-$),d.push(C)}(x.length||b.length||L||C||E.length)&&await i("cron_done",{uid:l.user_id,keys:E,daily:L,req_ids:g.map($=>$.
-id),err:C})}return Z({ok:!0,users:c.length,log:d})}Deno.serve(async e=>{if(e.method!=="POST")return Z({error:"POST only"},
-405);let t={};try{t=await e.json()}catch{}try{return await sn(t,e)}catch(n){return Z({error:String(n.message||n)},500)}});
+/^android\.googleapis\.com$/];function Cn(t){try{let e=new URL(t);return e.protocol==="https:"&&Nn.some(n=>n.test(e.hostname))}catch{
+return!1}}function vn(t){try{let e=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}");if(e.default)return e.default}catch{}
+return Deno.env.get("SUPABASE_ANON_KEY")||t.headers.get("apikey")||""}async function On(t,e){let{key:n}=t||{},r=(Deno.env.
+get("SUPABASE_URL")||"").replace(/\/$/,""),o=vn(e);if(typeof n!="string"||n.length<32)return Q({error:"forbidden"},403);
+if(!r||!o)return Q({error:"function is missing SUPABASE_URL or its API key"},500);let s={apikey:o,"Content-Type":"applic\
+ation/json"};o.startsWith("sb_")||(s.Authorization=`Bearer ${o}`);let a=async(l,d={})=>{let f=await fetch(`${r}/rest/v1/\
+rpc/${l}`,{method:"POST",headers:s,body:JSON.stringify({k:n,...d})}),h=await f.text();if(!f.ok)throw new Error(`${l}: ${f.
+status} ${h}`);return h?JSON.parse(h):null},i;try{i=await a("cron_vapid")}catch(l){if(/forbidden/.test(l.message))return Q(
+{error:"forbidden"},403);throw l}if(!i||!i.publicKey||!i.privateJwk){let l=await Ae();i=await a("cron_vapid",{pub:l.publicKey,
+priv:l.privateJwk})}let c=await a("cron_jobs")||[],u=[];for(let l of c){let d=l.subs||[];if(!d.length)continue;let f={...I,
+...l.settings||{}},h=d.find(S=>S.tz)?.tz||"Australia/Sydney",m=mt(h),M=l.requests||[],x=M.filter(S=>S.kind==="test"),p=M.
+filter(S=>S.kind==="check"),g=l.last_daily!==m.slice(0,10)&&+m.slice(11,13)>=f.notifyHour,D=[],k=null,y=null,R=async S=>{
+let E=0;for(let N of d){if(!Cn(N.endpoint)){await a("cron_drop_sub",{ep:N.endpoint}),u.push("dropped non-push endpoint");
+continue}try{let b=await Ee(N,S,i,N.origin||"mailto:turf-pilot@example.invalid");b===404||b===410?await a("cron_drop_sub",
+{ep:N.endpoint}):b>=200&&b<300?E++:u.push(`push ${b}`)}catch(b){u.push(`push error ${b.message}`)}}return E};if(x.length&&
+await R({title:"Turf Pilot",body:"Notifications are working.",tag:`test-${Date.now()}`}),g||p.length)try{let S=await a("\
+cron_user_data",{uid:l.user_id}),E=new Set(S.notified||[]),N=Se(S.records||[]);N.settings={...f,...N.settings};let b=await Tn(
+N.settings),_=be(N,b,mt(b.timezone||h),E),W=_&&(p.length||!E.has(_.keys[0]));W&&await R({title:_.title,body:_.body,tag:_.
+keys[0]})>0&&D.push(..._.keys.filter(F=>!E.has(F))),u.push(`${l.user_id}: ${W?"summary":"nothing to send"}`),g&&(y=m.slice(
+0,10))}catch(S){k=String(S.message||S),u.push(k)}(x.length||p.length||y||k||D.length)&&await a("cron_done",{uid:l.user_id,
+keys:D,daily:y,req_ids:M.map(S=>S.id),err:k})}return Q({ok:!0,users:c.length,log:u})}Deno.serve(async t=>{if(t.method!==
+"POST")return Q({error:"POST only"},405);let e={};try{e=await t.json()}catch{}try{return await On(e,t)}catch(n){return Q(
+{error:String(n.message||n)},500)}});
