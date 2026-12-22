@@ -53,6 +53,7 @@ fun HomeScreen(
     onWatered: (Int) -> Unit = {},
     onLogJob: (com.turfgdd.app.gdd.Job) -> Unit = {},
     onDone: (String, () -> Unit) -> Unit = { _, _ -> },
+    setupCard: (@Composable () -> Unit)? = null,
 ) {
     val s = data.settings
     val today = engine.today
@@ -69,6 +70,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Spacer(Modifier.height(4.dp))
+        setupCard?.invoke()
         // ---------- today's jobs for every zone, worked out the same way as the morning summary ----------
         val jobs = remember(allData, wx, today, hour) { com.turfgdd.app.gdd.Today.jobs(allData, wx) }
         TodayCard(jobs, allData, wx, today, onLog = onLogJob, onAll = onOpenInputs, onDone = onDone)

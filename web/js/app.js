@@ -3,13 +3,15 @@ import { render } from '../vendor/preact-htm.mjs';
 import { state, subscribe, init, update, refreshWeather, today } from './store.js';
 import { loadLibraryCache } from './library.js';
 import { Engine, forZone, forView, currentZone, zoneList, multiZone, latest, num, newId, ALL_ZONES, targetHeight, areaFor, reapply } from './engine.js';
-import { configured, initAuth, signIn, signUp, signOut, sendPasswordReset, setNewPassword } from './sync.js';
+import { configured, initAuth, signIn, signUp, signOut, sendPasswordReset, setNewPassword, syncSoon } from './sync.js';
 import { HomeScreen } from './home.js';
 import { TrendsScreen } from './trends.js';
 import { LogsScreen } from './logs.js';
 import { SettingsScreen } from './settings.js';
 import { ReportDialog } from './reportui.js';
 import { PrimoDialog, MowDialog, InputDialog, WaterDialog, ProductDialog } from './dialogs.js';
+import { SetupScreen, SetupCard } from './setup.js';
+import { needsSetup, untouched } from './setupplan.js';
 import { planToEntry, planKind } from './engine.js';
 
 function useStore() {
@@ -103,6 +105,8 @@ function ZoneSwitcher({ all, value, onChange }) {
     ${zoneList(all).map(z => html`<option value=${String(z.id)}>${z.name} (${num(z.areaM2, 0)} m²)</option>`)}</select>`;
 }
 
+const SKIPPED = 'turfpilot-setup-skipped'; // on this device: 'card' = Home offers to finish it, 'hidden' = that card was closed
+
 function App() {
   const st = useStore();
   const [screen, setScreen] = useState('home');
@@ -111,6 +115,9 @@ function App() {
   const [report, setReport] = useState(false);
   const [planLog, setPlanLog] = useState(null); // season planner item being logged
   const [viewZone, setViewZone] = useState(ALL_ZONES); // Trends + Logs zone; starts on All areas
+  const [setup, setSetup] = useState(false); // guided setup, run again from Settings or the Home card
+  const [skipped, setSkipped] = useState(() => { try { return localStorage.getItem(SKIPPED) || ''; } catch (_) { return ''; } });
+  const skip = v => { setSkipped(v); try { v ? localStorage.setItem(SKIPPED, v) : localStorage.removeItem(SKIPPED); } catch (_) { /* private mode */ } };
   const all = st.data;
   useEffect(() => applyTheme(all.settings.themeMode), [all.settings.themeMode]);
   useEffect(() => { if (st.ready) refreshWeather(false, 30); }, [all.settings.latitude, all.settings.longitude]);
@@ -120,9 +127,17 @@ function App() {
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
+  // A new lawn starts with the setup. On an account, only once its saved lawn has had the chance to come down.
+  const blank = needsSetup(all) && !skipped, waiting = blank && !!st.session && !st.sync.at;
+  useEffect(() => { if (st.ready && waiting) syncSoon(0); }, [st.ready, waiting]);
   if (!st.ready) return null;
   if (configured && !st.session) return html`<${Login} /><${Toaster} />`;
   if (configured && st.recovery) return html`<${NewPassword} /><${Toaster} />`;
+  if (waiting && st.sync.status !== 'error') return html`<div class="login center"><div class="spin" style="margin:40px auto 12px"></div><p class="muted">Checking your account for a saved lawn…</p></div>`;
+  if (setup || (blank && !waiting)) {
+    const leave = done => { setSetup(false); if (done) skip(''); else if (blank) skip('card'); setScreen('home'); window.scrollTo(0, 0); };
+    return html`<${SetupScreen} data=${all} today=${today()} onLeave=${leave} /><${Toaster} />`;
+  }
 
   const zone = currentZone(all);
   const data = forZone(all, zone);
@@ -190,12 +205,13 @@ function App() {
       ${st.loading ? html`<div class="spin" style="margin:9px"></div>` : html`<button class="iconbtn" aria-label="Refresh" onClick=${() => refreshWeather(true)}><${Icon} name="refresh-cw" /></button>`}
     </header>
     <main>
+      ${screen === 'home' && skipped === 'card' && untouched(all) && html`<${SetupCard} onOpen=${() => setSetup(true)} onHide=${() => skip('hidden')} />`}
       ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit} onLogJob=${onLogJob}
         onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))}
         onWatered=${mm => watered(mm, [multiZone(all) ? zone.id : ALL_ZONES])} />`}
       ${screen === 'trends' && html`<${TrendsScreen} data=${view} all=${all} engine=${engine} zone=${zoneList(all).find(z => z.id === vzId) || currentZone(all)} />`}
       ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} onReport=${() => setReport(true)} onLogPlan=${onLogPlan} />`}
-      ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} />`}
+      ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} onSetup=${() => { setSetup(true); window.scrollTo(0, 0); }} />`}
     </main>
     <nav class="bottom">${SCREENS.map(([id, l, ic]) => html`<button class=${screen === id ? 'on' : ''} onClick=${() => go(id)}><span class="pill"><${Icon} name=${ic} /></span>${l}</button>`)}</nav>
     ${dialog}${report && html`<${ReportDialog} all=${all} zoneId=${vzId} onClose=${() => setReport(false)} />`}<${Toaster} /><${PhotoViewer} />

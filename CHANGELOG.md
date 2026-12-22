@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.31
+**Guided setup**
+- **New lawns start with a five-step setup**: location, areas and grass, soil and watering days, cut height and PGR, and the morning summary. A last page shows your answers and what the app worked out from them. Nothing is saved until you tap Finish.
+- **Not sure of your grass or soil?** Pick whether the lawn browns off in winter, and squeeze a handful of damp soil.
+- **Length × width** works out an area's size for you.
+- **Existing lawns don't see it.** It only opens when there are no logs, zones or changed settings, and on an account only after the first sync.
+- **Settings > Guided setup** runs it again with your current settings filled in. Only the answers you change are saved, and your logs stay as they are.
+- If you skip it, Home shows a **Finish setting up** card until you set the lawn up or hide it.
+- **Yearly nitrogen to suit the grass.** Buffalo, kikuyu, zoysia, fescue, bluegrass and ryegrass picked in the setup get a university figure instead of TifTuf's. Lawns already set up keep the target they have.
+- Phone: a new install asks to send notifications in the setup instead of as soon as it opens.
+
+Nothing to paste into Supabase for this one.
+
 ## 2.30
 **Fixes**
 - **A reminder for the whole lawn no longer covers zones you've already treated.** If you put iron on every zone and then again on the front, the next reminder is for the other zones only, and Log it saves just those.

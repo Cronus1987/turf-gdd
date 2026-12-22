@@ -136,11 +136,11 @@ fun SectionCard(
 }
 
 @Composable
-fun DateField(label: String, date: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
+fun DateField(label: String, date: LocalDate?, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedTextField(
-            value = date.format(longFmt), onValueChange = {}, readOnly = true,
+            value = date?.format(longFmt).orEmpty(), onValueChange = {}, readOnly = true,
             label = { Text(label) },
             trailingIcon = { Icon(Icons.Filled.CalendarMonth, null) },
             modifier = Modifier.fillMaxWidth(),
@@ -154,7 +154,7 @@ fun DateField(label: String, date: LocalDate, onChange: (LocalDate) -> Unit, mod
     }
     if (open) {
         val state = rememberDatePickerState(
-            initialSelectedDateMillis = date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
+            initialSelectedDateMillis = (date ?: LocalDate.now()).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
         )
         DatePickerDialog(
             onDismissRequest = { open = false },

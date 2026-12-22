@@ -58,7 +58,7 @@ export async function signUp(email, password) {
   if (error) throw error;
   return !!data.session; // false = confirmation email sent
 }
-export async function signOut() { await sb.auth.signOut(); set({ session: null, recovery: false, libraryOwner: false, libraryAt: 0 }); }
+export async function signOut() { await sb.auth.signOut(); set({ session: null, recovery: false, libraryOwner: false, libraryAt: 0, sync: { status: 'idle', at: 0, error: null } }); }
 
 /** Emails a password reset link. The link opens this web app, which asks for a new password. */
 export async function sendPasswordReset(email) {
@@ -107,7 +107,7 @@ export async function deleteAccount() {
   await replaceData(emptyData());
   await photoClear().catch(() => {});
   await sb.auth.signOut({ scope: 'local' }).catch(() => {});
-  set({ session: null, recovery: false, libraryOwner: false, libraryAt: 0 });
+  set({ session: null, recovery: false, libraryOwner: false, libraryAt: 0, sync: { status: 'idle', at: 0, error: null } });
 }
 
 let timer = null, running = null, again = false;

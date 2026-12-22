@@ -29,6 +29,7 @@ import androidx.lifecycle.lifecycleScope
 import com.turfgdd.app.data.Repo
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.JobKind
+import com.turfgdd.app.gdd.Setup
 import com.turfgdd.app.gdd.toEntry
 import com.turfgdd.app.notify.DailyCheckWorker
 import com.turfgdd.app.notify.Notifier
@@ -105,10 +106,21 @@ class MainActivity : ComponentActivity() {
         }
         val engine = remember(wx, data.settings.baseTempC, data.settings.modelPreset) { Engine(wx, data.settings) }
 
-        // Ask for notification permission once (Android 13+)
+        // A new lawn starts with the setup. On an account, only once its saved lawn has had the chance to come down.
+        val prefs = remember { getSharedPreferences("setup", MODE_PRIVATE) }
+        var skipped by remember { mutableStateOf(prefs.getString("skipped", "") ?: "") } // "card" = Home offers to finish it, "hidden" = that card was closed
+        val skip: (String) -> Unit = { skipped = it; prefs.edit().putString("skipped", it).apply() }
+        val cloud by com.turfgdd.app.data.Cloud.state.collectAsStateWithLifecycle()
+        var setup by rememberSaveable { mutableStateOf(false) } // run again from Settings or the Home card
+        val blank = remember(allData) { Setup.needed(allData) } && skipped.isEmpty() && !Repo.unreadable
+        val unsynced = blank && cloud.signedIn && cloud.cursor == null
+        val waiting = unsynced && cloud.lastError == null
+        val showSetup = setup || (blank && !unsynced)
+
+        // Ask for notification permission once (Android 13+). The setup asks for it itself.
         val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-        LaunchedEffect(Unit) {
-            if (Build.VERSION.SDK_INT >= 33 && !Notifier.canNotify(this@MainActivity)) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        LaunchedEffect(showSetup, waiting) {
+            if (!showSetup && !waiting && !prefs.getBoolean("askedNotify", false) && Build.VERSION.SDK_INT >= 33 && !Notifier.canNotify(this@MainActivity)) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
             com.turfgdd.app.data.Cloud.syncSoon(0)
@@ -118,6 +130,27 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(allData, wx) { runCatching { com.turfgdd.app.widget.TurfWidget.updateAll(applicationContext) } }
         LaunchedEffect(error) {
             error?.let { snackbar.showSnackbar(it); Repo.clearError() }
+        }
+
+        if (waiting) {
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Text("Checking your account for a saved lawn…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            return
+        }
+        if (showSetup) {
+            SetupScreen(allData, Notifier.canNotify(this@MainActivity), onFinish = { draft ->
+                Repo.update { Setup.apply(it, draft) }
+                com.turfgdd.app.notify.Scheduler.schedule(applicationContext, replace = true)
+                prefs.edit().putBoolean("askedNotify", true).apply()
+                skip(""); setup = false; screen = Screen.HOME
+                onLocationChanged()
+                scope.launch { snackbar.showSnackbar("Your lawn is ready") }
+            }, onLeave = { if (blank) skip("card"); setup = false; screen = Screen.HOME })
+            return
         }
 
         Scaffold(
@@ -163,6 +196,7 @@ class MainActivity : ComponentActivity() {
                             onSelectZone = { id -> Repo.update { it.copy(settings = it.settings.copy(selectedZoneId = id)) } },
                             onWatered = { mm -> watered(mm, listOf(if (allData.multiZone) allData.currentZone().id else com.turfgdd.app.data.ALL_ZONES)) },
                             onLogJob = onLogJob,
+                            setupCard = if (skipped == "card" && Setup.untouched(allData)) ({ SetupCard(onOpen = { setup = true }, onHide = { skip("hidden") }) }) else null,
                             onDone = { msg, undo -> scope.launch {
                                 snackbar.currentSnackbarData?.dismiss()
                                 if (snackbar.showSnackbar(msg, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
@@ -174,7 +208,7 @@ class MainActivity : ComponentActivity() {
                             if (snackbar.showSnackbar(msg, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
                         } })
                     Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) }, onReport = { report = true }, onLogPlan = onLogPlan)
-                    Screen.SETTINGS -> SettingsScreen(allData, onLocationChanged)
+                    Screen.SETTINGS -> SettingsScreen(allData, onLocationChanged, onSetup = { setup = true })
                 }
             }
         }
