@@ -35,6 +35,9 @@ val PlanItem.end: LocalDate get() = endDate.takeIf { it.isNotBlank() }?.let { Lo
 /** The season runs September to August in the southern hemisphere (March to February in the north). */
 fun seasonStartMonth(latitude: Double) = if (latitude < 0) 9 else 3
 
+/** Month the nitrogen year starts. 0 (the default) follows the season planner. */
+fun com.turfgdd.app.data.Settings.nSeasonMonth(): Int = nSeasonStartMonth.takeIf { it in 1..12 } ?: seasonStartMonth(latitude)
+
 /** First day of the season that holds [d]. */
 fun seasonStart(d: LocalDate, latitude: Double): LocalDate {
     val s = LocalDate.of(d.year, seasonStartMonth(latitude), 1)
@@ -173,15 +176,40 @@ data class PlanDue(val item: PlanItem, val date: LocalDate, val basis: String?)
  * Planned items not yet done that fall due from [backDays] ago to [aheadDays] ahead. PGR windows show when they
  * open, unless a PGR application has already been logged in the window.
  */
-fun Engine.planDues(data: AppData, aheadDays: Int = 14, backDays: Int = 14): List<PlanDue> =
-    data.plan.mapNotNull { p ->
+fun Engine.planDues(data: AppData, aheadDays: Int = 14, backDays: Int = 14): List<PlanDue> {
+    // A deleted zone's logs don't tick off the lawn's plan.
+    val inputs = data.inputs.filter { !data.isRemovedZone(it.zoneId) }
+    val primo = data.primo.filter { !data.isRemovedZone(it.zoneId) }
+    return data.plan.mapNotNull { p ->
         val pd = planDate(p)
         if (pd.date.isBefore(today.minusDays(backDays.toLong())) || pd.date.isAfter(today.plusDays(aheadDays.toLong()))) return@mapNotNull null
         if (p.planKind == PlanKind.PGR) {
-            if (data.primo.any { zonesMatch(it.zoneId, p.zoneId) && !LocalDate.parse(it.date).isBefore(p.start) && !LocalDate.parse(it.date).isAfter(p.end) }) return@mapNotNull null
-        } else if (matchEntry(p, data.inputs, pd.date) != null) return@mapNotNull null
+            if (primo.any { zonesMatch(it.zoneId, p.zoneId) && !LocalDate.parse(it.date).isBefore(p.start) && !LocalDate.parse(it.date).isAfter(p.end) }) return@mapNotNull null
+        } else if (matchEntry(p, inputs, pd.date) != null) return@mapNotNull null
         PlanDue(p, pd.date, pd.basis)
     }.sortedBy { it.date }
+}
+
+/** A reminder in Upcoming, with the planned item for the same job if there is one. */
+data class UpcomingDue(val due: Due, val plan: PlanDue?)
+
+/**
+ * Upcoming list: a planned item for the same kind of product, zone and fortnight as a reminder is one job, so it joins
+ * the reminder. Returns the reminders and the planned items that are left.
+ */
+fun mergeUpcoming(dues: List<Due>, planned: List<PlanDue>): Pair<List<UpcomingDue>, List<PlanDue>> {
+    val out = dues.map { UpcomingDue(it, null) }.toMutableList()
+    val rest = planned.filter { p ->
+        val i = out.indexOfFirst { u ->
+            val date = u.due.date
+            u.plan == null && date != null && InputCategory.of(u.due.entry.category) in p.item.planKind.categories &&
+                zonesMatch(u.due.entry.zoneId, p.item.zoneId) && abs(ChronoUnit.DAYS.between(date, p.date)) <= 14
+        }
+        if (i >= 0) out[i] = out[i].copy(plan = p)
+        i < 0
+    }
+    return out to rest
+}
 
 /** Title for a planned item, e.g. "Fertiliser: Sir Walter Fert" or "PGR window opens". */
 fun PlanItem.title(): String = when (planKind) {

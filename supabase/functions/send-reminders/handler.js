@@ -95,21 +95,22 @@ async function handle(body, req) {
         const ud = await rpc('cron_user_data', { uid: job.user_id });
         const done = new Set(ud.notified || []);
         const full = dailyDue || checks.length;
-        if (!full && done.has(waterKey)) continue;
-        const all = fromRecords(ud.records || []);
-        all.settings = { ...settings, ...all.settings };
-        const wx = await loadWeather(all.settings);
-        const nowLawn = localNow(wx.timezone || tz);
-        const lawnToday = nowLawn.slice(0, 10);
-        const waterTime = waterOn && +nowDevice.slice(11, 13) >= (settings.waterHour ?? 6);
-        const water = waterTime ? waterReminders(all, new Engine(wx, all.settings, lawnToday), lawnToday) : [];
-        if (waterTime) keys.push(waterKey);
-        const due = [...(full ? checkReminders(all, wx, nowLawn) : []), ...water].filter(r => !done.has(r.key));
-        for (const r of due) {
-          if (await pushAll({ title: r.title, body: r.body, tag: r.key }) > 0) keys.push(r.key);
+        if (full || !done.has(waterKey)) {
+          const all = fromRecords(ud.records || []);
+          all.settings = { ...settings, ...all.settings };
+          const wx = await loadWeather(all.settings);
+          const nowLawn = localNow(wx.timezone || tz);
+          const lawnToday = nowLawn.slice(0, 10);
+          const waterTime = waterOn && +nowDevice.slice(11, 13) >= (settings.waterHour ?? 6);
+          const water = waterTime ? waterReminders(all, new Engine(wx, all.settings, lawnToday), lawnToday) : [];
+          if (waterTime) keys.push(waterKey);
+          const due = [...(full ? checkReminders(all, wx, nowLawn) : []), ...water].filter(r => !done.has(r.key));
+          for (const r of due) {
+            if (await pushAll({ title: r.title, body: r.body, tag: r.key }) > 0) keys.push(r.key);
+          }
+          log.push(`${job.user_id}: ${due.length} reminder(s)`);
         }
         if (dailyDue) daily = nowDevice.slice(0, 10);
-        log.push(`${job.user_id}: ${due.length} reminder(s)`);
       } catch (e) { err = String(e.message || e); log.push(err); }
     }
     if (tests.length || checks.length || daily || err || keys.length) {

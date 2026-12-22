@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.26
+A reliability update. There are no new screens.
+
+**Fixes**
+- **iPad: a log saved while a sync was running could disappear.** It's now kept and uploaded.
+- **iPad: planner items made on the phone didn't show up** when the iPad updated from a version without the planner. The first sync after an update now reads everything again. That also stops an updated device from overwriting newer settings with its own old ones.
+- **iPad: the app could open blank without internet.** One file wasn't saved for offline use.
+- **iPad: one tap on the test notification could send a new one every 2 minutes** during the watering hour. This fix needs the send-reminders function pasted into Supabase again (docs/IPAD-SETUP.md).
+- **All areas hid due dates.** If two zones had the same product, only one zone's date was shown in the calendar, inputs and report. Each zone's date now shows.
+- **Deleting a zone changed your other zones.** Its logs were counted for the whole lawn, which reset PGR cycles. The logs now stay in your history as "Side (removed)" without counting for other zones, and the app asks before deleting. Zones deleted before this update aren't changed back.
+- **Phone: if the saved logs can't be read, the app keeps a copy** and downloads them again from your account. Before, the next sync could have deleted them from the account too.
+- Phone: reminders go back to your chosen time after daylight saving changes, once you open the app.
+
+**Better advice**
+- **PGR pauses when the grass isn't growing.** In winter the gauge says "Paused: not growing" and PGR reminders stop. The predicted date moves to when growth returns.
+- **The nitrogen year can follow the season planner** (September to August). New setups do this. If yours starts in another month, Settings > Nitrogen budget has a **Match the planner** button.
+- **Upcoming and the Stress watch warnings on Home cover every zone**, not only the selected one.
+- A reminder and a planned item for the same job show as one line in Upcoming.
+
+**Behind the scenes**
+- Every change is now tested automatically, including a check that the phone and the iPad give the same answers for 52 made-up lawns.
+
 ## 2.25
 - **Product stock in the shed.** Edit a product in Logs > Products and turn on **Stock in the shed**. Enter how much you have (in kg or L, the same unit as the pack size) and, if you like, a **Warn me below** level. Leave the warning level blank to be warned when there's less than one application left at your usual rate.
 - **Each log takes off what it used**: rate × area, so 2.5 kg/100 m² on a 300 m² lawn takes off 7.5 kg, and an "All zones" log uses your whole lawn. Tick **This is my plant growth regulator** on your PGR product and PGR logs take their mL off it too.

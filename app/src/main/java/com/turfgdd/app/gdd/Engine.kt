@@ -34,6 +34,7 @@ enum class Zone(val label: String, val detail: String) {
     BUILDING("Taking effect", "Regulation is building after the application."),
     PEAK("Peak suppression", "Growth regulation is at or near its strongest."),
     SOON("Reapply soon", "Suppression is starting to wane. Plan your next application."),
+    PAUSED("Paused: not growing", "The grass is barely growing, so PGR can wait. Reminders start again when growth returns."),
     DUE("Reapply now", "You've reached the reapplication interval."),
     OVERDUE("Overdue: rebound risk", "Past the interval. Growth can rebound above untreated levels."),
 }
@@ -45,6 +46,8 @@ data class Cycle(
     val predicted: LocalDate?,
     val predictedSrc: Src?,
     val zone: Zone,
+    /** Near or past the interval, but the grass is barely growing, so there's nothing to regulate yet. */
+    val paused: Boolean = false,
 ) {
     val fraction: Double get() = if (threshold <= 0) 0.0 else gddSince / threshold
 }
@@ -52,6 +55,9 @@ data class Cycle(
 data class ProjPoint(val date: LocalDate, val cum: Double, val src: Src, val reapply: Boolean)
 
 data class Due(val entry: InputEntry, val date: LocalDate?, val progress: Double, val basis: String)
+
+/** PGR is paused while the 14-day average growth potential is below this (%), the app's "Dormant" level. */
+const val PGR_MIN_GP = 10.0
 
 /** GDD = max(0, (Tmax + Tmin) / 2 - base). Simple averaging method used in the turf PGR research. */
 fun dailyGdd(tMax: Double, tMin: Double, base: Double) = max(0.0, (tMax + tMin) / 2.0 - base)
@@ -171,6 +177,14 @@ class Engine(
         return null
     }
 
+    private val slow = HashMap<LocalDate, Boolean>()
+
+    /** True when the grass is barely growing on a day (average growth potential of that day and the 13 before it). */
+    fun slowGrowth(d: LocalDate): Boolean = slow.getOrPut(d) {
+        val g = range(d.minusDays(13), d).mapNotNull { it.gp() }
+        g.isNotEmpty() && g.average() < PGR_MIN_GP
+    }
+
     fun cycle(data: AppData): Cycle {
         forSettings(data.settings).let { if (it !== this) return it.cycle(data) }
         val s = data.settings
@@ -178,17 +192,30 @@ class Engine(
         if (last == null) return Cycle(null, 0.0, s.reapplyGdd, null, null, Zone.NONE)
         val appDate = LocalDate.parse(last.date)
         val since = gddBetween(appDate, today)
-        val pred = dateReaching(appDate, s.reapplyGdd)
+        var pred = dateReaching(appDate, s.reapplyGdd)
         val f = if (s.reapplyGdd > 0) since / s.reapplyGdd else 0.0
         val warn = s.warnPercent / 100.0
+        // Near or past the interval while the grass is barely growing: wait until growth returns.
+        val paused = f >= warn && slowGrowth(today)
+        pred?.let { p ->
+            if (paused || p.first.isAfter(today)) {
+                if (hasNormals) {
+                    var d = if (p.first.isAfter(today)) p.first else today
+                    var i = 0
+                    while (i++ < 300 && slowGrowth(d)) d = d.plusDays(1)
+                    pred = d to day(d).src
+                } else if (paused) pred = null
+            }
+        }
         val zone = when {
+            paused -> Zone.PAUSED
             f >= 1.15 -> Zone.OVERDUE
             f >= 1.0 -> Zone.DUE
             f >= warn -> Zone.SOON
             f >= 0.45 -> Zone.PEAK
             else -> Zone.BUILDING
         }
-        return Cycle(last, since, s.reapplyGdd, pred?.first, pred?.second, zone)
+        return Cycle(last, since, s.reapplyGdd, pred?.first, pred?.second, zone, paused)
     }
 
     /** Projection of "GDD since application" for the next [days], assuming you reapply each time the interval is reached. */
@@ -199,9 +226,9 @@ class Engine(
         var cum = if (last == null) 0.0 else gddBetween(LocalDate.parse(last.date), today.minusDays(1))
         val out = ArrayList<ProjPoint>()
         for (v in range(today, today.plusDays(days.toLong()))) {
-            if (cum >= s.reapplyGdd && out.isEmpty()) cum = 0.0 // already overdue: assume applied today
+            if (cum >= s.reapplyGdd && out.isEmpty() && !slowGrowth(v.date)) cum = 0.0 // already overdue: assume applied today
             cum += v.gdd
-            val re = s.reapplyGdd > 0 && cum >= s.reapplyGdd
+            val re = s.reapplyGdd > 0 && cum >= s.reapplyGdd && !slowGrowth(v.date)
             out += ProjPoint(v.date, cum, v.src, re)
             if (re) cum = 0.0
         }
@@ -246,9 +273,10 @@ class Engine(
         }
     }
 
-    /** Latest entry per product that still has an open reminder. */
+    /** Latest entry per product that still has an open reminder. In All areas, every zone's own. */
     fun activeDues(data: AppData): List<Due> =
-        data.inputs.groupBy { it.product.trim().lowercase() }
+        if (data.allAreas) data.zoneList().flatMap { activeDues(data.copy(allAreas = false).forZone(it)) }.distinctBy { it.entry.id }.sortedBy { it.date }
+        else data.inputs.groupBy { it.product.trim().lowercase() }
             .mapNotNull { (_, list) -> list.maxByOrNull { it.date } }
             .filter { it.reminderMode != ReminderMode.NONE && !it.reminderDone }
             .mapNotNull { due(it) }
@@ -268,7 +296,7 @@ class Engine(
         if (last != null) {
             val before = gddBetween(last, today.minusDays(1))
             starts += -before
-            if (before >= s.reapplyGdd) starts += 0.0 // already overdue: projection assumes you apply today
+            if (before >= s.reapplyGdd && !slowGrowth(today)) starts += 0.0 // already overdue: projection assumes you apply today
         }
         var cum = 0.0
         val out = ArrayList<Pair<DayVal, Double>>()

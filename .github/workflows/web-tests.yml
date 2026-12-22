@@ -1,0 +1,21 @@
+name: Web tests
+
+# Changes to only the web app or the reminder function don't build an APK, so they are tested here.
+# Pull requests run these tests in build.yml.
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'web/**', 'supabase/**', 'tools/**' ]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test web/test/*.test.mjs

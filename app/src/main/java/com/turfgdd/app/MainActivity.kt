@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
         }
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
             com.turfgdd.app.data.Cloud.syncSoon(0)
+            com.turfgdd.app.notify.Scheduler.realign(applicationContext)
             scope.launch { Repo.refreshWeather(maxAgeMin = 30); DailyCheckWorker.check(applicationContext) }
         }
         LaunchedEffect(allData, wx) { runCatching { com.turfgdd.app.widget.TurfWidget.updateAll(applicationContext) } }

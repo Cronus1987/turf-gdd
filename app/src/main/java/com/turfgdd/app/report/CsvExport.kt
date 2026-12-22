@@ -55,7 +55,7 @@ private fun amount(rate: Double, unit: String, area: Double): Pair<String, Strin
 
 fun logRows(R: ReportModel, library: List<Product>): List<List<String>> {
     val all = R.all; val rows = ArrayList<List<String>>()
-    fun name(id: Long) = if (all.multiZone) all.zoneName(id) else all.zoneList().first().name
+    fun name(id: Long) = if (all.showZoneNames) all.zoneName(id) else all.zoneList().first().name
     fun area(id: Long) = all.areaFor(id)
     val price = R.d.settings.primoPricePerL
     R.pgrRows.forEach { (p, prevDays, prevGdd) ->

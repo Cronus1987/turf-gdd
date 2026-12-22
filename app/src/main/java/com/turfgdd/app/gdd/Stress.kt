@@ -118,4 +118,19 @@ object Stress {
         }
         return out.sortedBy { it.due }
     }
+
+    /** [clashes] for every zone, with zones that share one merged. Empty zone names = the whole lawn. */
+    fun clashesAll(engine: Engine, all: com.turfgdd.app.data.AppData): List<Pair<StressClash, List<String>>> {
+        val zs = all.zoneList()
+        val by = LinkedHashMap<StressClash, LinkedHashSet<String>>()
+        for (z in zs) {
+            val data = all.forZone(z)
+            // A warm and a cool-season zone hold different things on the same day, so only the day is compared.
+            clashes(engine, data, forecast(engine, data.settings)).forEach { c ->
+                val k = by.keys.firstOrNull { it.hold == c.hold && it.what == c.what && it.due == c.due && it.day.date == c.day.date && it.nextClear == c.nextClear } ?: c
+                by.getOrPut(k) { LinkedHashSet() } += z.name
+            }
+        }
+        return by.map { (c, names) -> c to (if (names.size == zs.size) emptyList() else names.toList()) }.sortedBy { it.first.due }
+    }
 }

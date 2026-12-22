@@ -1,8 +1,8 @@
 // Login and two-way sync with Supabase. Same record format as the Android app (Cloud.kt).
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { state, set, kvGet, kvSet, replaceData, photoGet, photoKeys, photoClear, setPhotoDownloader, onLocalChange } from './store.js';
-import { emptyData } from './engine.js';
-import { toRecords, applyRecord, stable, isDefaultSettings, sharedSettings } from './records.js';
+import { emptyData, DEFAULT_SETTINGS } from './engine.js';
+import { LIST_KINDS, toRecords, applyRecord, stable, isDefaultSettings, sharedSettings } from './records.js';
 import { refreshLibrary } from './library.js';
 
 export const configured = !!SUPABASE_URL && !SUPABASE_URL.includes('__');
@@ -136,37 +136,50 @@ export async function syncNow() {
   return running;
 }
 
+/** What this version syncs. A change here makes the next sync read everything once. */
+const SCHEMA = [...Object.keys(LIST_KINDS), ...Object.keys(sharedSettings(DEFAULT_SETTINGS))].sort().join(',');
+/** Settings that only differ from the last sync by settings the old version didn't have, so they weren't edited here. */
+function sameOldSettings(local, snap) {
+  if (!snap || !local) return false;
+  const old = JSON.parse(snap);
+  return Object.keys(old).every(k => stable(old[k]) === stable(local[k]));
+}
+
 async function syncOnce() {
   const uid = state.session.user.id;
   const m = await loadMeta(uid);
   const first = !m.cursor;
   const h = v => stable(v);
 
-  // 1. pull
-  let since = m.cursor ? new Date(Date.parse(m.cursor) - 5000).toISOString() : null;
-  let maxTs = m.cursor;
-  let d = state.data; let changed = false;
+  // 1. pull. An update that syncs new things (planner items, new settings) reads everything again, because the old
+  // version skipped those records and moved its cursor past them.
+  const upgraded = !first && m.schema !== SCHEMA;
+  const since = first || upgraded ? null : new Date(Date.parse(m.cursor) - 5000).toISOString();
+  const pulled = [];
   for (let from = 0; ; from += 1000) {
     let q = sb.from('records').select('kind,id,data,deleted,updated_at').order('updated_at').range(from, from + 999);
     if (since) q = q.gt('updated_at', since);
     const { data: rows, error } = await q;
     if (error) throw error;
-    for (const r of rows) {
-      if (!maxTs || r.updated_at > maxTs) maxTs = r.updated_at;
-      const key = `${r.kind}/${r.id}`;
-      const local = toRecords(d).get(key);
-      const lh = local === undefined ? undefined : h(local);
-      if (first) {
-        if (r.kind === 'settings' && !r.deleted && isDefaultSettings(r.data) && !isDefaultSettings(sharedSettings(d.settings))) continue;
-      } else if (lh !== m.snap[key]) continue; // edited here since last sync: ours wins and is pushed below
-      const remoteHash = r.deleted ? undefined : h(r.data);
-      if (lh !== remoteHash || r.kind === 'settings') {
-        d = applyRecord(d, r.kind, r.id, r.data, r.deleted); changed = true;
-      }
-      const after = toRecords(d).get(key);
-      if (after === undefined) delete m.snap[key]; else m.snap[key] = h(after);
-    }
+    pulled.push(...rows);
     if (rows.length < 1000) break;
+  }
+  // Everything is downloaded, so apply it in one go to the data as it is now. Nothing may be awaited between reading
+  // state.data and replaceData, or a log saved in between would be lost.
+  let maxTs = m.cursor;
+  let d = state.data; let changed = false; let recsNow = toRecords(d);
+  for (const r of pulled) {
+    if (!maxTs || r.updated_at > maxTs) maxTs = r.updated_at;
+    const key = `${r.kind}/${r.id}`;
+    const local = recsNow.get(key);
+    const lh = local === undefined ? undefined : h(local);
+    if (first) {
+      if (r.kind === 'settings' && !r.deleted && isDefaultSettings(r.data) && !isDefaultSettings(sharedSettings(d.settings))) continue;
+    } else if (lh !== m.snap[key] && !(upgraded && r.kind === 'settings' && sameOldSettings(local, m.snap[key]))) continue; // edited here since last sync: ours wins and is pushed below
+    const remoteHash = r.deleted ? undefined : h(r.data);
+    if (lh !== remoteHash) { d = applyRecord(d, r.kind, r.id, r.data, r.deleted); changed = true; recsNow = toRecords(d); }
+    const after = recsNow.get(key);
+    if (after === undefined) delete m.snap[key]; else m.snap[key] = h(after);
   }
   if (changed) await replaceData(d);
 
@@ -186,6 +199,7 @@ async function syncOnce() {
   }
   for (const r of rows) { const key = `${r.kind}/${r.id}`; if (r.deleted) delete m.snap[key]; else m.snap[key] = h(r.data); }
   m.cursor = maxTs || m.cursor || new Date(0).toISOString();
+  m.schema = SCHEMA;
   await saveMeta();
 
   // 3. photos taken on this device

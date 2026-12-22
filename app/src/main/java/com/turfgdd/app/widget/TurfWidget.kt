@@ -51,6 +51,7 @@ class TurfWidget : AppWidgetProvider() {
                     v.setProgressBar(R.id.w_bar, 100, pct.coerceIn(0, 100), false)
                     val p = c.predicted
                     v.setTextViewText(R.id.w_next, when {
+                        c.paused -> if (p == null) "When growth returns" else "Next about ${p.format(DateTimeFormatter.ofPattern("d MMM"))}"
                         p == null -> "${c.gddSince.toInt()} of ${c.threshold.toInt()} GDD"
                         !p.isAfter(today) -> "Reapply now"
                         else -> "Reapply ${p.format(DateTimeFormatter.ofPattern("EEE d MMM"))}"

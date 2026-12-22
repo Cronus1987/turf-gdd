@@ -32,11 +32,12 @@ import com.turfgdd.app.data.Repo
 import com.turfgdd.app.data.Settings
 import com.turfgdd.app.data.Storage
 import com.turfgdd.app.data.Zone
-import com.turfgdd.app.data.ALL_ZONES
 import com.turfgdd.app.data.DEFAULT_N_TARGET
 import com.turfgdd.app.data.newId
 import com.turfgdd.app.notify.Notifier
 import com.turfgdd.app.gdd.Soil
+import com.turfgdd.app.gdd.nSeasonMonth
+import com.turfgdd.app.gdd.seasonStartMonth
 import com.turfgdd.app.gdd.WATER_DOW
 import com.turfgdd.app.notify.Scheduler
 import java.time.LocalDate
@@ -197,6 +198,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         }
     }
     var editZone by remember { mutableStateOf<Zone?>(null) }
+    var deleteZone by remember { mutableStateOf<Zone?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -249,16 +251,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                             (if (z.sprinklerMmHr > 0) " · ${num(z.sprinklerMmHr)} mm/h" else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { editZone = z }) { Icon(Icons.Filled.Edit, "Edit zone") }
-                    if (data.zoneList().size > 1) IconButton(onClick = {
-                        Repo.update { d ->
-                            fun fix(id: Long) = if (id == z.id) ALL_ZONES else id
-                            val left = d.zoneList().filter { it.id != z.id }
-                            d.copy(zones = left,
-                                settings = d.settings.copy(selectedZoneId = if (d.settings.selectedZoneId == z.id) left.first().id else d.settings.selectedZoneId),
-                                primo = d.primo.map { it.copy(zoneId = fix(it.zoneId)) }, mows = d.mows.map { it.copy(zoneId = fix(it.zoneId)) },
-                                inputs = d.inputs.map { it.copy(zoneId = fix(it.zoneId)) }, water = d.water.map { it.copy(zoneId = fix(it.zoneId)) })
-                        }
-                    }) { Icon(Icons.Filled.DeleteOutline, "Delete zone") }
+                    if (data.zoneList().size > 1) IconButton(onClick = { deleteZone = z }) { Icon(Icons.Filled.DeleteOutline, "Delete zone") }
                 }
             }
         }
@@ -269,9 +262,17 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 set { it.copy(nTargetKgPer100m2 = v) }
             }
             Spacer(Modifier.height(8.dp))
-            Dropdown("Season starts", (1..12).toList(), s.nSeasonStartMonth,
-                { java.time.Month.of(it).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()) },
+            fun month(m: Int) = java.time.Month.of(m).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+            val planner = month(seasonStartMonth(s.latitude))
+            Dropdown("Season starts", (0..12).toList(), s.nSeasonStartMonth,
+                { if (it == 0) "Same as the planner ($planner)" else month(it) },
                 { v -> set { it.copy(nSeasonStartMonth = v) } })
+            if (s.nSeasonMonth() != seasonStartMonth(s.latitude)) {
+                Spacer(Modifier.height(6.dp))
+                Text("Your nitrogen year starts in ${month(s.nSeasonMonth())}, but the season planner starts in $planner, so their nitrogen totals won't line up.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { set { it.copy(nSeasonStartMonth = 0) } }) { Text("Match the planner") }
+            }
         }
 
         SectionCard(title = "Heat and frost stress", icon = Icons.Filled.Thermostat) {
@@ -516,7 +517,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                         mowHeightMm = zm,
                     ) }
                     Repo.update { d ->
-                        val list = d.zoneList()
+                        val list = d.zoneList() + d.zones.filter { it.removed } // deleted zones stay for their old logs
                         val zones = if (z.id == 0L) list + model(Zone(newId(), name.trim(), a!!))
                         else list.map { if (it.id == z.id) model(it.copy(name = name.trim(), areaM2 = a!!)) else it }
                         d.copy(zones = zones, settings = d.settings.copy(lawnAreaM2 = zones.first().areaM2))
@@ -525,6 +526,16 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { editZone = null }) { Text("Cancel") } },
+        )
+    }
+
+    deleteZone?.let { z ->
+        AlertDialog(
+            onDismissRequest = { deleteZone = null },
+            title = { Text("Delete ${z.name}?") },
+            text = { Text("Its logs stay in your history under All areas, but no longer count for your other zones. Anything planned just for this zone is deleted.") },
+            confirmButton = { TextButton(onClick = { Repo.update { it.removeZone(z.id) }; deleteZone = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleteZone = null }) { Text("Cancel") } },
         )
     }
 

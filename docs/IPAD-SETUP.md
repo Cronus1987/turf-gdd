@@ -74,13 +74,17 @@ Do these once, in this order. Your data and notifications carry on as before.
 1. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the three parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off. No SQL changes this time.
 2. Until you do this, stock still works on the iPad, but low-stock notifications only come from the phone.
 
+## Updating to 2.26 (test notification fix)
+1. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the three parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off. No SQL changes this time.
+2. Until you do this, a test notification can repeat every 2 minutes in the watering hour, PGR reminders still come in winter, and a deleted zone still gets its own reminders on the iPad.
+
 ## How it works
 - Each log entry, product, zone and the shared settings is one row in the `records` table. Row-level security means an account can only read and write its own rows. Photos go to a private `photos` storage bucket.
 - Shared product library: the `library_products` table. Every signed-in account can read it, and nobody can write to it directly. The owner (`library_owner` in `app_config`) replaces it with `publish_library()`, which the apps call from Settings. Users' copies of library products are ordinary rows in their own `records`.
 - Accounts: the sign-in screens have "Forgot password?", and Settings > Account & sync has change password, change email and delete account. Deleting calls `delete_my_account()` after the app removes the user's photos, and everything else is removed by `on delete cascade`.
 - The reminder function only accepts the secret `cron_key` from the request. It takes the project address and key from Supabase's own environment, and only sends to real push services, so nobody can use it to send requests or notifications elsewhere.
 - The iPad's reminders come from the `send-reminders` function, which `pg_cron` calls every 2 minutes. Once a day, at the "Daily check time" from Settings (iPad time zone), it runs the same reminder rules as the Android app and pushes anything new. The phone keeps making its own reminders locally.
-- The web app's engine (`web/js/engine.js`) is a straight port of the Android engine. `node web/test/engine.test.mjs` runs the same checks as the Android unit tests.
+- The web app's engine (`web/js/engine.js`) is a straight port of the Android engine. `node --test web/test/*.test.mjs` tests the web app, sync and the reminder function. `node web/test/helpers/parity.mjs <folder>` then `PARITY_DIR=<folder> ./gradlew testDebugUnitTest` checks that Android gives the same answers. GitHub runs all of these on every pull request.
 - After changing `web/js/engine.js`, `records.js`, `webpush.js` or `handler.js`, run `node tools/build-function.mjs` and redeploy the function by pasting the new `index.ts`.
 
 ## Troubleshooting

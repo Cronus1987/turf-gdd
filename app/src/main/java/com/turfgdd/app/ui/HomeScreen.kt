@@ -43,6 +43,7 @@ fun zoneColor(z: Zone): Color = when (z) {
     Zone.BUILDING -> Color(0xFF66BB6A)
     Zone.PEAK -> Color(0xFF2E7D32)
     Zone.SOON -> Palette.warn
+    Zone.PAUSED -> Color(0xFF5C7A99)
     Zone.DUE -> Color(0xFFEF6C00)
     Zone.OVERDUE -> Palette.danger
 }
@@ -146,7 +147,7 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val p = cycle.predicted
                             Text(
-                                if (p == null) "Waiting for weather data" else "${p.pretty()} (${relDays(p, today)})",
+                                if (p == null) (if (cycle.paused) "When growth returns" else "Waiting for weather data") else "${p.pretty()} (${relDays(p, today)})",
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
@@ -216,7 +217,7 @@ fun HomeScreen(
         SprayCard(wx, s)
 
         // ---------- heat and frost stress ----------
-        if (engine.hasWeather && s.stressAlerts) StressCard(engine, data)
+        if (engine.hasWeather && s.stressAlerts) StressCard(engine, data, allData)
 
         // ---------- disease risk ----------
         DiseaseCard(allData, wx)
@@ -226,16 +227,20 @@ fun HomeScreen(
         }
 
         // ---------- reminders ----------
-        val dues = remember(data, wx) { engine.activeDues(data) }
-        val lastMow = data.mows.maxByOrNull { it.date }
-        val planned = remember(data, wx) { engine.planDues(data) }
+        // Upcoming covers every zone, worked out the same way as the notifications.
+        val lawnEngine = remember(allData, wx) { engine.forSettings(allData.settings) }
+        val (dues, planned) = remember(allData, wx) {
+            com.turfgdd.app.gdd.mergeUpcoming(lawnEngine.activeDues(allData.forView(com.turfgdd.app.data.ALL_ZONES)), lawnEngine.planDues(allData))
+        }
+        val lastMow = allData.mows.filter { !allData.isRemovedZone(it.zoneId) }.maxByOrNull { it.date }
+        fun inZone(id: Long) = if (multi) allData.zoneName(id) + " · " else ""
         SectionCard(title = "Upcoming", icon = Icons.Filled.NotificationsActive,
             action = { TextButton(onClick = onOpenInputs) { Text("All") } }) {
             if (dues.isEmpty() && lastMow == null && planned.isEmpty()) {
                 Text("Log fertiliser or amendments with a reminder and they'll show here.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            dues.take(5).forEach { d ->
+            dues.take(6).forEach { (d, plan) ->
                 val date = d.date
                 val overdue = date != null && !date.isAfter(today)
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -244,17 +249,18 @@ fun HomeScreen(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(d.entry.product, style = MaterialTheme.typography.bodyLarge)
-                        Text(d.basis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(inZone(d.entry.zoneId) + d.basis + (plan?.let { " · in your plan for ${it.date.format(shortFmt)}" } ?: ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(
                         if (date == null) "–" else if (overdue) "Due" else relDays(date, today),
                         style = MaterialTheme.typography.labelLarge,
                         color = if (overdue) Palette.danger else MaterialTheme.colorScheme.onSurface,
                     )
+                    if (plan != null) TextButton(onClick = { onLogPlan(plan.item) }) { Text("Log it") }
                 }
             }
             planned.take(4).forEach { d -> PlannedRow(d, today, allData.multiZone, allData) { onLogPlan(d.item) } }
-            val low = remember(allData, dues) { com.turfgdd.app.gdd.runningLow(allData, dues.map { it.entry }) }
+            val low = remember(allData, dues) { com.turfgdd.app.gdd.runningLow(allData, dues.map { it.due.entry }) }
             low.forEach { l ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Inventory2, null, tint = Palette.danger)
@@ -270,13 +276,13 @@ fun HomeScreen(
             if (lastMow != null) {
                 val md = lastMow.date.toDate()
                 val days = ChronoUnit.DAYS.between(md, today)
-                val gddSinceMow = engine.gddBetween(md.plusDays(1), today)
+                val gddSinceMow = lawnEngine.gddBetween(md.plusDays(1), today)
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.ContentCut, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Last mowed at ${num(lastMow.heightMm)} mm", style = MaterialTheme.typography.bodyLarge)
-                        Text("${num(gddSinceMow, 0)} GDD of growth since", style = MaterialTheme.typography.labelSmall,
+                        Text("${inZone(lastMow.zoneId)}${num(gddSinceMow, 0)} GDD of growth since", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(relDays(md, today), style = MaterialTheme.typography.labelLarge)

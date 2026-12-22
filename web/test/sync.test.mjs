@@ -1,0 +1,104 @@
+// Two-way sync (sync.js) against a pretend browser and a pretend Supabase.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// ---------- pretend browser ----------
+const stores = { kv: new Map(), photos: new Map() };
+const later = (req, result) => { req.result = result; setTimeout(() => req.onsuccess && req.onsuccess(), 0); return req; };
+globalThis.indexedDB = { open: () => later({}, { transaction: name => {
+  const t = {}; setTimeout(() => t.oncomplete && t.oncomplete(), 1);
+  const s = stores[name], done = result => ({ result });
+  t.objectStore = () => ({ get: k => done(structuredClone(s.get(k))), put: (v, k) => done(s.set(k, structuredClone(v)) && k), delete: k => done(s.delete(k)), getAllKeys: () => done([...s.keys()]), clear: () => done(s.clear()) });
+  return t;
+} }) };
+globalThis.location = { hash: '', origin: 'https://app.test', pathname: '/' };
+globalThis.document = { visibilityState: 'visible', addEventListener() {} };
+
+// ---------- pretend Supabase ----------
+let cloud = [], clock = Date.parse('2026-12-22T00:00:00Z'), onPull = null;
+const stamp = () => new Date(clock += 60000).toISOString();
+const put = (kind, id, data, deleted = false) => { cloud = cloud.filter(r => r.kind !== kind || r.id !== String(id)); cloud.push({ kind, id: String(id), data, deleted, updated_at: stamp() }); };
+const query = table => {
+  let since = '';
+  const q = { select: () => q, order: () => q, range: () => q, gt: (_, v) => { since = v; return q; },
+    upsert: async rows => { rows.forEach(r => put(r.kind, r.id, structuredClone(r.data), r.deleted)); return {}; },
+    then: (ok, no) => (async () => {
+      const data = table === 'records' ? structuredClone(cloud.filter(r => r.updated_at > since)) : [];
+      if (table === 'records' && onPull) { const f = onPull; onPull = null; await new Promise(r => setTimeout(r, 5)); f(); }
+      return { data };
+    })().then(ok, no) };
+  return q;
+};
+globalThis.window = { supabase: { createClient: () => ({ from: query, rpc: async () => ({ data: false }), auth: {}, storage: { from: () => ({ upload: async () => ({}) }) } }) } };
+
+const store = await import('../js/store.js');
+const { syncNow } = await import('../js/sync.js');
+const E = await import('../js/engine.js');
+const { sharedSettings } = await import('../js/records.js');
+const mow = id => ({ id, date: '2026-12-22', heightMm: 20, zoneId: 0, photos: [] });
+const water = id => ({ id, date: '2026-12-21', mm: 10, zoneId: 0, photos: [] });
+let user = 0;
+/** A fresh device signed in to an empty account that has synced once. */
+async function start() {
+  stores.kv.clear(); cloud = []; onPull = null;
+  store.set({ session: { user: { id: `u${++user}` } }, data: E.emptyData(), libraryAt: Date.now() });
+  await syncNow();
+}
+async function sync() { await syncNow(); assert.equal(store.state.sync.error, null); }
+
+test('a log saved while a sync is downloading is kept and uploaded', async () => {
+  await start();
+  put('water', 77, water(77));
+  onPull = () => store.update(d => ({ ...d, mows: [...d.mows, mow(555)] }));
+  await sync(); await sync();
+  assert.deepEqual(store.state.data.mows.map(m => m.id), [555]);
+  assert.deepEqual(store.state.data.water.map(m => m.id), [77]);
+  assert.ok(cloud.some(r => r.kind === 'mow' && r.id === '555' && !r.deleted));
+});
+
+/** Rewinds the sync notes to what version 2.16 leaves behind after it has skipped a planner item. */
+async function leaveOldVersion() {
+  put('plan', 88, { id: 88, kind: 'FERT', date: '2027-01-15', zoneId: 0 });
+  const m = stores.kv.get('syncmeta'); delete m.schema; m.cursor = stamp();
+  user++; const uid = `u${user}`; m.uid = uid; // a new user id makes sync.js read the notes again
+  store.set({ session: { user: { id: uid } } });
+  return m;
+}
+
+test('planner items the old version skipped arrive after the update', async () => {
+  await start(); await leaveOldVersion();
+  await sync();
+  assert.deepEqual(store.state.data.plan.map(p => p.id), [88]);
+  assert.ok(!cloud.some(r => r.deleted), 'nothing is deleted from the cloud');
+});
+
+test("settings the old version didn't know come from the cloud, not from this device's defaults", async () => {
+  await start();
+  const old = { ...sharedSettings(E.DEFAULT_SETTINGS), latitude: -33 }; delete old.pgrHeatC;
+  put('settings', 'main', { ...old, pgrHeatC: 32 });
+  const m = await leaveOldVersion();
+  const { stable } = await import('../js/records.js');
+  m.snap['settings/main'] = stable(old);
+  store.set({ data: E.normalise({ ...store.state.data, settings: { ...store.state.data.settings, ...old } }) });
+  await sync();
+  assert.equal(store.state.data.settings.pgrHeatC, 32);
+  assert.equal(cloud.find(r => r.kind === 'settings').data.pgrHeatC, 32);
+});
+
+test('a log edited here since the last sync still wins after the update', async () => {
+  await start();
+  store.update(d => ({ ...d, mows: [mow(1)] })); await sync();
+  put('mow', 1, { ...mow(1), heightMm: 30 });
+  await leaveOldVersion();
+  store.update(d => ({ ...d, mows: [{ ...mow(1), heightMm: 25 }] }));
+  await sync();
+  assert.equal(cloud.find(r => r.kind === 'mow').data.heightMm, 25);
+});
+
+test('a deletion made on the other device is applied', async () => {
+  await start();
+  store.update(d => ({ ...d, mows: [mow(1)] })); await sync();
+  put('mow', 1, {}, true); await sync();
+  assert.deepEqual(store.state.data.mows, []);
+  process.nextTick(() => setTimeout(() => process.exit(process.exitCode ?? 0), 50)); // sync timers would keep Node open
+});

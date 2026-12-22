@@ -88,6 +88,18 @@ object Scheduler {
         scheduleWater(ctx, replace)
     }
 
+    /**
+     * The checks repeat every 24 hours, so daylight saving would shift them by an hour. Called when the app opens:
+     * lines them up with the chosen times again if the clocks have changed since they were set.
+     */
+    fun realign(ctx: Context) {
+        val prefs = ctx.getSharedPreferences("scheduler", Context.MODE_PRIVATE)
+        val offset = java.time.ZonedDateTime.now().offset.totalSeconds
+        if (prefs.getInt("offset", Int.MIN_VALUE) == offset) return
+        schedule(ctx, replace = true)
+        prefs.edit().putInt("offset", offset).apply()
+    }
+
     private const val WATER = "water_turf_check"
 
     /** Morning watering reminder at Settings.waterHour, separate from the daily check. */
@@ -156,7 +168,7 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
 
                 if (s.primoNotify) {
                     val c = engine.cycle(data)
-                    c.last?.let { last ->
+                    c.last?.takeIf { !c.paused }?.let { last ->
                         val pct = (c.fraction * 100).toInt()
                         val predicted = c.predicted?.format(fmt) ?: "soon"
                         if (c.fraction >= 1.0) {

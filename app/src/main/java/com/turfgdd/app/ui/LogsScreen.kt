@@ -33,7 +33,7 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
         Triple(1, "Mowing", Icons.Filled.ContentCut), Triple(2, "Inputs", Icons.Filled.Science),
         Triple(3, "Water", Icons.Filled.WaterDrop), Triple(4, "Products", Icons.Filled.Inventory2),
     )
-    fun zl(id: Long) = if (all.multiZone) all.zoneName(id) else null
+    fun zl(id: Long) = if (all.showZoneNames) all.zoneName(id) else null
     var toDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var pq by remember { mutableStateOf("") }
     val library by Cloud.library.collectAsStateWithLifecycle()

@@ -1,6 +1,6 @@
 import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip, Modal, toast } from './ui.js';
 import { readProductFile, mergeProducts } from './importer.js';
-import { num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts, mowPlan, targetHeight, currentZone, mowFrequencyText, stockOf, shedList, StockStatus } from './engine.js';
+import { showZoneNames, isRemovedZone, num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts, mowPlan, targetHeight, currentZone, mowFrequencyText, stockOf, shedList, StockStatus } from './engine.js';
 import { update, state } from './store.js';
 import { visibleLibrary, findProduct, copyOfLibrary } from './library.js';
 import { LibraryProductDialog } from './dialogs.js';
@@ -25,8 +25,8 @@ function LogCard({ icon, title, tag, stock, line, extra, photos, onClick, onDele
 const CAL = { primo: '#7B1FA2', mow: '#2E7D32', input: '#EF6C00', water: '#0288D1' };
 // Zone tag for a calendar entry: name + the zone's Home gauge colour (null when there's only one zone).
 function zoneTag(all, id) {
-  if (!multiZone(all)) return null;
-  if (id === ALL_ZONES) return { name: 'All zones', color: null };
+  if (!showZoneNames(all)) return null;
+  if (id === ALL_ZONES || isRemovedZone(all, id)) return { name: zoneName(all, id), color: null };
   const i = zoneList(all).findIndex(z => z.id === id);
   return i < 0 ? null : { name: zoneList(all)[i].name, color: ZONE_COLORS[i % ZONE_COLORS.length] };
 }
@@ -112,7 +112,7 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
     setImp(null); toast(`Imported: ${res.added} new, ${res.updated} updated`); };
   const importBtn = html`<label class="btn outline" style="align-self:flex-start"><${Icon} name="upload" />Import from spreadsheet
     <input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="display:none" onChange=${pickImport} /></label>`;
-  const zl = id => (multiZone(all) ? zoneName(all, id ?? 0) : null);
+  const zl = id => (showZoneNames(all) ? zoneName(all, id ?? 0) : null);
   const remove = (key, id, what) => setDel({ what, run: () => update(d => ({ ...d, [key]: d[key].filter(x => x.id !== id) })) });
   const desc = arr => [...arr].sort((a, b) => b.date.localeCompare(a.date));
   let body;

@@ -21,6 +21,18 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Web app and reminder function tests
+        run: node --test web/test/*.test.mjs
+
+      - name: Made-up lawns with the web engine's answers, for the phone-versus-iPad test
+        run: |
+          node web/test/helpers/parity.mjs "$RUNNER_TEMP/parity"
+          echo "PARITY_DIR=$RUNNER_TEMP/parity" >> $GITHUB_ENV
+
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Set up signing key
