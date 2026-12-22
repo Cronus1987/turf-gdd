@@ -26,7 +26,7 @@ export function toCsv(head, rows) {
 }
 
 const LOG_HEAD = ['Date', 'Type', 'Area', 'Area m²', 'Product', 'Brand', 'Category', 'Rate', 'Rate unit', 'Amount used', 'Amount unit',
-  'N kg/100m²', 'Height mm', 'Clippings collected', 'Water mm', 'Days since last PGR', 'GDD since last PGR', 'Cost $', 'Notes'];
+  'N kg/100m²', 'Height mm', 'Clippings collected', 'Water mm', 'Days since last PGR', 'GDD since last PGR', 'Cost $', 'Notes', 'Catchers'];
 const TYPE_ORDER = { PGR: 0, Input: 1, Mowing: 2, Irrigation: 3 };
 
 /** Amount of product used as [quantity, unit], in g/mL under 1 kg/L. */
@@ -45,19 +45,19 @@ export function logRows(R, library = []) {
   R.pgrRows.forEach(({ p, prevDays, prevGdd }) => {
     const ml = p.rateMlPer100m2 * p.areaM2 / 100;
     rows.push([p.date, 'PGR', name(p.zoneId), n(p.areaM2, 1), 'Primo Maxx', '', 'PGR', n(p.rateMlPer100m2, 3), 'mL/100 m²', n(ml, 1), 'mL',
-      '', '', '', '', prevDays ?? '', prevGdd != null ? n(prevGdd, 0) : '', price > 0 ? n(ml / 1000 * price, 2) : '', p.notes || '']);
+      '', '', '', '', prevDays ?? '', prevGdd != null ? n(prevGdd, 0) : '', price > 0 ? n(ml / 1000 * price, 2) : '', p.notes || '', '']);
   });
   R.inputs.forEach(e => {
     const a = area(e.zoneId), [q, qu] = amount(e.rate, e.rateUnit, a);
     const prod = e.productId ? (all.products.find(x => x.id === e.productId) || library.find(x => String(x.id) === String(e.productId))) : null;
     const c = R.inputCostOf(e);
     rows.push([e.date, 'Input', name(e.zoneId), n(a, 1), e.product || '', (prod && prod.brand) || '', categoryOf(e.category).label,
-      n(e.rate, 3), e.rateUnit, q, qu, n(nPer100(e, a), 3), '', '', '', '', '', c != null ? n(c, 2) : '', e.notes || '']);
+      n(e.rate, 3), e.rateUnit, q, qu, n(nPer100(e, a), 3), '', '', '', '', '', c != null ? n(c, 2) : '', e.notes || '', '']);
   });
   R.mows.forEach(m => rows.push([m.date, 'Mowing', name(m.zoneId), n(area(m.zoneId), 1), '', '', '', '', '', '', '', '',
-    n(m.heightMm, 1), m.clippingsCollected ? 'Yes' : 'No', '', '', '', '', m.notes || '']));
+    n(m.heightMm, 1), m.clippingsCollected ? 'Yes' : 'No', '', '', '', '', m.notes || '', n(m.catcher)]));
   R.water.forEach(w => rows.push([w.date, 'Irrigation', name(w.zoneId), n(area(w.zoneId), 1), '', '', '', '', '', '', '', '', '', '',
-    n(w.mm, 1), '', '', '', w.notes || '']));
+    n(w.mm, 1), '', '', '', w.notes || '', '']));
   rows.sort((a, b) => a[0].localeCompare(b[0]) || TYPE_ORDER[a[1]] - TYPE_ORDER[b[1]]);
   return rows;
 }

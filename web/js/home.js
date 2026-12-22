@@ -1,5 +1,6 @@
 import { html, useState, useEffect, useRef, Card, Icon, Badge, Bar, Modal } from './ui.js';
 import { StressCard } from './alerts.js';
+import { ClipSuggestions } from './clipui.js';
 import { DiseaseCard } from './disease.js';
 import { TodayCard } from './todaycard.js';
 import { lawnJobs, jobDates, cycleOnCard } from './today.js';
@@ -266,6 +267,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
   // On wide screens the PGR card and today's tiles sit side by side, with the log buttons under them.
   return html`<div class="home">
     <div class="span2 home-today"><${TodayCard} jobs=${jobs} all=${lawn} wx=${wx} onLog=${onLogJob} onAll=${() => go('logs', 2)} /></div>
+    <${ClipSuggestions} all=${lawn} engine=${engine} />
     <div class="home-hero">${hero}</div>
     <div class="span2 home-quick">${quick}</div>
     <div class="home-stats">${W.stats || html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`}</div>

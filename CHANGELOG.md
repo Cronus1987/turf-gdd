@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.29
+**Clipping tracking**
+- **Catcher fill in Log mow**: tap how full the catcher was (0, ¼, ½, ¾, Full or More) for each zone. It's optional. If you leave it blank, the mow still saves and isn't counted as zero. When you log all zones at once with fills, each zone gets its own log.
+- **Clippings since PGR** in Trends > History shows how hard the PGR is holding growth back in each zone. Each dot is one mow, compared with what that zone would usually grow, adjusted for its size, the days since the last mow and the growing weather.
+- **A suggested PGR interval for each zone.** After three cycles with at least three recorded mows each, the app says if a zone's PGR clearly wears off sooner or lasts longer than your reminder. It's on Home and in Trends, with **Keep** and **Use** buttons. Nothing changes by itself, a suggestion moves the interval by 20 GDD at most, and the next one waits for three more cycles.
+- Settings > Lawn & product has the **catcher size** (50 L unless you change it) and a switch to stop asking.
+- The logs CSV has a new Catchers column at the end.
+
+**Home**
+- **The Today card folds away too.** Folded, it still lists today's jobs, or the next one coming up, in one line.
+
 ## 2.28
 **A shorter Home and Settings**
 - **Cards fold away.** Tap a card's heading to fold or open it. A folded card still shows its main point in one line, such as "Dollar spot high today". Each device remembers its own.

@@ -1,23 +1,23 @@
 // Turf Pilot send-reminders, PART 1 of 3. Paste parts 1, 2 and 3 one after another.
-function dt(t){let[e,n,r]=t.split("-").map(Number);return Date.UTC(e,n-1,r)}function ve(t){return new Date(t).toISOString().
-slice(0,10)}function w(t,e){return ve(dt(t)+e*864e5)}function mt(t,e){return Math.round((dt(e)-dt(t))/864e5)}function V(t){
+function dt(t){let[e,n,r]=t.split("-").map(Number);return Date.UTC(e,n-1,r)}function Ce(t){return new Date(t).toISOString().
+slice(0,10)}function w(t,e){return Ce(dt(t)+e*864e5)}function mt(t,e){return Math.round((dt(e)-dt(t))/864e5)}function V(t){
 return(new Date(dt(t)).getUTCDay()+6)%7}function gt(t){let e=new Intl.DateTimeFormat("en-CA",{timeZone:t||void 0,year:"numeric",month:"2-digit",day:"2-digit",hour:"\
 2-digit",minute:"2-digit",hourCycle:"h23"}),n=Object.fromEntries(e.formatToParts(new Date).map(r=>[r.type,r.value]));return`${n.
 year}-${n.month}-${n.day}T${n.hour}:${n.minute}`}var Pt=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","No\
 v","Dec"],bt=["January","February","March","April","May","June","July","August","September","October","November","Decemb\
-er"],Ut=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],Ce=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","S\
+er"],Ut=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],ve=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","S\
 unday"],z={dowShort:t=>Ut[V(t)],dmy:t=>`${+t.slice(8,10)} ${Pt[+t.slice(5,7)-1]}`,pretty:t=>`${Ut[V(t)]} ${+t.slice(8,10)}\
- ${Pt[+t.slice(5,7)-1]}`,long:t=>`${Ce[V(t)]} ${+t.slice(8,10)} ${bt[+t.slice(5,7)-1]}`,monthYear:t=>`${bt[+t.slice(5,7)-
+ ${Pt[+t.slice(5,7)-1]}`,long:t=>`${ve[V(t)]} ${+t.slice(8,10)} ${bt[+t.slice(5,7)-1]}`,monthYear:t=>`${bt[+t.slice(5,7)-
 1]} ${t.slice(0,4)}`,month:t=>bt[t-1]};function N(t,e=2){if(t==null||isNaN(t))return"\u2013";if(e===0)return String(Math.round(t));let n=Number(t).toFixed(e);return n.
 includes(".")?n.replace(/0+$/,"").replace(/\.$/,""):n}function Ft(t){let e=Math.floor(t/60)%24,n=t%60,r=e%12===0?12:e%12,
 o=e<12?"am":"pm";return n===0?`${r}${o}`:`${r}:${String(n).padStart(2,"0")}${o}`}function Oe(){return Date.now()*1e3+Math.
-floor(Math.random()*1e3)}var Qt=1,v=0,Le=1.4,U={locationName:"Dubbo, NSW",latitude:-32.25,longitude:148.6,modelPreset:"c\
+floor(Math.random()*1e3)}var Qt=1,C=0,Le=1.4,U={locationName:"Dubbo, NSW",latitude:-32.25,longitude:148.6,modelPreset:"c\
 ouch_220",baseTempC:10,reapplyGdd:220,warnPercent:90,lawnAreaM2:100,primoConcGPerL:120,defaultRateMl:0,themeMode:0,dynamicColor:!1,
 notifyHour:7,primoNotify:!0,inputNotify:!0,weatherAlerts:!0,mowReminderDays:0,defaultMowHeightMm:15,mowHeightMm:0,mowReminderSmart:!1,
 waterNotify:!0,waterHour:6,amStartMin:420,amEndMin:600,pmStartMin:1140,pmEndMin:1230,maxWindKmh:20,sprayAlerts:!0,defaultTrendDays:30,
 nTargetKgPer100m2:0,nSeasonStartMonth:0,soilAlerts:!0,stressAlerts:!0,herbHeatC:30,pgrHeatC:35,liquidHeatC:35,granularHeatC:38,
-frostC:2,autoBackup:!1,backupTreeUri:"",lastAutoBackup:0,selectedZoneId:Qt,primoPricePerL:0,pgrProductId:0,diseaseAlerts:!0,
-diseaseOff:"",dollarSpotPct:20};var Dt=[{id:"couch_220",label:"Couch / bermuda, e.g. TifTuf",short:"Couch",base:10,threshold:220,cool:!1,note:"Base 10\xB0C\
+frostC:2,autoBackup:!1,backupTreeUri:"",lastAutoBackup:0,selectedZoneId:Qt,primoPricePerL:0,pgrProductId:0,catcherL:50,askCatcher:!0,
+clipDate:"",diseaseAlerts:!0,diseaseOff:"",dollarSpotPct:20};var Dt=[{id:"couch_220",label:"Couch / bermuda, e.g. TifTuf",short:"Couch",base:10,threshold:220,cool:!1,note:"Base 10\xB0C\
 , reapply at 220 GDD. Peak suppression on hybrid bermudagrass occurs at about 166\u2013177 GDD (base 10\xB0C) (Reasor et al. 201\
 8). Reapplying at 1.3\xD7 the peak (Kreuser & Soldat 2011) gives ~216\u2013230 GDD, used by Parkes & Reasor."},{id:"couc\
 h_180",label:"Couch \u2013 tighter control",short:"Couch (tight)",base:10,threshold:180,cool:!1,note:"Base 10\xB0C, reapply\
@@ -59,12 +59,12 @@ why:"Typical residual is 2\u20134 weeks. Due after 28 days."},{name:"AMENDMENT",
 Due after 30 days."}],tt=t=>t==="IRON_BIO"?it[2]:it.find(e=>e.name===t)||it[it.length-1];function qt(){return{version:1,settings:{...U},primo:[],mows:[],inputs:[],water:[],notified:[],zones:[],products:[],plan:[],
 marks:[]}}function F(t){let e=t.zones.filter(n=>!n.removed);return e.length?e:[{id:Qt,name:"Lawn",areaM2:t.settings.lawnAreaM2}]}var Ge=t=>t.
 zones.length>1,yt=(t,e)=>t.zones.some(n=>n.id===e&&!!n.removed);var O=(t,e)=>(t.marks||[]).reduce((n,r)=>r.key===e&&(!n||r.id>n.id)?r:n,null);function Ie(t){let e=F(t);return e.find(n=>n.id===t.settings.selectedZoneId)||e[0]}function et(t){return t.zones.filter(
-e=>!e.removed).length>1}function Yt(t,e){return e===v?"All zones":F(t).find(n=>n.id===e)?.name??(yt(t,e)?`${t.zones.find(
-n=>n.id===e).name} (removed)`:"?")}function H(t){return F(t).reduce((e,n)=>e+n.areaM2,0)}function $t(t,e){return e===v?H(
-t):([...F(t),...t.zones].find(n=>n.id===e)||{}).areaM2??H(t)}function B(t,e){let n=et(t),r=o=>o===v||o===e.id||!n&&!yt(t,
+e=>!e.removed).length>1}function Yt(t,e){return e===C?"All zones":F(t).find(n=>n.id===e)?.name??(yt(t,e)?`${t.zones.find(
+n=>n.id===e).name} (removed)`:"?")}function H(t){return F(t).reduce((e,n)=>e+n.areaM2,0)}function $t(t,e){return e===C?H(
+t):([...F(t),...t.zones].find(n=>n.id===e)||{}).areaM2??H(t)}function B(t,e){let n=et(t),r=o=>o===C||o===e.id||!n&&!yt(t,
 o);return{...t,settings:{...n?Rt(t.settings,e):t.settings,lawnAreaM2:e.areaM2},primo:t.primo.filter(o=>r(o.zoneId??0)),mows:t.
 mows.filter(o=>r(o.zoneId??0)),inputs:t.inputs.filter(o=>r(o.zoneId??0)),water:t.water.filter(o=>r(o.zoneId??0)),plan:(t.
-plan||[]).filter(o=>r(o.zoneId??0))}}function Vt(t,e){return e!==v||!Ge(t)?B(t,F(t).find(n=>n.id===e)||Ie(t)):{...t,allAreas:!0,
+plan||[]).filter(o=>r(o.zoneId??0))}}function Vt(t,e){return e!==C||!Ge(t)?B(t,F(t).find(n=>n.id===e)||Ie(t)):{...t,allAreas:!0,
 settings:{...t.settings,lawnAreaM2:H(t)}}}var Pe=(t,e)=>t.reduce((n,r)=>n==null||e(r)>e(n)?r:n,null),ut=t=>Pe(t,e=>e.date),
 T={ACTUAL:"ACTUAL",FORECAST:"FORECAST",NORMAL:"NORMAL"};var Ue=10,zt=(t,e,n)=>Math.max(0,(t+e)/2-n),St=t=>{let e=Date.UTC(2e3,+t.slice(5,7)-1,+t.slice(8,10));return Math.round(
 (e-Date.UTC(2e3,0,1))/864e5)+1},ht=class t{constructor(e,n,r,o,s){n&&typeof n=="object"&&(o=K(n),n=n.baseTempC),this.base=
@@ -148,4 +148,3 @@ n[1]):null)}function Tt(t,e,n){switch(e){case"g/m\xB2":return t*.1;case"kg/100 m
 t/n*100:null;case"mL/100 m\xB2":return t/1e3;case"L/100 m\xB2":return t;case"L total":return n>0?t/n*100:null;case"kg/ha":case"\
 L/ha":return t/100;default:return null}}function jt(t){return/^m?L/.test(t)?"L":"kg"}function wt(t,e){return t<1?`${N(t*
 1e3,t<.01?1:0)} ${e==="L"?"mL":"g"}`:`${N(t,t<10?2:1)} ${e}`}function Ke(t,e){let n=_t(t.npk);if(n==null)return null;let r=Tt(t.rate,t.rateUnit,e);return r==null?null:r*n/100}function Be(t){
-let e=tt(t.category).name;return e==="FERT_GRANULAR"||e==="FERT_LIQUID"}var Z={OK:"OK",LOW:"LOW",OUT:"OUT"},Ht={OUT:0,LOW:1,OK:2};function Kt(t,e,n){let r=t.stockDate||"";return e>r||e===r&&Math.

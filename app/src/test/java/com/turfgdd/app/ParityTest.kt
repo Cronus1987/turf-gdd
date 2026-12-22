@@ -41,6 +41,9 @@ class ParityTest {
             p("mow", listOf(f(m.heightNowMm), m.next, f(m.intervalDays), m.stress?.name, f(m.raiseToMm)))
             val w = Irrigation.plan(e.forSettings(d.settings), d, zn)!!
             p("water", listOf(f(w.depletion)) + w.days.map { f(it.mm.toDouble()) + (if (it.held != null) "h" else "") + (it.minutes ?: "") })
+            val cl = Clip.zone(e, data, zn)
+            p("clip", if (cl == null) listOf("none") else listOf(cl.cycles, f(cl.interval), f(cl.cut), f(cl.usual), cl.measured) + cl.mows.map { "${it.id}:${f(it.gdd)}:${f(it.pct)}:${it.current}" })
+            p("clipSuggest", cl?.suggest?.let { "${f(it.to)}|${Clip.suggestText(cl.interval0, it)}" } ?: "none")
             p("stress", Stress.forecast(e, d.settings).map { x -> "${x.date}" + x.holds.joinToString("+") { it.name } })
         }
         val view = data.forView(ALL_ZONES)

@@ -59,7 +59,11 @@ export function TodayCard({ jobs, all, wx, onLog, onAll }) {
   const blank = !jobs.today.length && !next.length && !all.primo.length && !all.mows.length && !all.inputs.length;
   const later = next.some(j => j.date > addDays(today, 7));
   const todo = jobs.today.some(j => j.kind !== 'warn');
-  return html`<${Card} cls="today" title="Today" icon="list" action=${html`<span class="small muted">${fmt.pretty(today)}</span>`}>
+  // Folded, the card still names today's jobs, or the next one.
+  const line = jobs.today.length ? jobs.today.map(j => j.title).join(', ')
+    : 'Nothing to do today' + (next.length ? `. Next: ${next[0].title}, ${dayName(next[0].date, today).replace('Tomorrow', 'tomorrow')}` : '');
+  return html`<${Card} cls="today" title="Today" icon="list" fold="today" summary=${blank ? null : line}
+    summaryColor=${jobs.today.some(j => j.kind === 'warn') ? 'var(--danger)' : null} action=${html`<span class="small muted">${fmt.pretty(today)}</span>`}>
     ${jobs.today.length > 0 && html`${todo && html`<div class="label muted">Do today</div>`}
       ${jobs.today.map(j => html`<${Job} key=${j.keys[0]} job=${j} onLog=${onLog} onMove=${setMove} />`)}`}
     ${!jobs.today.length && !blank && html`<div class="row none"><${Icon} name="check" style="color:var(--primary)" /><span class="strong">Nothing to do today</span></div>`}

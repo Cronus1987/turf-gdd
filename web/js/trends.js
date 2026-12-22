@@ -2,6 +2,7 @@ import { html, useState, Card, Icon, Empty } from './ui.js';
 import { TimeChart } from './charts.js';
 import { COLORS, SourceBadge, ZONE_COLORS } from './home.js';
 import { Src, num, fmt, addDays, gp, zoneList, forZone, coolSeason, GP_WARM_OPT, GP_COOL_OPT } from './engine.js';
+import { ClippingsCard, ClipSuggestions } from './clipui.js';
 import { waterPlan, planSummary } from './irrigation.js';
 
 // All areas: one PGR cycle per zone, in the same colours as the Home gauge.
@@ -117,7 +118,7 @@ function Outlook({ data, engine }) {
   </div>`;
 }
 
-function History({ data, engine, zone }) {
+function History({ data, all, engine, zone }) {
   const s = data.settings;
   const [range, setRange] = useState(s.defaultTrendDays);
   const today = engine.today;
@@ -153,6 +154,8 @@ function History({ data, engine, zone }) {
           hLines=${[{ y: s.reapplyGdd, color: COLORS.danger, label: `Reapply ${num(s.reapplyGdd)}` }]} />
         ${ints.length > 0 && html`<p class="small">Average interval between your applications: ${num(avg(ints), 0)} GDD</p>`}`}
     <//>
+    <${ClipSuggestions} all=${all} engine=${engine} zoneId=${data.allAreas ? null : zone.id} />
+    <${ClippingsCard} all=${all} engine=${engine} zone=${zone} allAreas=${!!data.allAreas} />
     <${Card} title="Temperatures" icon="thermometer">
       <${TimeChart} dates=${dates} forceZero=${false} markers=${appIdx} series=${[
         { name: 'Max', values: days.map(d => d.tMax), color: COLORS.hot, unit: '°C' }, { name: 'Min', values: days.map(d => d.tMin), color: COLORS.cold, unit: '°C' },
@@ -190,13 +193,13 @@ function PlanLine({ data, engine, zone }) {
   return html`<p class="small"><span class="strong">Watering plan, next 7 days:</span> ${parts.join(' · ')}</p>`;
 }
 
-export function TrendsScreen({ data, engine: homeEngine, zone }) {
+export function TrendsScreen({ data, all, engine: homeEngine, zone }) {
   // GDD and growth potential for the grass of the zone being viewed (All areas: the lawn default).
   const engine = homeEngine.forSettings(data.settings);
   const [mode, setMode] = useState(0);
   return html`<div class="col">
     <div class="seg">${['Outlook', 'History'].map((l, i) => html`<button class=${mode === i ? 'on' : ''} onClick=${() => setMode(i)}>${l}</button>`)}</div>
     ${!engine.hasWeather ? html`<${Empty} icon="cloud-off" title="No weather data yet" text="Connect to the internet and refresh to load forecasts and history." />`
-      : mode === 0 ? html`<${Outlook} data=${data} engine=${engine} />` : html`<${History} data=${data} engine=${engine} zone=${zone} />`}
+      : mode === 0 ? html`<${Outlook} data=${data} engine=${engine} />` : html`<${History} data=${data} all=${all} engine=${engine} zone=${zone} />`}
   </div>`;
 }

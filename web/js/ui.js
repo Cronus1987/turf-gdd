@@ -1,10 +1,10 @@
 // Shared UI building blocks (Preact + htm, no build step).
-import { html, useState, useEffect, useRef } from '../vendor/preact-htm.mjs';
+import { html, useState, useEffect, useRef, useMemo } from '../vendor/preact-htm.mjs';
 import { ICONS } from './icons.js';
 import { photoUrl, addPhoto } from './store.js';
 import { num } from './engine.js';
 
-export { html, useState, useEffect, useRef };
+export { html, useState, useEffect, useRef, useMemo };
 
 export function Icon({ name, style }) {
   return html`<span class="icon" style=${style} dangerouslySetInnerHTML=${{ __html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>` }}></span>`;

@@ -1,19 +1,20 @@
 // Turf Pilot send-reminders, PART 2 of 3. Paste parts 1, 2 and 3 one after another.
-floor(Number(n)/1e3)>(t.stockAt||0)}var ft=t=>t.packUnit||"kg";function Nt(t,e,n){let r=$t(n,t.zoneId??v),o=Tt(t.rate,t.
+let e=tt(t.category).name;return e==="FERT_GRANULAR"||e==="FERT_LIQUID"}var Z={OK:"OK",LOW:"LOW",OUT:"OUT"},Ht={OUT:0,LOW:1,OK:2};function Kt(t,e,n){let r=t.stockDate||"";return e>r||e===r&&Math.
+floor(Number(n)/1e3)>(t.stockAt||0)}var ft=t=>t.packUnit||"kg";function Nt(t,e,n){let r=$t(n,t.zoneId??C),o=Tt(t.rate,t.
 rateUnit,r);return o==null||jt(t.rateUnit)!==ft(e)?null:o*r/100}function te(t,e){return ft(e)!=="L"?null:t.rateMlPer100m2*
-t.areaM2/100/1e3}var vt=(t,e)=>!!t.settings.pgrProductId&&String(t.settings.pgrProductId)===String(e.id),Bt=t=>t.reduce(
-(e,n)=>!e||n.date>e.date||n.date===e.date&&n.id>e.id?n:e,null);function ee(t,e){if(vt(e,t)){let o=Bt(e.primo),s=o?te(o,t):
+t.areaM2/100/1e3}var Ct=(t,e)=>!!t.settings.pgrProductId&&String(t.settings.pgrProductId)===String(e.id),Bt=t=>t.reduce(
+(e,n)=>!e||n.date>e.date||n.date===e.date&&n.id>e.id?n:e,null);function ee(t,e){if(Ct(e,t)){let o=Bt(e.primo),s=o?te(o,t):
 null;if(s>0)return s;let a=e.settings.defaultRateMl;return a>0&&ft(t)==="L"?a*H(e)/100/1e3:null}if(t.rate>0&&jt(t.rateUnit)===
 ft(t)){let o=Tt(t.rate,t.rateUnit,H(e));if(o!=null)return o*H(e)/100}let n=Bt(e.inputs.filter(o=>String(o.productId)===String(
 t.id))),r=n?Nt(n,t,e):null;return r>0?r:null}function At(t,e){if(!t||!t.stockTracked)return null;let n=0,r=0;for(let c of e.
-inputs)if(String(c.productId)===String(t.id)&&Kt(t,c.date,c.id)){let u=Nt(c,t,e);u==null?r++:n+=u}if(vt(e,t)){for(let c of e.
+inputs)if(String(c.productId)===String(t.id)&&Kt(t,c.date,c.id)){let u=Nt(c,t,e);u==null?r++:n+=u}if(Ct(e,t)){for(let c of e.
 primo)if(Kt(t,c.date,c.id)){let u=te(c,t);u==null?r++:n+=u}}let o=(t.stockQty||0)-n,s=!(t.lowStockAt>0),a=s?ee(t,e)||0:t.
 lowStockAt,i=o<=1e-9?Z.OUT:o<a?Z.LOW:Z.OK;return{left:o,used:n,unknown:r,warnAt:a,autoWarn:s,status:i}}function ne(t){return t.
 products.map(e=>[e,At(e,t)]).filter(e=>e[1]).sort((e,n)=>Ht[e[1].status]-Ht[n[1].status]||e[0].name.toLowerCase().localeCompare(
-n[0].name.toLowerCase()))}function Ct(t,e){return`stock-${t.id}-${e.status.toLowerCase()}-${t.stockDate||""}-${(t.stockQty||
+n[0].name.toLowerCase()))}function vt(t,e){return`stock-${t.id}-${e.status.toLowerCase()}-${t.stockDate||""}-${(t.stockQty||
 0).toFixed(3)}`}function Ot(t,e){let n=[];for(let o of e){let s=t.products.find(c=>String(c.id)===String(o.productId));if(!s||n.some(c=>c.
 product.id===s.id))continue;let a=At(s,t);if(!a)continue;let i=Nt(o,s,t);i!=null&&a.left<i-1e-9&&n.push({product:s,left:Math.
-max(0,a.left),need:i})}let r=t.products.find(o=>vt(t,o));if(r&&!n.some(o=>o.product.id===r.id)){let o=At(r,t),s=ee(r,t);
+max(0,a.left),need:i})}let r=t.products.find(o=>Ct(t,o));if(r&&!n.some(o=>o.product.id===r.id)){let o=At(r,t),s=ee(r,t);
 o&&s!=null&&o.left<s-1e-9&&n.push({product:r,left:Math.max(0,o.left),need:s})}return n}var A={GREEN:{id:"GREEN",label:"G\
 ood",rank:0,color:"#2E7D32"},AMBER:{id:"AMBER",label:"Marginal",rank:1,color:"#F9A825"},RED:{id:"RED",label:"Poor",rank:2,
 color:"#D32F2F"},NONE:{id:"NONE",label:"No data",rank:-1,color:"#9E9E9E"}};function We(t,e){let n=t*Math.atan(.151977*Math.
@@ -37,17 +38,17 @@ rank?E.light:y,A.GREEN):A.NONE,g=`${w(l,Math.floor(h/1440))}T${String(Math.floor
 padStart(2,"0")}`,m=[...new Set(k.flatMap(y=>y.reasons))],b=p.map(y=>y.hour.wind).filter(y=>y!=null),x=p.map(y=>y.hour.gust).
 filter(y=>y!=null);i.push({date:l,morning:d,startMin:f,endMin:h,light:M,hours:p,reasons:m,passed:g<r,maxWind:b.length?Math.
 max(...b):null,maxGust:x.length?Math.max(...x):null,label:`${Ft(f)}\u2013${Ft(h)}`})}}return i}var re=t=>t.find(e=>!e.passed&&
-e.light===A.GREEN)||null,C={PGR:{id:"PGR",label:"PGR",frost:!0,key:"pgrHeatC"},HERBICIDE:{id:"HERBICIDE",label:"herbicid\
+e.light===A.GREEN)||null,v={PGR:{id:"PGR",label:"PGR",frost:!0,key:"pgrHeatC"},HERBICIDE:{id:"HERBICIDE",label:"herbicid\
 e",frost:!0,key:"herbHeatC"},LIQUID:{id:"LIQUID",label:"liquid fertiliser",frost:!0,key:"liquidHeatC"},GRANULAR:{id:"GRA\
-NULAR",label:"granular fertiliser",frost:!1,key:"granularHeatC"}},Wt=[C.PGR,C.HERBICIDE,C.LIQUID,C.GRANULAR],I={AFTER_DAYS:2,
+NULAR",label:"granular fertiliser",frost:!1,key:"granularHeatC"}},Wt=[v.PGR,v.HERBICIDE,v.LIQUID,v.GRANULAR],I={AFTER_DAYS:2,
 COOL_OFFSET:4,heatLimit:(t,e,n)=>(e[t.key]??U[t.key])-(n?4:0),rate(t,e,n,r,o){let s=Wt.filter(c=>e!=null&&e>=I.heatLimit(
 c,r,o)),a=n!=null&&n<=(r.frostC??U.frostC),i=Wt.filter(c=>s.includes(c)||a&&c.frost);return i.length?{date:t,tMax:e,tMin:n,
 heat:s.length>0,frost:a,holds:i}:null},forecast(t,e,n=14){if(!t.hasWeather)return[];let r=t.forSettings(e);if(!r.forecastEnd)
 return[];let o=r.forecastEnd<w(r.today,n-1)?r.forecastEnd:w(r.today,n-1);return o<r.today?[]:r.range(r.today,o).filter(s=>s.
 src!==T.NORMAL).map(s=>I.rate(s.date,s.tMax,s.tMin,e,r.cool)).filter(Boolean)},clash:(t,e,n)=>n.find(r=>r.holds.includes(
 t)&&r.date>=e&&r.date<=w(e,I.AFTER_DAYS))||null,nextClear(t,e,n,r){if(!r)return null;for(let o=e;o<=r;o=w(o,1))if(!I.clash(
-t,o,n))return o;return null},holdOf(t,e){let n=tt(t).name;return n==="POST_EM"?C.HERBICIDE:n==="IRON"||n==="FERT_LIQUID"?
-C.LIQUID:n==="FERT_GRANULAR"?e===j.LIQUID?C.LIQUID:C.GRANULAR:null},list(t){let e=t.map(n=>n.label);return e.length<=1?e.
+t,o,n))return o;return null},holdOf(t,e){let n=tt(t).name;return n==="POST_EM"?v.HERBICIDE:n==="IRON"||n==="FERT_LIQUID"?
+v.LIQUID:n==="FERT_GRANULAR"?e===j.LIQUID?v.LIQUID:v.GRANULAR:null},list(t){let e=t.map(n=>n.label);return e.length<=1?e.
 join(""):e.slice(0,-1).join(", ")+" and "+e[e.length-1]},why(t){let e=[];return t.heat&&t.tMax!=null&&e.push(`${Math.round(
 t.tMax)}\xB0C high`),t.frost&&t.tMin!=null&&e.push(`${Math.round(t.tMin)}\xB0C low (frost)`),e.join(", ")}},_={LOW:{id:"\
 LOW",label:"Low",rank:0,color:"#2E7D32"},MODERATE:{id:"MODERATE",label:"Moderate",rank:1,color:"#F9A825"},HIGH:{id:"HIGH",
@@ -138,7 +139,7 @@ e)}&start_date=${n}&end_date=${r}&daily=${ue},${en}&wind_speed_unit=kmh&timezone
 s.tMin!=null)}var Zt={PGR:{name:"PGR",label:"PGR window",short:"PGR",categories:[],icon:"flower-2"},FERT:{name:"FERT",label:"\
 Fertiliser",short:"Fertiliser",categories:["FERT_GRANULAR","FERT_LIQUID"],icon:"wheat"},PRE_EM:{name:"PRE_EM",label:"Pre\
 -emergent",short:"Pre-em",categories:["PRE_EM"],icon:"shield"},WETTING:{name:"WETTING",label:"Wetting agent",short:"Wett\
-ing",categories:["WETTING"],icon:"droplet"}},nt=t=>Zt[t.kind]||Zt.FERT,nn=t=>t.endDate||t.date;var on=t=>t<0?9:3,rn=t=>t.nSeasonStartMonth>=1&&t.nSeasonStartMonth<=12?t.nSeasonStartMonth:on(t.latitude);var sn=t=>Math.round(t*1e3)/1e3;function an(t,e){let n=_t(e||"");return!(n>0)||!(t>0)?null:sn(t/(n/100)*10)}var Lt=(t,e)=>t===e||t===v||e===v;function ln(t,e,n=t.date){if(t.kind==="PGR")return null;if(t.loggedId){let a=e.find(i=>i.
+ing",categories:["WETTING"],icon:"droplet"}},nt=t=>Zt[t.kind]||Zt.FERT,nn=t=>t.endDate||t.date;var on=t=>t<0?9:3,rn=t=>t.nSeasonStartMonth>=1&&t.nSeasonStartMonth<=12?t.nSeasonStartMonth:on(t.latitude);var sn=t=>Math.round(t*1e3)/1e3;function an(t,e){let n=_t(e||"");return!(n>0)||!(t>0)?null:sn(t/(n/100)*10)}var Lt=(t,e)=>t===e||t===C||e===C;function ln(t,e,n=t.date){if(t.kind==="PGR")return null;if(t.loggedId){let a=e.find(i=>i.
 id===t.loggedId);if(a)return a}let r=nt(t).categories,o=null,s=99;for(let a of e){if(!r.includes(tt(a.category).name)||!Lt(
 a.zoneId??0,t.zoneId??0))continue;let i=Math.abs(mt(n,a.date));i<=14&&i<s&&(o=a,s=i)}return o}function cn(t,e){if(!e.soil||
 e.kind!=="PRE_EM")return{date:e.date,basis:null};let n=e.soil==="spring",r=t.range(w(e.date,-60),w(e.date,75)).filter(i=>i.
@@ -148,5 +149,3 @@ r.length;i++)if(n?o(i)>=13:o(i)<=21){let c=r[i].date,u=c>t.today;return{date:c,b
 "Soil reached 13\xB0C":u?"Soil forecast to drop below 21\xB0C":"Soil dropped below 21\xB0C"} ${z.pretty(c)}`}}let s=r[r.
 length-1],a=Math.round(o(r.length-1));return{date:s.date>=e.date?w(s.date,1):e.date,basis:n?`Waiting for soil to reach 1\
 3\xB0C (now ${a}\xB0C)`:`Waiting for soil to drop below 21\xB0C (now ${a}\xB0C)`}}function me(t,e,n=14,r=14){let o=t.today,
-s=[],a=u=>!yt(e,u.zoneId??0),i=e.inputs.filter(a),c=e.primo.filter(a);for(let u of e.plan||[]){let l=cn(t,u);if(!(l.date<
-w(o,-r)||l.date>w(o,n))){if(u.kind==="PGR"){if(c.some(d=>Lt(d.zoneId??0,u.zoneId??0)&&d.date>=u.date&&d.date<=nn(u)))continue}else if(ln(

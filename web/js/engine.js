@@ -67,7 +67,7 @@ export const DEFAULT_SETTINGS = {
   defaultTrendDays: 30, nTargetKgPer100m2: 0.0, nSeasonStartMonth: 0, soilAlerts: true,
   stressAlerts: true, herbHeatC: 30.0, pgrHeatC: 35.0, liquidHeatC: 35.0, granularHeatC: 38.0, frostC: 2.0,
   autoBackup: false, backupTreeUri: '', lastAutoBackup: 0, selectedZoneId: DEFAULT_ZONE_ID, primoPricePerL: 0.0,
-  pgrProductId: 0,
+  pgrProductId: 0, catcherL: 50.0, askCatcher: true, clipDate: '',
   diseaseAlerts: true, diseaseOff: '', dollarSpotPct: 20,
 };
 /** Settings that belong to one device and are never synced. */

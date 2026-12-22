@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.28** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.29** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -25,7 +25,7 @@ Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge wi
 - **Today card**: every zone's jobs for today (watering, mowing, PGR, products, planner items) and any warnings, then the next 7 days. **Log it** opens the log already filled in. The **bin** removes a job this time only, and it comes back one normal interval later. **Reschedule** moves it to a suggested day or any date. Both have Undo and sync between devices.
 - Jobs that fall due in a hot or frosty spell move to the first clear day and say why. PGR and liquid products also wait for a day with a usable spray window.
 - A removed or rescheduled job shows its new date in the calendar, Logs, planner, lawn report, PGR gauge and widget too.
-- **Cards fold away**: tap a card's heading. A folded card keeps a one-line summary, and each device remembers its own. Stress watch, Disease risk, the radar and most Settings cards start folded.
+- **Cards fold away**: tap a card's heading. A folded card keeps a one-line summary, and each device remembers its own. The Today card can fold too, and still names today's jobs. Stress watch, Disease risk, the radar and most Settings cards start folded.
 
 ## Features
 
@@ -36,6 +36,11 @@ Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge wi
 - **Dose calculator**: product needed for your area, L/ha, g a.i./ha and optional cost.
 - **Outlook (30 d to 1 yr)**: projected regulation cycles with reapply dates, an estimated **growth regulation %**, growth potential, daily GDD and temperature outlook. The first 16 days come from the Open-Meteo forecast. After that the app uses a 10-year climate average, shown dashed and labelled.
 - **History**: actual regulation cycles with application markers, temperatures (max, min and soil), growth potential, daily GDD, rain and irrigation.
+
+### Clipping tracking
+- **Catcher fill**: when you log a mow, tap how full the catcher was for each zone (optional). Settings > Lawn & product has the catcher size and an off switch.
+- **Clippings since PGR** (Trends > History): each mow's clippings against the zone's usual growth, plotted by GDD since PGR. Catches are turned into litres per 100 m² for each day of ideal growth (growth potential) since the last mow. Mows after a gap of over 21 days, or with a cut height more than 2 mm different, are left out.
+- **Suggested interval**: after three finished cycles with three recorded mows each, the app looks for the interval (1.3 × the peak, as in the GDD model) that best fits the zone's clippings. It only suggests a change when that fits clearly better (at least 25% less error), by 20 GDD at most, and never applies it by itself. In simulated seasons it made a wrong suggestion in about 2–3% of cases when the current interval was already right.
 
 ### Spray conditions
 - A **traffic light** covers your morning and evening spray windows for the next 7 days. Each window is rated on wind, gusts, Delta T, rain chance (during and in the 3 hours after) and heat. You can tap a window for hourly detail.
