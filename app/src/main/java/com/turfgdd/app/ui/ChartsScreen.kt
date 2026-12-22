@@ -24,7 +24,8 @@ import com.turfgdd.app.gdd.Src
 import com.turfgdd.app.gdd.gp
 
 @Composable
-fun ChartsScreen(data: AppData, wx: WeatherCache?, homeEngine: Engine, zone: com.turfgdd.app.data.Zone? = null) {
+fun ChartsScreen(data: AppData, wx: WeatherCache?, homeEngine: Engine, zone: com.turfgdd.app.data.Zone? = null,
+                 all: AppData = data, onDone: (String, () -> Unit) -> Unit = { _, _ -> }) {
     // GDD and growth potential for the grass of the zone being viewed (All areas: the lawn default).
     val engine = homeEngine.forSettings(data.settings)
     var mode by rememberSaveable { mutableIntStateOf(0) }
@@ -42,7 +43,7 @@ fun ChartsScreen(data: AppData, wx: WeatherCache?, homeEngine: Engine, zone: com
         }
         if (!engine.hasWeather) {
             EmptyState(Icons.Filled.CloudOff, "No weather data yet", "Connect to the internet and refresh to load forecasts and history.")
-        } else if (mode == 0) OutlookCharts(data, wx, engine) else HistoryCharts(data, wx, engine, zone)
+        } else if (mode == 0) OutlookCharts(data, wx, engine) else HistoryCharts(data, wx, engine, zone, all, onDone)
         Spacer(Modifier.height(96.dp))
     }
 }
@@ -253,7 +254,8 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
 }
 
 @Composable
-private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine, zone: com.turfgdd.app.data.Zone? = null) {
+private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine, zone: com.turfgdd.app.data.Zone? = null,
+                          all: AppData = data, onDone: (String, () -> Unit) -> Unit = { _, _ -> }) {
     val s = data.settings
     var range by rememberSaveable { mutableIntStateOf(s.defaultTrendDays) }
     RangeChips(trendRanges, range) { range = it }
@@ -301,6 +303,9 @@ private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine, zone
             }
         }
     }
+
+    ClipSuggestions(all, engine, if (data.allAreas) null else zone?.id, onDone)
+    ClippingsCard(all, engine, zone, data.allAreas)
 
     SectionCard(title = "Temperatures", icon = Icons.Filled.Thermostat) {
         TimeChart(dates, listOf(

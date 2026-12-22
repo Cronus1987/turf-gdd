@@ -65,6 +65,10 @@ data class Settings(
     val diseaseAlerts: Boolean = true,
     val diseaseOff: String = "",
     val dollarSpotPct: Int = 20,
+    // Clipping tracking: catcher size (L), ask in Log mow, and the day the last interval suggestion was answered (a lawn without zones)
+    val catcherL: Double = 50.0,
+    val askCatcher: Boolean = true,
+    val clipDate: String = "",
 )
 
 const val DEFAULT_ZONE_ID = 1L
@@ -99,6 +103,10 @@ data class Zone(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val removed: Boolean = false,
+    /** The day this zone's last interval suggestion was answered (Keep or Use). */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val clipDate: String = "",
 ) {
     val ownModel: Boolean get() = modelPreset.isNotBlank()
 
@@ -238,6 +246,13 @@ data class MowEntry(
     val notes: String = "",
     val zoneId: Long = ALL_ZONES,
     val photos: List<String> = emptyList(),
+    /** Catcher fill: number of catchers of [catcherL] litres, null = not recorded. Left out of the file when blank, like [Zone.removed]. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val catcher: Double? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val catcherL: Double? = null,
 )
 
 object InputForm { const val GRANULAR = "Granular"; const val LIQUID = "Liquid"; val all = listOf(GRANULAR, LIQUID) }

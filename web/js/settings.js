@@ -247,13 +247,15 @@ export function SettingsScreen({ data, onLocationChanged }) {
       </div>
       <p class="tiny muted">Counts the day you apply and the 2 days after. Zones with a cool-season grass hold 4°C lower.</p>`}
     <//>
-    <${Card} title="Lawn & product" fold="set-lawn" folded summary=${'PGR rate, price and cut height'} icon="sprout"><div class="col">
+    <${Card} title="Lawn & product" fold="set-lawn" folded summary=${'PGR rate, cut height and catcher'} icon="sprout"><div class="col">
       <${SettingNumber} label="Usual PGR rate" value=${s.defaultRateMl} suffix="mL/100 m²" supporting="Pre-fills new applications. 0 = use last rate" min=${0} onSet=${v => setS(x => ({ ...x, defaultRateMl: v }))} />
       <${SettingNumber} label="Product concentration" value=${s.primoConcGPerL} suffix="g/L TE" min=${1} onSet=${v => setS(x => ({ ...x, primoConcGPerL: v }))} />
       <${SettingNumber} label="PGR price" value=${s.primoPricePerL} suffix="$ per litre" supporting="Optional, for season cost. 0 = off" min=${0} onSet=${v => setS(x => ({ ...x, primoPricePerL: v }))} />
       ${(() => { const mp = mowProfile(s); return html`<${SettingNumber} label="Cut height" value=${s.mowHeightMm || 0} suffix="mm" min=${0} max=${200}
         supporting=${`For the mowing guide. 0 = ${mp.grass.toLowerCase()} guide (${mp.defaultMm} mm, range ${mowRangeText(mp)})${multiZone(data) ? '. Zones can have their own.' : ''}`}
         onSet=${v => setS(x => ({ ...x, mowHeightMm: v }))} />`; })()}
+      <${Switch} title="Ask for catcher fill" sub="When you log a mow, to track how much the PGR slows growth" checked=${s.askCatcher} onChange=${v => setS(x => ({ ...x, askCatcher: v }))} />
+      ${s.askCatcher && html`<${SettingNumber} label="Catcher size" value=${s.catcherL} suffix="L" supporting="Used from the next mow you log" min=${1} max=${1000} onSet=${v => setS(x => ({ ...x, catcherL: v }))} />`}
     </div><//>
     <${Card} title="Spray windows" fold="set-spray" folded summary=${`${fmtMin(s.amStartMin)}–${fmtMin(s.amEndMin)} and ${fmtMin(s.pmStartMin)}–${fmtMin(s.pmEndMin)}, wind up to ${num(s.maxWindKmh)} km/h`} icon="wind">
       <p class="small muted">When you usually spray liquids. The traffic light on the home screen rates these times.</p>

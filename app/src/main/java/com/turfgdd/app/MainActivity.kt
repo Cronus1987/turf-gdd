@@ -169,7 +169,10 @@ class MainActivity : ComponentActivity() {
                             } },
                         )
                     }
-                    Screen.TRENDS -> ChartsScreen(view, wx, engine, allData.zoneList().firstOrNull { it.id == vzId } ?: allData.currentZone())
+                    Screen.TRENDS -> ChartsScreen(view, wx, engine, allData.zoneList().firstOrNull { it.id == vzId } ?: allData.currentZone(), allData, onDone = { msg, undo -> scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            if (snackbar.showSnackbar(msg, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
+                        } })
                     Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) }, onReport = { report = true }, onLogPlan = onLogPlan)
                     Screen.SETTINGS -> SettingsScreen(allData, onLocationChanged)
                 }
@@ -222,9 +225,8 @@ class MainActivity : ComponentActivity() {
                     allData.mows.firstOrNull { it.id == t.id }, allData, t.zone,
                     mowJob?.height ?: data.mows.maxByOrNull { it.date }?.heightMm ?: com.turfgdd.app.gdd.targetHeight(allData, allData.currentZone()),
                     zones = mowJob?.log?.zones ?: emptyList(),
-                    onSave = { m -> // a job for several zones logs one mow each, unless the zone was changed
-                        val zones = mowJob?.log?.zones?.takeIf { it.size > 1 && m.zoneId == t.zone } ?: listOf(m.zoneId)
-                        Repo.update { d -> d.copy(mows = d.mows.filter { it.id != m.id } + zones.mapIndexed { i, z -> m.copy(id = m.id + i, zoneId = z) }) }
+                    onSave = { ms -> // one log per zone
+                        Repo.update { d -> d.copy(mows = d.mows.filter { it.id != ms[0].id } + ms) }
                         close()
                     },
                     onDismiss = close,

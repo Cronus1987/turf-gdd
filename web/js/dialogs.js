@@ -5,6 +5,8 @@ import { SOILS, soilOf, WATER_DOW } from './irrigation.js';
 import { visibleLibrary, needsLabelCheck } from './library.js';
 import { StockAfterLine } from './stock.js';
 import { stockOf, oneApplication, stocktake, fmt } from './engine.js';
+import { FillFields } from './clipui.js';
+import { mowsFrom } from './clippings.js';
 import { StressLogWarning } from './alerts.js';
 import { Hold, Stress } from './engine.js';
 
@@ -60,9 +62,17 @@ export function MowDialog({ initial, all, zone, zones, defaultHeight, onSave, on
   const [clip, setClip] = useState(initial ? !!initial.clippingsCollected : true);
   const [notes, setNotes] = useState(initial ? initial.notes || '' : '');
   const [photos, setPhotos] = useState(initial ? initial.photos || [] : []);
+  const [fills, setFills] = useState(initial && initial.catcher != null ? { [initial.zoneId ?? 0]: initial.catcher } : {});
   const h = parseNum(height);
+  const job = !initial && zones && zones.length > 1 && zoneId === zone; // a job on the Today card for several zones
+  const each = job ? zones : zoneId === ALL_ZONES && multiZone(all) ? zoneList(all).map(z => z.id) : [zoneId];
+  const ask = clip && (all.settings.askCatcher || (initial && initial.catcher != null));
+  const filled = ask && each.some(id => fills[id] != null);
+  const save = () => { const m = { id: initial ? initial.id : newId(), date, heightMm: h, clippingsCollected: clip, notes: notes.trim(), zoneId, photos };
+    // One log per zone when the zones have their own catcher fill.
+    onSave(mowsFrom(m, job || filled ? each : [zoneId], ask ? fills : {}, (initial && initial.catcherL) || all.settings.catcherL)); };
   return html`<${EntryDialog} title=${initial ? 'Edit mow' : 'Log mow'} canSave=${h != null && h > 0} onClose=${onClose}
-    onSave=${() => onSave({ id: initial ? initial.id : newId(), date, heightMm: h, clippingsCollected: clip, notes: notes.trim(), zoneId, photos })}>
+    onSave=${save}>
     <${DateField} label="Date mowed" value=${date} onInput=${setDate} />
     ${zones && zones.length > 1 && zoneId === zone
       ? html`<div class="row"><div class="grow small">Logs ${zones.map(id => zoneName(all, id)).join(' and ')}</div><button class="btn text" onClick=${() => setZone(ALL_ZONES)}>Change</button></div>`
@@ -72,6 +82,7 @@ export function MowDialog({ initial, all, zone, zones, defaultHeight, onSave, on
       const mp = mowProfile(multiZone(all) ? zoneModel(all.settings, zn) : all.settings);
       return html`<p class="tiny muted">Suggested ${num(targetHeight(all, zn), 0)} mm (${mp.grass.toLowerCase()} guide ${mowRangeText(mp)}). Take off no more than a third of the leaf at once.</p>`; })()}
     <label class="switch"><div class="grow">Clippings collected</div><input type="checkbox" checked=${clip} onChange=${e => setClip(e.target.checked)} /></label>
+    ${ask && html`<${FillFields} all=${all} ids=${each} fills=${fills} onChange=${setFills} />`}
     <${TextArea} label="Notes" value=${notes} onInput=${setNotes} />
     <${PhotoEditor} photos=${photos} onChange=${setPhotos} />
   <//>`;

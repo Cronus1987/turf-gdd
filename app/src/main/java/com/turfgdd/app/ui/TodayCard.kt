@@ -57,7 +57,11 @@ fun TodayCard(jobs: Jobs, all: AppData, wx: WeatherCache?, today: LocalDate, onL
     val blank = jobs.today.isEmpty() && next.isEmpty() && all.primo.isEmpty() && all.mows.isEmpty() && all.inputs.isEmpty()
     fun undo(job: Job): () -> Unit = { Repo.update { it.clearMarks(job.keys) } }
 
+    // Folded, the card still names today's jobs, or the next one.
+    val line = if (jobs.today.isNotEmpty()) jobs.today.joinToString(", ") { it.title }
+        else "Nothing to do today" + (next.firstOrNull()?.let { ". Next: ${it.title}, ${if (it.date == today.plusDays(1)) "tomorrow" else it.date.format(dowFmt)}" } ?: "")
     SectionCard(title = "Today", icon = Icons.Filled.Checklist,
+        fold = Fold("today", line.takeIf { !blank }, folded = false, color = if (jobs.today.any { it.kind == JobKind.WARN }) MaterialTheme.colorScheme.error else null),
         action = { Text(today.pretty(), style = MaterialTheme.typography.bodySmall, color = muted) }) {
         if (jobs.today.any { it.kind != JobKind.WARN }) Text("Do today", style = MaterialTheme.typography.labelMedium, color = muted)
         jobs.today.forEach { j ->

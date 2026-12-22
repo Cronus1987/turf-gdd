@@ -330,3 +330,14 @@ table.hours td.left, table.hours th.left { text-align: left; }
 .home .zone-key .zk { min-height: 44px; padding: 6px 12px; font-size: 13px; font-weight: 600; flex: 0 1 auto; }
 .home .zone-key .zk .nm { min-width: 0; font-size: 13px; font-weight: 600; }
 .home > .home-today { order: 0; }
+
+/* Catcher fill in Log mow, and clippings in Trends */
+.fill { display: flex; flex-direction: column; gap: 8px; }
+.fills { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.fills button { min-height: 44px; padding: 0; border: 1px solid var(--outline); border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.fills button.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.clip-chart { display: block; width: 100%; max-width: 560px; height: auto; }
+.legend i.full { border-radius: 6px; width: 11px; height: 11px; background: var(--primary); }
+.legend i.hollow { border-radius: 6px; width: 11px; height: 11px; box-sizing: border-box; border: 2px solid var(--primary); }
+.clip-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 12px; max-width: 560px; }
+.clip-steps span { height: 8px; border-radius: 4px; background: var(--line); } .clip-steps .on { background: var(--primary); }

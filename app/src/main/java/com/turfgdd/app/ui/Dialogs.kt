@@ -114,16 +114,25 @@ fun PrimoDialog(initial: PrimoApp?, all: AppData, zone: Long?, settings: Setting
 
 /** [zones] = the zones a job on the Today card covers; it logs a mow for each unless the zone is changed. */
 @Composable
-fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Double, zones: List<Long> = emptyList(), onSave: (MowEntry) -> Unit, onDismiss: () -> Unit) {
+fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Double, zones: List<Long> = emptyList(), onSave: (List<MowEntry>) -> Unit, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
     var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all, zone)) }
     var height by remember { mutableStateOf(num(initial?.heightMm ?: defaultHeight)) }
     var clippings by remember { mutableStateOf(initial?.clippingsCollected ?: true) }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var photos by remember { mutableStateOf(initial?.photos ?: emptyList()) }
+    var fills by remember { mutableStateOf<Map<Long, Double?>>(if (initial?.catcher != null) mapOf(initial.zoneId to initial.catcher) else emptyMap()) }
     val h = height.d()
+    val job = initial == null && zones.size > 1 && zoneId == zone // a job on the Today card for several zones
+    val each = if (job) zones else if (zoneId == ALL_ZONES && all.multiZone) all.zoneList().map { it.id } else listOf(zoneId)
+    val ask = clippings && (all.settings.askCatcher || initial?.catcher != null)
+    val filled = ask && each.any { fills[it] != null }
     EntryDialog(if (initial == null) "Log mow" else "Edit mow", h != null && h > 0,
-        onSave = { onSave(MowEntry(initial?.id ?: newId(), date.toString(), h!!, clippings, notes.trim(), zoneId, photos)) }, onDismiss = onDismiss) {
+        onSave = {
+            // One log per zone when the zones have their own catcher fill.
+            onSave(com.turfgdd.app.gdd.Clip.mowsFrom(MowEntry(initial?.id ?: newId(), date.toString(), h!!, clippings, notes.trim(), zoneId, photos),
+                if (job || filled) each else listOf(zoneId), if (ask) fills else emptyMap(), initial?.catcherL ?: all.settings.catcherL))
+        }, onDismiss = onDismiss) {
         DateField("Date mowed", date, { date = it })
         if (zones.size > 1 && zoneId == zone) Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Logs " + zones.joinToString(" and ") { all.zoneName(it) }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -142,6 +151,7 @@ fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Doub
             Text("Clippings collected", Modifier.weight(1f))
             Switch(clippings, { clippings = it })
         }
+        if (ask) FillFields(all, each, fills) { fills = it }
         OutlinedTextField(notes, { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
         PhotoEditor(photos) { photos = it }
     }

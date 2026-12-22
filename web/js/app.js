@@ -163,9 +163,8 @@ function App() {
     if (t === 0) dialog = html`<${PrimoDialog} initial=${all.primo.find(x => x.id === edit.id)} all=${all} wx=${st.wx} zone=${edit.zone} settings=${data.settings}
       lastRate=${(latest(data.primo) || {}).rateMlPer100m2} onSave=${p => put('primo', p)} onClose=${close} />`;
     else if (t === 1) dialog = html`<${MowDialog} initial=${all.mows.find(x => x.id === edit.id)} all=${all} zone=${edit.zone}
-      defaultHeight=${edit.height ?? (latest(data.mows) || {}).heightMm ?? targetHeight(all, currentZone(all))} onSave=${m => { // a job for several zones logs one mow each, unless the zone was changed
-        const ids = edit.zones && edit.zones.length > 1 && m.zoneId === edit.zone ? edit.zones : [m.zoneId];
-        update(d => ({ ...d, mows: [...d.mows.filter(x => x.id !== m.id), ...ids.map((zoneId, i) => ({ ...m, id: m.id + i, zoneId }))] })); close(); }}
+      defaultHeight=${edit.height ?? (latest(data.mows) || {}).heightMm ?? targetHeight(all, currentZone(all))} onSave=${ms => { // one log per zone
+        update(d => ({ ...d, mows: [...d.mows.filter(x => x.id !== ms[0].id), ...ms] })); close(); }}
       zones=${edit.zones} onClose=${close} />`;
     else if (t === 2) {
       const seen = new Set();
@@ -194,7 +193,7 @@ function App() {
       ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit} onLogJob=${onLogJob}
         onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))}
         onWatered=${mm => watered(mm, [multiZone(all) ? zone.id : ALL_ZONES])} />`}
-      ${screen === 'trends' && html`<${TrendsScreen} data=${view} engine=${engine} zone=${zoneList(all).find(z => z.id === vzId) || currentZone(all)} />`}
+      ${screen === 'trends' && html`<${TrendsScreen} data=${view} all=${all} engine=${engine} zone=${zoneList(all).find(z => z.id === vzId) || currentZone(all)} />`}
       ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} onReport=${() => setReport(true)} onLogPlan=${onLogPlan} />`}
       ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} />`}
     </main>

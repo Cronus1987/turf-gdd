@@ -42,7 +42,7 @@ object Csv {
 }
 
 private val LOG_HEAD = listOf("Date", "Type", "Area", "Area m²", "Product", "Brand", "Category", "Rate", "Rate unit", "Amount used", "Amount unit",
-    "N kg/100m²", "Height mm", "Clippings collected", "Water mm", "Days since last PGR", "GDD since last PGR", "Cost $", "Notes")
+    "N kg/100m²", "Height mm", "Clippings collected", "Water mm", "Days since last PGR", "GDD since last PGR", "Cost $", "Notes", "Catchers")
 private val TYPE_ORDER = mapOf("PGR" to 0, "Input" to 1, "Mowing" to 2, "Irrigation" to 3)
 
 /** Amount of product used as quantity and unit, in g/mL under 1 kg/L. */
@@ -61,21 +61,21 @@ fun logRows(R: ReportModel, library: List<Product>): List<List<String>> {
     R.pgrRows.forEach { (p, prevDays, prevGdd) ->
         val ml = p.rateMlPer100m2 * p.areaM2 / 100
         rows += listOf(p.date, "PGR", name(p.zoneId), Csv.n(p.areaM2, 1), "Primo Maxx", "", "PGR", Csv.n(p.rateMlPer100m2, 3), "mL/100 m²", Csv.n(ml, 1), "mL",
-            "", "", "", "", prevDays?.toString() ?: "", prevGdd?.let { Csv.n(it, 0) } ?: "", if (price > 0) Csv.n(ml / 1000 * price, 2) else "", p.notes)
+            "", "", "", "", prevDays?.toString() ?: "", prevGdd?.let { Csv.n(it, 0) } ?: "", if (price > 0) Csv.n(ml / 1000 * price, 2) else "", p.notes, "")
     }
     R.inputs.forEach { e ->
         val a = area(e.zoneId); val (q, qu) = amount(e.rate, e.rateUnit, a)
         val prod = findProduct(all.products, library, e.productId)
         rows += listOf(e.date, "Input", name(e.zoneId), Csv.n(a, 1), e.product, prod?.brand ?: "", InputCategory.of(e.category).label,
-            Csv.n(e.rate, 3), e.rateUnit, q, qu, Csv.n(nPer100(e, a), 3), "", "", "", "", "", Csv.n(R.inputCostOf(e), 2), e.notes)
+            Csv.n(e.rate, 3), e.rateUnit, q, qu, Csv.n(nPer100(e, a), 3), "", "", "", "", "", Csv.n(R.inputCostOf(e), 2), e.notes, "")
     }
     R.mows.forEach { m ->
         rows += listOf(m.date, "Mowing", name(m.zoneId), Csv.n(area(m.zoneId), 1), "", "", "", "", "", "", "", "",
-            Csv.n(m.heightMm, 1), if (m.clippingsCollected) "Yes" else "No", "", "", "", "", m.notes)
+            Csv.n(m.heightMm, 1), if (m.clippingsCollected) "Yes" else "No", "", "", "", "", m.notes, Csv.n(m.catcher))
     }
     R.water.forEach { w ->
         rows += listOf(w.date, "Irrigation", name(w.zoneId), Csv.n(area(w.zoneId), 1), "", "", "", "", "", "", "", "", "", "",
-            Csv.n(w.mm, 1), "", "", "", w.notes)
+            Csv.n(w.mm, 1), "", "", "", w.notes, "")
     }
     return rows.sortedWith(compareBy({ it[0] }, { TYPE_ORDER[it[1]] ?: 9 }))
 }

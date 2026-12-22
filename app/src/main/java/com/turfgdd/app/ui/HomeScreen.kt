@@ -73,6 +73,8 @@ fun HomeScreen(
         val jobs = remember(allData, wx, today, hour) { com.turfgdd.app.gdd.Today.jobs(allData, wx) }
         TodayCard(jobs, allData, wx, today, onLog = onLogJob, onAll = onOpenInputs, onDone = onDone)
 
+        ClipSuggestions(allData, engine, onDone = onDone)
+
         // ---------- PGR cycle ----------
         val zc = zoneColor(cycle.zone)
         SectionCard(container = MaterialTheme.colorScheme.surfaceContainer) {

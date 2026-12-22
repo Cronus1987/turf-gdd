@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import * as E from '../../js/engine.js';
 import * as I from '../../js/irrigation.js';
 import * as T from '../../js/today.js';
+import * as C from '../../js/clippings.js';
+import { clipLogs } from './clipseason.mjs';
 import { climate, weather, lawn } from './lawns.mjs';
 
 const dir = process.argv[2];
@@ -24,6 +26,9 @@ export function answers(data, wx, today, n) {
     const nb = e.nBudget(d); p('n', [nb.seasonStart, f(nb.applied), f(nb.expectedByNow), nb.status]);
     const m = E.mowPlan(e, d, E.targetHeight(data, zn)); p('mow', [f(m.heightNowMm), m.next, f(m.intervalDays), m.stress, f(m.raiseToMm)]);
     const w = I.waterPlan(e.forSettings(d.settings), d, zn); p('water', [f(w.depletion), ...w.days.map(x => f(x.mm) + (x.held ? 'h' : '') + (x.minutes ?? ''))]);
+    const cl = C.zoneClippings(e, data, zn);
+    p('clip', cl ? [cl.cycles, f(cl.interval), f(cl.cut), f(cl.usual), cl.measured, ...cl.mows.map(x => `${x.id}:${f(x.gdd)}:${f(x.pct)}:${x.current}`)] : 'none');
+    p('clipSuggest', cl && cl.suggest ? `${f(cl.suggest.to)}|${C.suggestText(cl.interval0, cl.suggest)}` : 'none');
     const sd = E.Stress.forecast(e, d.settings); p('stress', sd.map(x => x.date + x.holds.map(h => h.id).join('+')));
   }
   const view = E.forView(data, E.ALL_ZONES), dues = e.activeDues(view);
@@ -50,6 +55,14 @@ export function answers(data, wx, today, n) {
   return out;
 }
 
+/** Clippings on every third lawn: a whole season for its first zone, with the PGR lasting shorter or longer than set. */
+function addClippings(data, wx, today, n) {
+  if (n % 3 !== 0) return;
+  const z = E.zoneList(data)[0], d = E.forZone(data, z), e = new E.Engine(wx, d.settings, today), t = d.settings.reapplyGdd;
+  const logs = clipLogs(e, z.areaM2, { fits: t + [-70, 0, 80, -40][n / 3 % 4], reapply: t + 10, start: E.addDays(today, -88), today, zoneId: data.zones.length ? z.id : 0, id: 1.75e15 });
+  for (const k of ['mows', 'primo']) data[k] = [...data[k].filter(x => x.zoneId !== 0 && x.zoneId !== z.id), ...logs[k]];
+}
+
 /** Moves or removes some of the jobs, today or a few days ago, the way the bin and Reschedule do. */
 function addMarks(data, wx, today, n) {
   if (n % 4 === 0) return;
@@ -62,6 +75,7 @@ function addMarks(data, wx, today, n) {
 const N = 52;
 for (let n = 0; n < N; n++) {
   const today = E.addDays('2026-01-04', n * 7 + (n * 3) % 5), wx = weather(days, today), data = lawn(n, today);
+  addClippings(data, wx, today, n);
   addMarks(data, wx, today, n);
   const name = String(n).padStart(2, '0');
   fs.writeFileSync(`${dir}/${name}.json`, JSON.stringify({ today, data, wx }));

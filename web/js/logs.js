@@ -1,3 +1,4 @@
+import { fillText } from './clippings.js';
 import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip, Modal, toast } from './ui.js';
 import { readProductFile, mergeProducts } from './importer.js';
 import { showZoneNames, isRemovedZone, num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts, mowPlan, targetHeight, currentZone, mowFrequencyText, stockOf, shedList, StockStatus } from './engine.js';
@@ -149,7 +150,7 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
         ${gaps.length > 0 && html`<div class="small">Typical gap ${num(gaps.reduce((a, b) => a + b, 0) / gaps.length, 1)} days between mows</div>`}
         ${guide && html`<div class="small">Guide right now: ${mowFrequencyText(guide.intervalDays)} at ${num(guide.targetMm, 0)} mm${guide.intervalDays != null && guide.intervalDays <= 21 ? ` (a gap of about ${num(guide.intervalDays, 0)} days)` : ''}</div>`}<//>
       ${list.map(m => html`<${LogCard} key=${m.id} icon="scissors" title=${fmt.pretty(m.date)} photos=${m.photos}
-        line=${`${num(m.heightMm)} mm · clippings ${m.clippingsCollected ? 'collected' : 'returned'}`}
+        line=${`${num(m.heightMm)} mm · ${m.catcher != null ? fillText(m.catcher) : `clippings ${m.clippingsCollected ? 'collected' : 'returned'}`}`}
         extra=${[zl(m.zoneId), m.notes || null].filter(Boolean).join(' · ') || null}
         onClick=${() => edit(1, m.id)} onDelete=${() => remove('mows', m.id, 'this mow')} />`)}`;
   } else if (tab === 2) {

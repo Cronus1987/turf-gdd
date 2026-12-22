@@ -300,7 +300,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         }
 
         SectionCard(title = "Lawn & product", icon = Icons.Filled.Grass,
-            fold = Fold("set-lawn", "PGR rate, price and cut height")) {
+            fold = Fold("set-lawn", "PGR rate, cut height and catcher")) {
             SettingNumber("Usual PGR rate", s.defaultRateMl, "mL/100 m²", supporting = "Pre-fills new applications. 0 = use last rate", min = 0.0) { v ->
                 set { it.copy(defaultRateMl = v) }
             }
@@ -315,6 +315,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             SettingNumber("Cut height", s.mowHeightMm, "mm", min = 0.0, max = 200.0,
                 supporting = "For the mowing guide. 0 = ${mp.grass.lowercase()} guide (${num(mp.defaultMm)} mm, range ${mp.rangeText})" +
                     if (data.multiZone) ". Zones can have their own." else "") { v -> set { it.copy(mowHeightMm = v) } }
+            SwitchRow("Ask for catcher fill", "When you log a mow, to track how much the PGR slows growth", s.askCatcher) { v -> set { it.copy(askCatcher = v) } }
+            if (s.askCatcher) SettingNumber("Catcher size", s.catcherL, "L", supporting = "Used from the next mow you log", min = 1.0, max = 1000.0) { v -> set { it.copy(catcherL = v) } }
         }
 
         SectionCard(title = "Disease risk", icon = Icons.Filled.BugReport,

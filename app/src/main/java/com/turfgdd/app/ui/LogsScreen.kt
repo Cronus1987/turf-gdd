@@ -105,7 +105,7 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                             items(list, key = { it.id }) { m ->
                                 LogCard(
                                     Icons.Filled.ContentCut, m.date.toDate().pretty(),
-                                    "${num(m.heightMm)} mm" + if (m.clippingsCollected) " · clippings collected" else " · clippings returned",
+                                    "${num(m.heightMm)} mm" + if (m.catcher != null) " · " + com.turfgdd.app.gdd.Clip.fillText(m.catcher) else if (m.clippingsCollected) " · clippings collected" else " · clippings returned",
                                     listOfNotNull(zl(m.zoneId), m.notes.ifBlank { null }).joinToString(" · ").ifBlank { null },
                                     photos = m.photos,
                                     onClick = { onEdit(EditTarget(1, m.id)) },
