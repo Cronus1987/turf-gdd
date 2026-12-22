@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.33
+**Newer satellite photos**
+- **Measure on the map now uses Esri's photos**, mostly from the last year or two. The NSW Government ones were too old: Dubbo's were from 2009, Orange's from 2012.
+- **It works across Australia**, not just around NSW.
+- Country towns look blurrier than they did, because the newer photos are taken from space instead of a plane. Drag the corners once you've placed them, and check a side against a tape measure if you need it exact.
+
+Nothing to paste into Supabase for this one.
+
 ## 2.32
 **Measure on the map**
 - **Tap the corners of your lawn on a satellite photo** and the app works out the size. It's in the guided setup and in Settings > Lawn zones, when you add or edit a zone.

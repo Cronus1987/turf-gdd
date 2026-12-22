@@ -219,7 +219,7 @@ private fun AreaCard(a: SetupArea, loc: SetupPlace?, onMap: () -> Unit, set: (Se
                     Text(if (size > 0) "Use ${num(size, 0)} m²" else "Cancel")
                 }
             }
-            if (loc != null) MeasureButton(loc.latitude, loc.longitude, onMap)
+            if (loc != null) MeasureButton(onMap)
             val own = a.g0?.takeIf { SetupGrass.of(it) == null }
             val label = { g: String -> when { g.isEmpty() -> "Choose your grass"; g == "custom" -> "My own numbers"; else -> SetupGrass.of(g)?.label ?: ModelPreset.of(g).label } }
             Dropdown("Grass", listOfNotNull(own) + SetupGrass.entries.map { it.id }, a.g, label, { set(a.copy(g = it, h = 0.0)) })

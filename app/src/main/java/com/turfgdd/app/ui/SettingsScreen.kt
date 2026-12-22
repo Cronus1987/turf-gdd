@@ -520,7 +520,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     NumberField("Area", area, { area = it }, suffix = "m²")
-                    MeasureButton(s.latitude, s.longitude) { map = true }
+                    MeasureButton { map = true }
                     if (z.id != 0L && a != null && a > 0 && a != z.areaM2)
                         SettingSwitch("Correct past logs too", "On if the old area was wrong. Off if the zone changed size, so old logs keep the area and amounts they had.", past) { past = it }
                     // Grass per zone only matters once there are 2+ zones (a single lawn uses the GDD model card).

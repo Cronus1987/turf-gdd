@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.32** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.33** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -31,9 +31,10 @@ A new lawn starts with five short steps: location, areas (name, size, grass), so
 In the guided setup and in **Settings > Lawn zones** (adding or editing a zone), **Measure on the map** opens a satellite photo. Find your lawn with the location button or by moving the map, tap it to zoom in, then tap each corner. The size and the length of each side update as you go.
 
 - Drag a corner to move it, tap a side to add a corner there, and use Undo to step back. In the setup, areas you've already measured show as dashed outlines.
-- The photos are the NSW Government's (Spatial Services), so the button only shows for lawns in NSW, the ACT and some border towns. Elsewhere, type the size or use Length × width. Google's map terms don't allow measuring from its photos.
+- The photos are Esri's World Imagery, mostly from the last year or two (Dubbo's is January 2026). Country towns look blurrier than cities. Google's map terms don't allow measuring from its photos.
+- They need a free ArcGIS Location Platform key (`web/js/config.js` and `gdd/MapMath.kt`), which lasts a year. Without one the button is hidden. The free allowance is 2 million tiles a month.
 - Only the size is saved. The outline is forgotten when you finish, and it never syncs. The photo server does see which part of the map is being looked at.
-- It measures flat ground from above, so a steep bank is a little bigger than it says. Trees can hide an edge, and photos can be a few years old.
+- It measures flat ground from above, so a steep bank is a little bigger than it says. Trees can hide an edge.
 
 ## Home screen
 Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge with Log PGR, the Log mow / input / irrigation buttons, today's tiles (min/max, soil temp, growth potential, next watering), spray conditions, Stress watch (heat and frost), disease risk, the 14-day forecast, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.

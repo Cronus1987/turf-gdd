@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.turfgdd.app.data.CloudConfig
 import com.turfgdd.app.data.Places
 import com.turfgdd.app.gdd.MapMath
 import com.turfgdd.app.gdd.MapPhotos
@@ -66,6 +67,7 @@ import kotlin.math.roundToInt
 
 private const val NEAR = 24.0 // finger reach for a corner, in dp
 private const val KEEP = 300 // photos held at once, several screens' worth
+private const val AREA = 14 // level of the tiles that share a deepest level
 private const val LEAST = 12 // no point asking for photos wider than this
 private const val USEFUL = 16 // houses can't be made out on photos wider than this
 
@@ -77,6 +79,7 @@ private class Photos(private val scope: CoroutineScope) {
 
     private val got = LinkedHashMap<Key, Got>(64, 0.75f, true) // least recently looked at first
     private val wanted = LinkedHashSet<Key>()
+    private val deepest = HashMap<Key, Int>()
     private var loading = 0
     /** Goes up when a photo arrives, so the map draws again. */
     var version by mutableIntStateOf(0)
@@ -84,10 +87,13 @@ private class Photos(private val scope: CoroutineScope) {
     var failed by mutableStateOf(false)
         private set
 
+    /** Levels to skip because a tile nearby (within about 2 km) had none that deep, so each one isn't asked for in turn. */
+    private fun skip(k: Key) = if (k.z > AREA) (k.z - (deepest[k.up(k.z - AREA)] ?: k.z)).coerceAtLeast(0) else 0
+
     /** The best photo loaded for a tile and how many levels further out it is, or null. Notes what's missing. */
     fun find(z: Int, x: Int, y: Int): Found? {
         val k = Key(z, x, y)
-        for (up in 0..z - LEAST) {
+        for (up in skip(k)..z - LEAST) {
             val t = got[k.up(up)]
             if (t?.image != null) return Found(t.image, up)
             if (t?.none == true) continue
@@ -99,7 +105,7 @@ private class Photos(private val scope: CoroutineScope) {
     }
 
     /** Whether a spot has no photo near enough to measure from. */
-    fun isNone(z: Int, x: Int, y: Int) = z >= USEFUL && (0..z - USEFUL).all { got[Key(z, x, y).up(it)]?.none == true }
+    fun isNone(z: Int, x: Int, y: Int) = z >= USEFUL && (skip(Key(z, x, y))..z - USEFUL).all { got[Key(z, x, y).up(it)]?.none == true }
 
     /** Loads what the last drawing wanted, six at a time, and drops the photos not looked at for longest. */
     fun pump() {
@@ -116,7 +122,10 @@ private class Photos(private val scope: CoroutineScope) {
             val r = runCatching { withContext(Dispatchers.IO) { fetch(k) } }
             loading--
             failed = r.isFailure
-            r.onSuccess { got[k] = it }.onFailure { delay(4000); got.remove(k) }
+            r.onSuccess {
+                got[k] = it
+                if (it.none && k.z > AREA) k.up(k.z - AREA).let { a -> deepest[a] = minOf(k.z - 1, deepest[a] ?: k.z) }
+            }.onFailure { delay(4000); got.remove(k) }
             version++
         }
     }
@@ -126,12 +135,11 @@ private class Photos(private val scope: CoroutineScope) {
         c.connectTimeout = 15_000
         c.readTimeout = 20_000
         c.setRequestProperty("User-Agent", "TurfPilot-Android/1.0")
+        c.setRequestProperty("Referer", CloudConfig.WEB_APP_URL) // the key only works from the web app's address
         try {
             if (c.responseCode == 404) return Got(none = true)
             if (c.responseCode !in 200..299) throw RuntimeException("Photo error ${c.responseCode}")
             val b = c.inputStream.use { it.readBytes() }
-            // Past the edge of the photos the server sends a tiny see-through PNG.
-            if (c.contentType.orEmpty().contains("png") && b.size < 2000) return Got(none = true)
             return Got(BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() ?: throw RuntimeException("Not a photo"))
         } finally {
             c.disconnect()
@@ -142,10 +150,10 @@ private class Photos(private val scope: CoroutineScope) {
 private val pointsSaver = listSaver<List<MapPoint>, Double>({ l -> l.flatMap { listOf(it.lat, it.lon) } }, { l -> l.chunked(2) { MapPoint(it[0], it[1]) } })
 private val viewSaver = listSaver<MapView?, Double>({ v -> v?.let { listOf(it.x, it.y, it.zoom) } ?: emptyList() }, { l -> if (l.size == 3) MapView(l[0], l[1], l[2]) else null })
 
-/** Opens the map, where there are photos. */
+/** Opens the map. Hidden when the app was built without a photo key. */
 @Composable
-fun MeasureButton(lat: Double, lon: Double, onClick: () -> Unit) {
-    if (MapPhotos.cover(lat, lon)) FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+fun MeasureButton(onClick: () -> Unit) {
+    if (MapPhotos.KEY.isNotEmpty()) FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Icon(Icons.Filled.Place, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Measure on the map")
     }
 }
@@ -270,7 +278,7 @@ fun MeasureScreen(name: String, place: MapPoint, corners: List<MapPoint>, others
                     photos.version // draw again when a photo arrives
                     view?.let { drawMap(photos, it, pts, crossed, others, me, density) }
                 }
-                Column(Modifier.align(Alignment.BottomEnd).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 46.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     MapTool("Zoom in", { step(1) }) { Icon(Icons.Filled.Add, null) }
                     MapTool("Zoom out", { step(-1) }) { Icon(Icons.Filled.Remove, null) }
                     MapTool("Find my location", { if (!busy) permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }) {
@@ -286,7 +294,7 @@ fun MeasureScreen(name: String, place: MapPoint, corners: List<MapPoint>, others
                 Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
                         none -> Text("There are no photos here to measure from. Move the map, or tap Cancel and type the size.")
-                        photos.failed -> Text("Couldn't load the photos. Check your internet connection.")
+                        photos.failed -> Text("Couldn't load the photos. Check your internet connection, or tap Cancel and type the size.")
                         crossed -> Text("The edges cross. Drag a corner, or tap Undo.", color = MaterialTheme.colorScheme.error)
                         m2 > 0 -> {
                             Text("${num(m2.toDouble())} m²", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)

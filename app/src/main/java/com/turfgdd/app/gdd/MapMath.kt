@@ -15,16 +15,16 @@ data class MapView(val x: Double, val y: Double, val zoom: Double) {
 }
 
 /**
- * NSW Government aerial photos (Spatial Services). They cover NSW and the ACT, with a few border towns, and go to level 20
- * in towns. Other maps' terms don't allow measuring from them (Google), or need a paid or signed-up account.
+ * Esri World Imagery, which its users may trace from. It covers everywhere, mostly from the last year or two. Cities go to
+ * level 19 or 20, country towns to 18. Google's terms don't allow measuring from its photos, and the NSW Government's are
+ * free and sharper but too old (Dubbo's were from 2009).
  */
 object MapPhotos {
-    fun url(z: Int, x: Int, y: Int) = "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/tile/$z/$y/$x"
+    /** Public by design and only good for photos. Lasts a year at most: replace it here and in web/js/config.js. Blank hides the map. */
+    const val KEY = ""
+    fun url(z: Int, x: Int, y: Int) = "https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/$z/$y/$x?blankTile=false&token=$KEY"
     const val MAX_LEVEL = 20
-    const val CREDIT = "© NSW Government (Spatial Services)"
-
-    /** Whether to offer the map at a location. The edges of the box have no photos, which the map says when it's opened. */
-    fun cover(lat: Double, lon: Double) = lat in -37.6..-28.1 && lon in 140.9..153.7
+    const val CREDIT = "Powered by Esri | Esri, Vantor, Earthstar Geographics, and the GIS User Community"
 }
 
 /** Screen positions and sizes are in dp. */

@@ -51,7 +51,3 @@ test('photos cover the screen at the right level, middle first', () => {
   assert.ok(t.length >= 4 * 6 && t.length <= 5 * 7);
   assert.equal(M.photoLevel(19, 2), 20); assert.equal(M.photoLevel(17, 1), 17); assert.equal(M.photoLevel(22, 3), 20);
 });
-test('only offered around NSW', () => {
-  assert.ok(M.mapCovers(-32.25, 148.6)); assert.ok(M.mapCovers(-35.28, 149.13));
-  assert.ok(!M.mapCovers(-37.81, 144.96)); assert.ok(!M.mapCovers(-27.47, 153.02)); assert.ok(!M.mapCovers(-34.93, 138.6));
-});

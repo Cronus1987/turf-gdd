@@ -5,7 +5,7 @@ import { SOILS, soilOf, WATER_DOW, bucketFor } from './irrigation.js';
 import { update } from './store.js';
 import { PlaceSearch } from './settings.js';
 import { MeasureMap } from './measure.js';
-import { mapCovers } from './mapmath.js';
+import { ESRI_KEY } from './config.js';
 import { pushSupported, enablePush, currentSubscription, isIos, isStandalone } from './push.js';
 import { SETUP_GRASSES, setupDraft, setupNeeds, applySetup, newArea, needsSetup, setupGrassName, setupNTarget, areaModel, areaHeight, areaCool } from './setupplan.js';
 
@@ -71,7 +71,7 @@ export function SetupScreen({ data, today, onLeave }) {
     ${x.loc && html`<${Say}><b>${x.loc.name}</b>. Your growing season starts in ${season}, so the season planner starts then.<//>`}`;
   if (step === 2) body = html`<h1>What are you growing?</h1><p class="muted">Add a second area if you treat part of the lawn differently, such as front and back.</p>
     ${x.areas.map((a, i) => html`<${AreaCard} key=${i} a=${a} onChange=${p => setArea(i, p)} onRemove=${!a.id && x.areas.length > 1 ? () => set({ areas: x.areas.filter((_, j) => j !== i) }) : null}
-      onMap=${mapCovers(x.loc.latitude, x.loc.longitude) ? () => setMap(i) : null} />`)}
+      onMap=${ESRI_KEY ? () => setMap(i) : null} />`)}
     ${map >= 0 && html`<${MeasureMap} name=${x.areas[map].name} place=${{ lat: x.loc.latitude, lon: x.loc.longitude }} corners=${x.areas[map].corners}
       others=${x.areas.filter((a, i) => i !== map && a.corners).map(a => a.corners)} onClose=${() => setMap(-1)} onUse=${(m2, corners) => { setArea(map, { m: num(m2), corners }); setMap(-1); }} />`}
     <button class="btn tonal" onClick=${() => set({ areas: [...x.areas, newArea(x.areas.length, x.areas[0])] })}><${Icon} name="plus" />Add another area</button>`;

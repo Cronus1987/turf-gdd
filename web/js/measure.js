@@ -3,19 +3,23 @@ import { html, useState, useEffect, useRef, Icon } from './ui.js';
 import { num } from './engine.js';
 import { currentPosition, geoSupported } from './geo.js';
 import * as M from './mapmath.js';
+import { ESRI_KEY } from './config.js';
 
 const NEAR = 24; // finger reach for a corner, in points
 const KEEP = 400; // photos held at once, several screens' worth
+const AREA = 14; // level of the tiles that share a deepest level
 const LEAST = 12; // no point asking for photos wider than this
 const USEFUL = 16; // houses can't be made out on photos wider than this
 
 /** Loads photos and keeps them while the map is open. Where a level has none, the next one out is used. */
 class Photos {
-  constructor(changed) { this.changed = changed; this.got = new Map(); this.loading = 0; this.failed = false; this.wanted = []; this.stop = new AbortController(); }
+  constructor(changed) { this.changed = changed; this.got = new Map(); this.deepest = new Map(); this.loading = 0; this.failed = false; this.wanted = []; this.stop = new AbortController(); }
+  /** Levels to skip because a tile nearby (within about 2 km) had none that deep, so each one isn't asked for in turn. */
+  skip(z, x, y) { return z > AREA ? Math.max(0, z - (this.deepest.get(`${x >> (z - AREA)}/${y >> (z - AREA)}`) ?? z)) : 0; }
   /** The best photo loaded for a tile: { img, up } where `up` = levels further out, or null. Queues what's missing. */
   find(z, x, y) {
     let best = null;
-    for (let up = 0; z - up >= LEAST; up++) {
+    for (let up = this.skip(z, x, y); z - up >= LEAST; up++) {
       const k = `${z - up}/${x >> up}/${y >> up}`, t = this.got.get(k);
       if (t && t.img) { this.got.delete(k); this.got.set(k, t); best = { img: t.img, up }; break; }
       if (t && t.none) continue;
@@ -27,7 +31,7 @@ class Photos {
     return best;
   }
   /** Whether a spot has no photo near enough to measure from. */
-  isNone(z, x, y) { if (z < USEFUL) return false; for (let up = 0; z - up >= USEFUL; up++) { const t = this.got.get(`${z - up}/${x >> up}/${y >> up}`); if (!t || !t.none) return false; } return true; }
+  isNone(z, x, y) { if (z < USEFUL) return false; for (let up = this.skip(z, x, y); z - up >= USEFUL; up++) { const t = this.got.get(`${z - up}/${x >> up}/${y >> up}`); if (!t || !t.none) return false; } return true; }
   /** Loads what the last drawing wanted, six at a time, and drops the photos not looked at for longest. */
   pump() {
     for (const [k, t] of this.got) { if (this.got.size <= KEEP) break; if (t.img) t.img.close(); if (t.img || t.none) this.got.delete(k); }
@@ -37,11 +41,14 @@ class Photos {
   async load(k) {
     this.got.set(k, {}); this.loading++;
     try {
-      const r = await fetch(M.PHOTOS.url(...k.split('/')), { signal: this.stop.signal, referrerPolicy: 'no-referrer' });
+      const r = await fetch(M.PHOTOS.url(...k.split('/'), ESRI_KEY), { signal: this.stop.signal, referrerPolicy: 'origin' }); // the key only works from this site
       if (!r.ok && r.status !== 404) throw new Error(`Photo error ${r.status}`);
-      const b = r.ok ? await r.blob() : null;
-      // Past the edge of the photos the server sends a tiny see-through PNG.
-      this.got.set(k, !b || (b.type.includes('png') && b.size < 2000) ? { none: true } : { img: await createImageBitmap(b) });
+      if (r.ok) this.got.set(k, { img: await createImageBitmap(await r.blob()) }); // throws on an error page, such as for an old key
+      else {
+        this.got.set(k, { none: true });
+        const [z, x, y] = k.split('/').map(Number), a = `${x >> (z - AREA)}/${y >> (z - AREA)}`;
+        if (z > AREA) this.deepest.set(a, Math.min(z - 1, this.deepest.get(a) ?? z));
+      }
       this.failed = false;
     } catch (_) { this.failed = true; if (!this.stop.signal.aborted) setTimeout(() => { this.got.delete(k); this.changed(); }, 4000); }
     this.loading--;
@@ -185,7 +192,7 @@ export function MeasureMap({ name, place, corners = [], others = [], onUse, onCl
 
   const m2 = M.measured(pts), who = name.trim() || 'the lawn';
   const say = none ? html`<span>There are no photos here to measure from. Move the map, or tap Cancel and type the size.</span>`
-    : offline ? html`<span>Couldn't load the photos. Check your internet connection.</span>`
+    : offline ? html`<span>Couldn't load the photos. Check your internet connection, or tap Cancel and type the size.</span>`
     : M.crossed(pts) ? html`<span style="color:var(--danger)">The edges cross. Drag a corner, or tap Undo.</span>`
     : m2 > 0 ? html`<span><b class="mm-size">${num(m2)} m²</b> <span class="small muted">Drag a corner to adjust it.</span></span>`
     : zoom < M.TAP_ZOOM ? html`<span>${geoSupported() ? 'Move the map to your lawn, or use the button to find it. Then tap it to zoom in.' : 'Move the map to your lawn, then tap it to zoom in.'}</span>`

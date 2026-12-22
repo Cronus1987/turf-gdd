@@ -8,7 +8,7 @@ import { stockOf, oneApplication, stocktake, fmt } from './engine.js';
 import { FillFields } from './clipui.js';
 import { mowsFrom } from './clippings.js';
 import { MeasureMap } from './measure.js';
-import { mapCovers } from './mapmath.js';
+import { ESRI_KEY } from './config.js';
 import { StressLogWarning } from './alerts.js';
 import { Hold, Stress, inputsFrom } from './engine.js';
 
@@ -298,7 +298,7 @@ export function ZoneDialog({ zone, lawn, showGrass = true, onSave, onClose }) {
     <button class="btn text" disabled=${!name.trim() || !(a > 0) || !customOk || !mowOk} onClick=${save}>Save</button>`}>
     <${TextField} label="Name" value=${name} onInput=${setName} />
     <${NumberField} label="Area" value=${area} onInput=${setArea} suffix="m²" />
-    ${mapCovers(lawn.latitude, lawn.longitude) && html`<button class="btn tonal" onClick=${() => setMap(true)}><${Icon} name="map-pin" />Measure on the map</button>`}
+    ${ESRI_KEY && html`<button class="btn tonal" onClick=${() => setMap(true)}><${Icon} name="map-pin" />Measure on the map</button>`}
     ${zone.id > 0 && a > 0 && a !== zone.areaM2 && html`<label class="switch"><div class="grow">Correct past logs too<div class="tiny muted">On if the old area was wrong. Off if the zone changed size, so old logs keep the area and amounts they had.</div></div>
       <input type="checkbox" checked=${past} onChange=${e => setPast(e.target.checked)} /></label>`}
     ${showGrass && html`<${Select} label="Grass type" options=${[null, ...MODEL_PRESETS]} value=${grass}

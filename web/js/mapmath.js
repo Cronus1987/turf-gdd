@@ -3,19 +3,17 @@
 // world is 256 × 2^zoom wide.
 
 /**
- * NSW Government aerial photos (Spatial Services). They cover NSW and the ACT, with a few border towns, and go to level 20
- * in towns. Other maps' terms don't allow measuring from them (Google), or need a paid or signed-up account.
+ * Esri World Imagery, which its users may trace from. It covers everywhere, mostly from the last year or two. Cities go to
+ * level 19 or 20, country towns to 18. Google's terms don't allow measuring from its photos, and the NSW Government's are
+ * free and sharper but too old (Dubbo's were from 2009).
  */
 export const PHOTOS = {
-  url: (z, x, y) => `https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/tile/${z}/${y}/${x}`,
-  maxLevel: 20, credit: '© NSW Government (Spatial Services)', south: -37.6, north: -28.1, west: 140.9, east: 153.7,
+  url: (z, x, y, key) => `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}?blankTile=false&token=${key}`,
+  maxLevel: 20, credit: 'Powered by Esri | Esri, Vantor, Earthstar Geographics, and the GIS User Community',
 };
 export const MIN_ZOOM = 13, MAX_ZOOM = 22;
 /** Further out than this a finger is too coarse to mark a corner, so a tap zooms in instead. */
 export const TAP_ZOOM = 19;
-
-/** Whether to offer the map at a location. The edges of the box have no photos, which the map says when it's opened. */
-export const mapCovers = (lat, lon) => lat >= PHOTOS.south && lat <= PHOTOS.north && lon >= PHOTOS.west && lon <= PHOTOS.east;
 
 const RAD = Math.PI / 180;
 export const toWorld = p => ({ x: (p.lon + 180) / 360, y: (1 - Math.asinh(Math.tan(p.lat * RAD)) / Math.PI) / 2 });
