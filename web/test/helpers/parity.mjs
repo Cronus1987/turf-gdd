@@ -1,0 +1,53 @@
+// Writes made-up lawns and the web engine's answers for them, so ParityTest.kt can check that the Android engine gives
+// exactly the same ones. Run: node web/test/helpers/parity.mjs <folder>, then PARITY_DIR=<folder> ./gradlew testDebugUnitTest
+import fs from 'node:fs';
+import * as E from '../../js/engine.js';
+import * as I from '../../js/irrigation.js';
+import { climate, weather, lawn } from './lawns.mjs';
+
+const dir = process.argv[2];
+if (!dir) throw new Error('Give a folder to write to');
+fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+const days = climate('2014-01-01', '2028-12-31');
+const f = v => (v == null ? 'null' : v.toFixed(3));
+
+export function answers(data, wx, today) {
+  const out = []; const p = (k, v) => out.push(`${k}=${v}`);
+  const e = new E.Engine(wx, data.settings, today);
+  for (const zn of E.zoneList(data)) {
+    const d = E.forZone(data, zn), c = e.cycle(d);
+    p('cycle', [f(c.gddSince), c.predicted, c.zone, c.paused]);
+    p('proj', e.projection(d, 365).filter(x => x.reapply).map(x => x.date));
+    p('reg', f(e.regulationOutlook(d, 90).reduce((a, x) => a + x[1], 0)));
+    p('dues', e.activeDues(d).map(x => `${x.entry.id}:${x.date}:${f(x.progress)}`).sort());
+    const nb = e.nBudget(d); p('n', [nb.seasonStart, f(nb.applied), f(nb.expectedByNow), nb.status]);
+    const m = E.mowPlan(e, d, E.targetHeight(data, zn)); p('mow', [f(m.heightNowMm), m.next, f(m.intervalDays), m.stress, f(m.raiseToMm)]);
+    const w = I.waterPlan(e.forSettings(d.settings), d, zn); p('water', [f(w.depletion), ...w.days.map(x => f(x.mm) + (x.held ? 'h' : '') + (x.minutes ?? ''))]);
+    const sd = E.Stress.forecast(e, d.settings); p('stress', sd.map(x => x.date + x.holds.map(h => h.id).join('+')));
+  }
+  const view = E.forView(data, E.ALL_ZONES), dues = e.activeDues(view);
+  p('allDues', dues.map(x => `${x.entry.id}:${x.date}`).sort());
+  const allN = e.nBudget(view); p('allN', [f(allN.applied), f(allN.expectedByNow)]);
+  p('clash', E.Stress.clashesAll(e, data).map(x => [x.hold.id, x.what, x.due, x.day.date, x.nextClear, x.zones.join('+')].join('/')).sort());
+  const up = E.mergeUpcoming(dues, E.planDues(e, data));
+  p('upcoming', [...up.dues.map(x => `${x.entry.id}>${x.plan ? x.plan.item.id : ''}`).sort(), ...up.planned.map(x => `p${x.item.id}`).sort()]);
+  const st = e.soilTiming(-32.25); p('soil', st && `${st.title}|${st.body}`);
+  p('disease', E.diseaseRisk(data, wx, today).map(r => r.disease.id + r.days.map(x => x.level.id).join(',')));
+  p('diseaseAlerts', E.diseaseAlerts(data, wx, today).map(x => x.key));
+  p('shed', E.shedList(data).map(([q, s]) => q.id + s.status + f(s.left) + f(s.warnAt)));
+  p('low', E.runningLow(data, dues.map(x => x.entry)).map(x => x.product.id + f(x.need)).sort());
+  p('plan', E.planDues(e, data).map(x => x.item.id + x.date));
+  p('planReminders', E.planReminders(e, data).map(x => x.key + x.title + x.body));
+  p('waterReminders', I.waterReminders(data, e, today).map(x => x.key + x.title + x.body));
+  p('spray', E.sprayWindows(wx, data.settings, 7, `${today}T12:00`).map(x => x.date + x.morning + x.light.id + x.passed));
+  return out;
+}
+
+const N = 52;
+for (let n = 0; n < N; n++) {
+  const today = E.addDays('2026-01-04', n * 7 + (n * 3) % 5), wx = weather(days, today), data = lawn(n, today);
+  const name = String(n).padStart(2, '0');
+  fs.writeFileSync(`${dir}/${name}.json`, JSON.stringify({ today, data, wx }));
+  fs.writeFileSync(`${dir}/${name}.txt`, `${answers(data, wx, today).join('\n')}\n`);
+}
+console.log(`wrote ${N} lawns to ${dir}`);

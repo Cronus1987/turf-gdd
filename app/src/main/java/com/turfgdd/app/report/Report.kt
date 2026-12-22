@@ -69,7 +69,7 @@ class Wx(val days: List<DayVal>, val actual: List<DayVal>, eng: Engine) {
 class ReportModel(val all: AppData, wx: WeatherCache?, val o: ReportOptions, val today: LocalDate, library: List<Product>) {
     private val multiAll = all.multiZone
     val zid: Long = if (multiAll && all.zoneList().any { it.id == o.zone }) o.zone else ALL_ZONES
-    val d: AppData = all.forView(zid)
+    val d: AppData = if (multiAll) all.forView(zid) else all.forZone(all.currentZone())
     val from: LocalDate = o.fromDate
     val to: LocalDate = if (o.toDate.isBefore(from)) from else o.toDate
     val wxTo: LocalDate = if (!to.isBefore(today)) today.minusDays(1) else to
@@ -84,7 +84,7 @@ class ReportModel(val all: AppData, wx: WeatherCache?, val o: ReportOptions, val
     val hasArea = multiAll
     val area: Double = if (zid == ALL_ZONES) all.totalAreaM2 else all.areaFor(zid)
     /** A log's share of the area in the report (All areas: a zone's entry covers part of the lawn). */
-    fun share(zoneId: Long) = if (split) all.areaFor(zoneId) / all.totalAreaM2 else 1.0
+    fun share(zoneId: Long) = if (split && all.isRemovedZone(zoneId)) 0.0 else if (split) all.areaFor(zoneId) / all.totalAreaM2 else 1.0
 
     val primo = d.primo.filter { inR(it.date) }.sortedBy { it.date }
     val mows = d.mows.filter { inR(it.date) }.sortedBy { it.date }

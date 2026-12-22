@@ -17,7 +17,7 @@ export const stressIcon = d => (d.heat ? ['sun', HOT] : ['snowflake', COLD]);
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function clashText(c, today) {
-  const title = `${c.what} ${c.due === today ? 'due now' : `due ${fmt.pretty(c.due)}`}`;
+  const title = `${c.zones && c.zones.length ? `${c.zones.join(', ')}: ` : ''}${c.what} ${c.due === today ? 'due now' : `due ${fmt.pretty(c.due)}`}`;
   const on = c.day.date === c.due ? 'that day' : fmt.pretty(c.day.date);
   const body = `${cap(Stress.why(c.day))} ${on}. ` + (c.nextClear ? `Best to wait until ${c.nextClear === today ? 'today' : fmt.pretty(c.nextClear)}.`
     : 'No clear day in the forecast yet, so check again in a few days.');
@@ -25,12 +25,12 @@ export function clashText(c, today) {
 }
 
 /** Home card: heat and frost stress days in the forecast and what to hold off on. */
-export function StressCard({ engine, data }) {
+export function StressCard({ engine, data, all }) {
   const s = data.settings, today = engine.today;
   const days = Stress.forecast(engine, s);
-  if (!days.length) return html`<${Card} title="Stress watch" icon="thermometer">
+  const clashes = Stress.clashesAll(engine.forSettings(all.settings), all);
+  if (!days.length && !clashes.length) return html`<${Card} title="Stress watch" icon="thermometer">
     <div class="row"><${Icon} name="check" style="color:var(--primary)" /><span>No heat or frost stress in the forecast</span></div><//>`;
-  const clashes = Stress.clashes(engine, data, days);
   const e = engine.forSettings(s);
   const dn = d => (d === today ? 'Today' : fmt.pretty(d));
   // Herbicide-only hot days are common in summer, so they share one line.

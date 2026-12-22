@@ -65,7 +65,8 @@ internal fun String.d() = replace(',', '.').toDoubleOrNull()
 @Composable
 fun ZoneField(all: AppData, zoneId: Long, onChange: (Long) -> Unit) {
     if (!all.multiZone) return
-    Dropdown("Zone", listOf(ALL_ZONES) + all.zoneList().map { it.id }, zoneId, { all.zoneName(it) }, onChange)
+    // An old log of a deleted zone keeps that zone in the list.
+    Dropdown("Zone", (listOf(ALL_ZONES) + all.zoneList().map { it.id } + zoneId).distinct(), zoneId, { all.zoneName(it) }, onChange)
 }
 
 fun defaultZone(all: AppData, zone: Long? = null) = if (!all.multiZone) ALL_ZONES else zone ?: all.currentZone().id

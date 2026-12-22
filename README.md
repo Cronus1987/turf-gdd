@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.25** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.26** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -27,6 +27,7 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 ### Plant growth regulator (PGR)
 - **Cycle gauge** on Home: GDD since your last PGR application, with one coloured ring per lawn zone and a key (tap a zone to switch to it), a status (taking effect, peak, reapply soon, due, overdue) and a predicted reapply date. A badge shows whether the date comes from measured, forecast or climate-average data.
 - **Grass types**: pick couch/bermuda (TifTuf), buffalo, zoysia, kikuyu, perennial ryegrass, Kentucky bluegrass, tall fescue or bentgrass in Settings, or give each lawn zone its own grass. Each sets the zone's GDD base temperature, reapply interval and growth potential curve.
+- **Paused when dormant**: when the grass is barely growing (14-day growth potential under 10%, the app's "Dormant" level), the gauge says "Paused: not growing", PGR reminders stop, and the predicted date moves to when growth returns.
 - **Dose calculator**: product needed for your area, L/ha, g a.i./ha and optional cost.
 - **Outlook (30 d to 1 yr)**: projected regulation cycles with reapply dates, an estimated **growth regulation %**, growth potential, daily GDD and temperature outlook. The first 16 days come from the Open-Meteo forecast. After that the app uses a 10-year climate average, shown dashed and labelled.
 - **History**: actual regulation cycles with application markers, temperatures (max, min and soil), growth potential, daily GDD, rain and irrigation.
@@ -54,7 +55,7 @@ Top to bottom (same on the phone and the iPad): PGR cycle gauge with Log PGR and
 - **Fertiliser and amendment log** (granular or liquid, type, product, rate, NPK). Iron, seaweed/biostimulant, wetting agent, herbicides, fungicide/insecticide, amendments and topdressing are separate types.
 - **Product needed per zone**: when logging an input, a box under the rate shows how much product each zone needs and the total (kg or L, in g or mL for small amounts), plus cost per zone and how many packs when the product has a price and pack size.
 - **Reminders**: none, manual (every X days) or **Auto**. Auto is weather-based: growth-driven products come due after a GDD target, capped at a number of days.
-- **Nitrogen budget**: kg N per 100 m² this season against your yearly target, paced to the season's growth. If you don't set a target, it uses 1.4 kg N/100 m²/yr, Lawn Solutions Australia's maximum for TifTuf.
+- **Nitrogen budget**: kg N per 100 m² this season against your yearly target, paced to the season's growth. The year starts with the season planner's (September in the south) unless you pick a month in Settings. If you don't set a target, it uses 1.4 kg N/100 m²/yr, Lawn Solutions Australia's maximum for TifTuf.
 - **Product library**: save each product's NPK, rate, price and default reminder once, then pick it when logging. Shows N and cost per application and 12-month spend.
 - **Product stock in the shed**: turn on stock for a product, enter how much you have, and each log that uses it takes off rate × area (PGR logs take mL off the product marked as your plant growth regulator). **Bought more** adds packs and **Stocktake** sets the amount you counted. Editing or deleting a log puts the stock back. Products get an amber Low or red Out tag, Home's Upcoming card says when a product coming due can't cover its next application, and you get one notification when a product runs low or out. Logs > Products has an "In the shed" filter with low products first.
 - **Shared product library**: one list of products (with the brands' website rates) that everyone signed in can see and pick from. Only the library owner can change it, using Settings > Shared product library > Publish. Anyone can copy a library product into their own list and change it. Whenever a library product, or an unchanged copy, is picked, a bright amber banner says to check the product label before applying.

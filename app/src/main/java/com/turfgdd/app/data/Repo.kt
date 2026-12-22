@@ -32,12 +32,35 @@ object Repo {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
+    /** The app opened without any saved logs: a new install, or a file that was missing or couldn't be read. */
+    var startedBlank = false
+        private set
+
+    class Saved(val data: AppData?, val unreadable: Boolean)
+
+    /** Reads the saved logs. A file that can't be read is copied aside first, because the next save replaces it. */
+    fun readData(f: File): Saved {
+        // A save that was cut off between its two steps leaves only the new file.
+        val from = if (f.exists()) f else File(f.parentFile, f.name + ".tmp")
+        if (!from.exists()) return Saved(null, false)
+        return try {
+            Saved(json.decodeFromString<AppData>(from.readText()), false)
+        } catch (e: Exception) {
+            runCatching { from.copyTo(File(f.parentFile, "turf_data-unreadable-${System.currentTimeMillis()}.json")) }
+            Saved(null, true)
+        }
+    }
+
     @Synchronized
     fun init(ctx: Context) {
         if (ready) return
         dataFile = File(ctx.filesDir, "turf_data.json")
         wxFile = File(ctx.filesDir, "weather_cache.json")
-        runCatching { if (dataFile.exists()) _data.value = json.decodeFromString<AppData>(dataFile.readText()) }
+        val saved = readData(dataFile)
+        saved.data?.let { _data.value = it }
+        startedBlank = saved.data == null
+        if (saved.unreadable) _error.value = "The logs saved on this phone couldn't be read. A copy was kept. " +
+            "If you sync, they download again from your account. If not, restore a backup in Settings."
         runCatching { if (wxFile.exists()) _weather.value = compact.decodeFromString<WeatherCache>(wxFile.readText()) }
         ready = true
     }

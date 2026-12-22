@@ -25,9 +25,9 @@ import java.time.LocalDate
 fun stressIcon(d: StressDay): Pair<ImageVector, androidx.compose.ui.graphics.Color> =
     if (d.heat) Icons.Filled.WbSunny to Palette.hot else Icons.Filled.AcUnit to Palette.cold
 
-fun clashText(c: StressClash, today: LocalDate): Pair<String, String> {
+fun clashText(c: StressClash, today: LocalDate, zones: List<String> = emptyList()): Pair<String, String> {
     val due = if (c.due == today) "due now" else "due ${c.due.pretty()}"
-    val title = "${c.what} $due"
+    val title = (if (zones.isEmpty()) "" else zones.joinToString(", ") + ": ") + "${c.what} $due"
     val on = if (c.day.date == c.due) "that day" else c.day.date.pretty()
     val body = "${Stress.why(c.day).replaceFirstChar { it.uppercase() }} $on. " +
         (c.nextClear?.let { "Best to wait until ${if (it == today) "today" else it.pretty()}." }
@@ -36,13 +36,13 @@ fun clashText(c: StressClash, today: LocalDate): Pair<String, String> {
 }
 
 @Composable
-fun StressCard(engine: Engine, data: AppData) {
+fun StressCard(engine: Engine, data: AppData, all: AppData) {
     val s = data.settings
     val days = remember(engine, s) { Stress.forecast(engine, s) }
-    val clashes = remember(engine, data, days) { Stress.clashes(engine, data, days) }
+    val clashes = remember(engine, all) { Stress.clashesAll(engine.forSettings(all.settings), all) } // every zone
     val today = engine.today
     SectionCard(title = "Stress watch", icon = Icons.Filled.Thermostat) {
-        if (days.isEmpty()) {
+        if (days.isEmpty() && clashes.isEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -50,8 +50,8 @@ fun StressCard(engine: Engine, data: AppData) {
             }
             return@SectionCard
         }
-        clashes.forEach { c ->
-            val (t, b) = clashText(c, today)
+        clashes.forEach { (c, zones) ->
+            val (t, b) = clashText(c, today, zones)
             val (ic, tint) = stressIcon(c.day)
             AlertBanner(AlertLevel.CAUTION, t, b, ic, tint)
             Spacer(Modifier.height(8.dp))

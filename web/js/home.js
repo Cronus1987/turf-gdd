@@ -1,7 +1,7 @@
 import { html, useState, useEffect, useRef, Card, Icon, Badge, Bar, Modal } from './ui.js';
 import { StressCard } from './alerts.js';
 import { DiseaseCard } from './disease.js';
-import { Stress, ZONES, forZone, zoneList, multiZone, currentZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName, planDues, planTitle, planKind, zoneName, mowPlans, mowDue, mowFrequencyText, mowRangeText, STRESS_TEXT, runningLow, fmtAmount } from './engine.js';
+import { isRemovedZone, mergeUpcoming, forView, ALL_ZONES, Stress, ZONES, forZone, zoneList, multiZone, currentZone, Src, num, fmt, relDays, addDays, daysBetween, latest, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName, planDues, planTitle, planKind, zoneName, mowPlans, mowDue, mowFrequencyText, mowRangeText, STRESS_TEXT, runningLow, fmtAmount } from './engine.js';
 import { waterPlan, planSummary, minLabel, WATER_DOW, MIN_RAIN } from './irrigation.js';
 
 export const COLORS = { warn: '#F9A825', danger: '#D32F2F', rain: '#1E88E5', irrigation: '#00897B', hot: '#E53935', cold: '#1E88E5', soil: '#8D6E63', forecast: '#2E7D32', normal: '#9E9E9E', actual: '#6A1B9A' };
@@ -254,7 +254,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
     ${key}
     ${cycle.last && html`<div class="subbox mt"><${Icon} name="calendar-clock" style=${{ color: z.color }} />
       <div class="grow"><div class="label muted">Predicted reapply</div>
-      <div class="strong">${cycle.predicted ? `${fmt.pretty(cycle.predicted)} (${relDays(cycle.predicted, today)})` : 'Waiting for weather data'}</div></div>
+      <div class="strong">${cycle.predicted ? `${fmt.pretty(cycle.predicted)} (${relDays(cycle.predicted, today)})` : cycle.paused ? 'When growth returns' : 'Waiting for weather data'}</div></div>
       <${SourceBadge} src=${cycle.predictedSrc} /></div>
       <p class="small muted">${z.detail}</p>`}
     <div class="row mt"><button class="btn grow" onClick=${() => edit(0, null)}><${Icon} name="plus" />Log PGR</button>
@@ -285,19 +285,22 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
         <p class="tiny muted"><span class="strong" style=${{ color: COLORS.warn }}>▮ Expected by now: ${num(nb.expectedByNow, 2)} kg</span> (the amber marker, paced to the season's growth). Season started ${fmt.pretty(nb.seasonStart)}.${nb.defaultTarget ? ' Target is the default TifTuf maximum; set your own in Settings.' : ''}${nb.missingNpk > 0 ? ` ${nb.missingNpk} fertiliser log(s) have no NPK.` : ''}</p>
       <//>`;
     W.days = html`<${ForecastCard} engine=${engine} wx=${wx} s=${s} />`;
-    if (s.stressAlerts) W.stress = html`<${StressCard} engine=${engine} data=${data} />`;
+    if (s.stressAlerts) W.stress = html`<${StressCard} engine=${engine} data=${data} all=${all || data} />`;
     W.mow = html`<${MowCard} all=${all || data} engine=${engine} />`;
   }
 
-  const dues = engine.activeDues(data);
-  const lastMow = latest(data.mows);
-  const planned = planDues(engine, data);
+  // Upcoming covers every zone, worked out the same way as the notifications.
+  const lawn = all || data, lawnEngine = engine.forSettings(lawn.settings);
+  const { dues, planned } = mergeUpcoming(lawnEngine.activeDues(forView(lawn, ALL_ZONES)), planDues(lawnEngine, lawn));
+  const lastMow = latest(lawn.mows.filter(m => !isRemovedZone(lawn, m.zoneId ?? 0)));
+  const inZone = id => (multi ? `${zoneName(lawn, id ?? 0)} · ` : '');
   const upcoming = html`<${Card} title="Upcoming" icon="bell-ring" action=${html`<button class="btn text" onClick=${() => go('logs', 2)}>All</button>`}>
     ${!dues.length && !lastMow && !planned.length && html`<p class="small muted">Log fertiliser or amendments with a reminder and they'll show here.</p>`}
-    ${dues.slice(0, 5).map(d => { const over = d.date && d.date <= today; return html`<div class="list-item">
+    ${dues.slice(0, 6).map(d => { const over = d.date && d.date <= today; return html`<div class="list-item">
       <${Icon} name=${d.entry.form === 'Liquid' ? 'droplet' : 'wheat'} style=${{ color: over ? COLORS.danger : 'var(--primary)' }} />
-      <div class="grow"><div>${d.entry.product}</div><div class="tiny muted">${d.basis}</div></div>
-      <span class="label" style=${{ color: over ? COLORS.danger : null }}>${!d.date ? '–' : over ? 'Due' : relDays(d.date, today)}</span></div>`; })}
+      <div class="grow"><div>${d.entry.product}</div><div class="tiny muted">${inZone(d.entry.zoneId)}${d.basis}${d.plan ? ` · in your plan for ${fmt.dmy(d.plan.date)}` : ''}</div></div>
+      <span class="label" style=${{ color: over ? COLORS.danger : null }}>${!d.date ? '–' : over ? 'Due' : relDays(d.date, today)}</span>
+      ${d.plan && onLogPlan && html`<button class="btn text" onClick=${() => onLogPlan(d.plan.item)}>Log it</button>`}</div>`; })}
     ${planned.slice(0, 4).map(d => { const c = d.item.kind === 'PGR' ? '#7B1FA2' : '#EF6C00'; return html`<div class="list-item">
       <span class="plan-ic" style=${{ borderColor: c, color: c }}><${Icon} name=${planKind(d.item).icon} /></span>
       <div class="grow"><div>${planTitle(d.item)}</div><div class="tiny muted">${[`Planned ${d.date < today ? `for ${fmt.dmy(d.date)}` : relDays(d.date, today)}`,
@@ -308,7 +311,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
       <div class="grow"><div>Running low: ${l.product.name}</div><div class="tiny muted">${fmtAmount(l.left, l.product.packUnit || 'kg')} left · next application needs ${fmtAmount(l.need, l.product.packUnit || 'kg')}</div></div>
       <span class="label" style=${{ color: COLORS.danger }}>${l.left <= 1e-9 ? 'Out' : 'Low'}</span></div>`)}
     ${lastMow && html`<div class="list-item"><${Icon} name="scissors" style="color:var(--primary)" />
-      <div class="grow"><div>Last mowed at ${num(lastMow.heightMm)} mm</div><div class="tiny muted">${num(engine.gddBetween(addDays(lastMow.date, 1), today), 0)} GDD of growth since</div></div>
+      <div class="grow"><div>Last mowed at ${num(lastMow.heightMm)} mm</div><div class="tiny muted">${inZone(lastMow.zoneId)}${num(lawnEngine.gddBetween(addDays(lastMow.date, 1), today), 0)} GDD of growth since</div></div>
       <span class="label">${relDays(lastMow.date, today)}</span></div>`}
   <//>`;
 

@@ -88,10 +88,10 @@ data class NBudget(
 
 fun Engine.nBudget(data: AppData): NBudget {
     val s = data.settings
-    var start = LocalDate.of(today.year, s.nSeasonStartMonth.coerceIn(1, 12), 1)
+    var start = LocalDate.of(today.year, s.nSeasonMonth(), 1)
     if (start.isAfter(today)) start = start.minusYears(1)
     val end = start.plusYears(1).minusDays(1)
-    val season = data.inputs.filter { val d = LocalDate.parse(it.date); !d.isBefore(start) && !d.isAfter(today) }
+    val season = data.inputs.filter { val d = LocalDate.parse(it.date); !d.isBefore(start) && !d.isAfter(today) && !data.isRemovedZone(it.zoneId) }
     // All areas: weight each entry by the share of the lawn it covered, so the figure is per 100 m² of the whole lawn.
     val applied = season.sumOf { e ->
         val area = data.areaFor(e.zoneId)

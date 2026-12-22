@@ -1,6 +1,6 @@
 // CSV export from the Create report screen: logs, daily weather and GDD, and products, for spreadsheets or a contractor.
 // Uses the report's date range and area. The Android app has the same export in report/CsvExport.kt; keep them in step.
-import { ALL_ZONES, areaFor, zoneName, zoneList, multiZone, categoryOf, productKgPer100, rateMeasure, nPer100 } from './engine.js';
+import { ALL_ZONES, areaFor, zoneName, zoneList, showZoneNames, categoryOf, productKgPer100, rateMeasure, nPer100 } from './engine.js';
 import { reportModel } from './report.js';
 
 export const CSV_FILES = [
@@ -40,7 +40,7 @@ function amount(rate, unit, area) {
 export function logRows(R, library = []) {
   const all = R.all, rows = [];
   const area = id => areaFor(all, id ?? ALL_ZONES);
-  const name = id => (multiZone(all) ? zoneName(all, id ?? ALL_ZONES) : zoneList(all)[0].name);
+  const name = id => (showZoneNames(all) ? zoneName(all, id ?? ALL_ZONES) : zoneList(all)[0].name);
   const price = R.d.settings.primoPricePerL;
   R.pgrRows.forEach(({ p, prevDays, prevGdd }) => {
     const ml = p.rateMlPer100m2 * p.areaM2 / 100;

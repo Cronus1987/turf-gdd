@@ -40,7 +40,8 @@ data class Settings(
     val defaultTrendDays: Int = 30,
     // Nitrogen budget
     val nTargetKgPer100m2: Double = 0.0, // 0 = use default
-    val nSeasonStartMonth: Int = 1,
+    /** Month the nitrogen year starts, 1 to 12. 0 = follow the season planner (see [nSeasonMonth]). */
+    val nSeasonStartMonth: Int = 0,
     // Seasonal soil-temperature timing alerts
     val soilAlerts: Boolean = true,
     // Heat and frost stress: hold off applications when the high reaches these (°C) or the low drops to frostC.
@@ -91,6 +92,13 @@ data class Zone(
     val waterDays: List<Int> = emptyList(),
     /** Cut height for the mowing guide; null = lawn cut height / grass guide. */
     val mowHeightMm: Double? = null,
+    /**
+     * Deleted in Settings. The zone is kept so its old logs still have a name and area and don't count for other zones.
+     * Left out of the file when false, so zones saved by earlier versions don't look edited to sync.
+     */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val removed: Boolean = false,
 ) {
     val ownModel: Boolean get() = modelPreset.isNotBlank()
 
@@ -302,21 +310,35 @@ data class AppData(
     /** True for the Trends/Logs "All areas" view (never saved). */
     @Transient val allAreas: Boolean = false,
 ) {
-    fun zoneList(): List<Zone> = zones.ifEmpty { listOf(Zone(DEFAULT_ZONE_ID, "Lawn", settings.lawnAreaM2)) }
+    /** Zones in use (not the deleted ones). */
+    fun zoneList(): List<Zone> = zones.filter { !it.removed }.ifEmpty { listOf(Zone(DEFAULT_ZONE_ID, "Lawn", settings.lawnAreaM2)) }
     fun currentZone(): Zone = zoneList().let { z -> z.firstOrNull { it.id == settings.selectedZoneId } ?: z.first() }
-    val multiZone: Boolean get() = zones.size > 1
-    fun zoneName(id: Long): String = if (id == ALL_ZONES) "All zones" else zoneList().firstOrNull { it.id == id }?.name ?: "?"
+    val multiZone: Boolean get() = zones.count { !it.removed } > 1
+    /** Logs need a zone name next to them: 2+ zones, or logs left over from a deleted one. */
+    val showZoneNames: Boolean get() = zones.size > 1
+    fun isRemovedZone(id: Long): Boolean = zones.any { it.id == id && it.removed }
+
+    /** Deletes a zone: its logs stay in the history without counting for the other zones, and its planned items go. */
+    fun removeZone(id: Long): AppData {
+        val all = zones.map { if (it.id == id) it.copy(removed = true) else it }
+        val left = all.filter { !it.removed }
+        if (left.isEmpty() || left.size == zoneList().size) return this
+        return copy(zones = all, plan = plan.filter { it.zoneId != id },
+            settings = if (settings.selectedZoneId == id) settings.copy(selectedZoneId = left.first().id) else settings)
+    }
+    fun zoneName(id: Long): String = if (id == ALL_ZONES) "All zones" else zoneList().firstOrNull { it.id == id }?.name
+        ?: zones.firstOrNull { it.id == id }?.let { "${it.name} (removed)" } ?: "?"
     val totalAreaM2: Double get() = zoneList().sumOf { it.areaM2 }
-    fun areaFor(zoneId: Long): Double = if (zoneId == ALL_ZONES) totalAreaM2 else zoneList().firstOrNull { it.id == zoneId }?.areaM2 ?: totalAreaM2
+    fun areaFor(zoneId: Long): Double = if (zoneId == ALL_ZONES) totalAreaM2 else (zoneList() + zones).firstOrNull { it.id == zoneId }?.areaM2 ?: totalAreaM2
 
     /** Trends/Logs view: ALL_ZONES = every entry across the whole lawn, otherwise one zone. */
     fun forView(zoneId: Long): AppData =
-        if (zoneId != ALL_ZONES || !multiZone) forZone(zoneList().firstOrNull { it.id == zoneId } ?: currentZone())
+        if (zoneId != ALL_ZONES || !showZoneNames) forZone(zoneList().firstOrNull { it.id == zoneId } ?: currentZone())
         else copy(settings = settings.copy(lawnAreaM2 = totalAreaM2), allAreas = true)
 
     /** Data as seen from one zone: entries for that zone plus whole-lawn entries; lawn area = zone area. */
     fun forZone(z: Zone): AppData {
-        fun ok(id: Long) = id == ALL_ZONES || id == z.id || !multiZone
+        fun ok(id: Long) = id == ALL_ZONES || id == z.id || (!multiZone && !isRemovedZone(id))
         return copy(
             // A zone's own grass only counts with 2+ zones; a single lawn uses the GDD model in Settings.
             settings = (if (multiZone) z.applyTo(settings) else settings).copy(lawnAreaM2 = z.areaM2),

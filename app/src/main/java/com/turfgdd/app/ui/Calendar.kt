@@ -39,8 +39,8 @@ private data class CalEvent(val color: Color, val text: String, val planned: Boo
                             val plan: com.turfgdd.app.data.PlanItem? = null)
 
 private fun zoneTag(all: AppData, id: Long): ZoneTag? {
-    if (!all.multiZone) return null
-    if (id == ALL_ZONES) return ZoneTag("All zones", null)
+    if (!all.showZoneNames) return null
+    if (id == ALL_ZONES || all.isRemovedZone(id)) return ZoneTag(all.zoneName(id), null)
     val i = all.zoneList().indexOfFirst { it.id == id }
     return if (i < 0) null else ZoneTag(all.zoneList()[i].name, ZoneColors[i % ZoneColors.size])
 }

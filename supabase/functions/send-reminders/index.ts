@@ -68,7 +68,7 @@ const DEFAULT_SETTINGS = {
   themeMode: 0, dynamicColor: false, notifyHour: 7,
   primoNotify: true, inputNotify: true, weatherAlerts: true, mowReminderDays: 0, defaultMowHeightMm: 15.0, mowHeightMm: 0.0, mowReminderSmart: false, waterNotify: true, waterHour: 6,
   amStartMin: 420, amEndMin: 600, pmStartMin: 1140, pmEndMin: 1230, maxWindKmh: 20.0, sprayAlerts: true,
-  defaultTrendDays: 30, nTargetKgPer100m2: 0.0, nSeasonStartMonth: 1, soilAlerts: true,
+  defaultTrendDays: 30, nTargetKgPer100m2: 0.0, nSeasonStartMonth: 0, soilAlerts: true,
   stressAlerts: true, herbHeatC: 30.0, pgrHeatC: 35.0, liquidHeatC: 35.0, granularHeatC: 38.0, frostC: 2.0,
   autoBackup: false, backupTreeUri: '', lastAutoBackup: 0, selectedZoneId: DEFAULT_ZONE_ID, primoPricePerL: 0.0,
   pgrProductId: 0,
@@ -151,15 +151,27 @@ function normalise(d) {
   for (const k of ['primo', 'mows', 'inputs', 'water', 'zones', 'products', 'notified', 'plan']) if (!Array.isArray(out[k])) out[k] = [];
   return out;
 }
-function zoneList(d) { return d.zones.length ? d.zones : [{ id: DEFAULT_ZONE_ID, name: 'Lawn', areaM2: d.settings.lawnAreaM2 }]; }
+/** Zones in use. A zone deleted in Settings stays in d.zones with removed = true, so its old logs keep their name and area. */
+function zoneList(d) { const z = d.zones.filter(x => !x.removed); return z.length ? z : [{ id: DEFAULT_ZONE_ID, name: 'Lawn', areaM2: d.settings.lawnAreaM2 }]; }
+/** Logs need a zone name next to them: 2+ zones, or logs left over from a deleted one. */
+const showZoneNames = d => d.zones.length > 1;
+const isRemovedZone = (d, id) => d.zones.some(z => z.id === id && !!z.removed);
+/** Deletes a zone: its logs stay in the history without counting for the other zones, and its planned items go. */
+function removeZone(d, id) {
+  const all = d.zones.map(z => (z.id === id ? { ...z, removed: true } : z));
+  const left = all.filter(z => !z.removed);
+  if (!left.length || left.length === zoneList(d).length) return d;
+  return { ...d, zones: all, plan: (d.plan || []).filter(p => p.zoneId !== id),
+    settings: { ...d.settings, selectedZoneId: d.settings.selectedZoneId === id ? left[0].id : d.settings.selectedZoneId } };
+}
 function currentZone(d) { const z = zoneList(d); return z.find(x => x.id === d.settings.selectedZoneId) || z[0]; }
-function multiZone(d) { return d.zones.length > 1; }
-function zoneName(d, id) { return id === ALL_ZONES ? 'All zones' : (zoneList(d).find(z => z.id === id) || { name: '?' }).name; }
+function multiZone(d) { return d.zones.filter(z => !z.removed).length > 1; }
+function zoneName(d, id) { return id === ALL_ZONES ? 'All zones' : (zoneList(d).find(z => z.id === id)?.name ?? (isRemovedZone(d, id) ? `${d.zones.find(z => z.id === id).name} (removed)` : '?')); }
 function totalArea(d) { return zoneList(d).reduce((a, z) => a + z.areaM2, 0); }
-function areaFor(d, zoneId) { return zoneId === ALL_ZONES ? totalArea(d) : ((zoneList(d).find(z => z.id === zoneId) || {}).areaM2 ?? totalArea(d)); }
+function areaFor(d, zoneId) { return zoneId === ALL_ZONES ? totalArea(d) : (([...zoneList(d), ...d.zones].find(z => z.id === zoneId) || {}).areaM2 ?? totalArea(d)); }
 function forZone(d, z) {
   const multi = multiZone(d);
-  const ok = id => id === ALL_ZONES || id === z.id || !multi;
+  const ok = id => id === ALL_ZONES || id === z.id || (!multi && !isRemovedZone(d, id));
   // A zone's own grass only counts with 2+ zones; a single lawn uses the GDD model in Settings.
   return { ...d, settings: { ...(multi ? zoneModel(d.settings, z) : d.settings), lawnAreaM2: z.areaM2 },
     primo: d.primo.filter(x => ok(x.zoneId ?? 0)), mows: d.mows.filter(x => ok(x.zoneId ?? 0)),
@@ -168,7 +180,7 @@ function forZone(d, z) {
 }
 // Trends/Logs view: ALL_ZONES = every entry across the whole lawn, otherwise one zone.
 function forView(d, id) {
-  if (id !== ALL_ZONES || !multiZone(d)) return forZone(d, zoneList(d).find(z => z.id === id) || currentZone(d));
+  if (id !== ALL_ZONES || !showZoneNames(d)) return forZone(d, zoneList(d).find(z => z.id === id) || currentZone(d));
   return { ...d, allAreas: true, settings: { ...d.settings, lawnAreaM2: totalArea(d) } };
 }
 const maxBy = (arr, f) => arr.reduce((b, x) => (b == null || f(x) > f(b) ? x : b), null);
@@ -181,9 +193,12 @@ const ZONES = {
   BUILDING: { label: 'Taking effect', detail: 'Regulation is building after the application.', color: '#66BB6A' },
   PEAK: { label: 'Peak suppression', detail: 'Growth regulation is at or near its strongest.', color: '#2E7D32' },
   SOON: { label: 'Reapply soon', detail: 'Suppression is starting to wane. Plan your next application.', color: '#F9A825' },
+  PAUSED: { label: 'Paused: not growing', detail: 'The grass is barely growing, so PGR can wait. Reminders start again when growth returns.', color: '#5C7A99' },
   DUE: { label: 'Reapply now', detail: "You've reached the reapplication interval.", color: '#EF6C00' },
   OVERDUE: { label: 'Overdue: rebound risk', detail: 'Past the interval. Growth can rebound above untreated levels.', color: '#D32F2F' },
 };
+/** PGR is paused while the 14-day average growth potential is below this (%), the app's "Dormant" level. */
+const PGR_MIN_GP = 10;
 const dailyGdd = (tMax, tMin, base) => Math.max(0, (tMax + tMin) / 2 - base);
 const leapIdx = s => { const t = Date.UTC(2000, +s.slice(5, 7) - 1, +s.slice(8, 10)); return Math.round((t - Date.UTC(2000, 0, 1)) / DAY) + 1; };
 
@@ -223,7 +238,7 @@ class Engine {
         if (c > 0) { this.nGdd[i] = g / c; this.nMax[i] = x / c; this.nMin[i] = n / c; this.nRain[i] = r / c; }
       }
     }
-    this._cache = new Map();
+    this._cache = new Map(); this._slow = new Map();
   }
   /** Engine for another grass model (same weather). */
   forModel(base, cool) {
@@ -263,17 +278,36 @@ class Engine {
     for (let i = 0; i < limit; i++) { const v = this.day(d); cum += v.gdd; if (cum >= target) return { date: d, src: v.src }; d = addDays(d, 1); }
     return null;
   }
+  /** True when the grass is barely growing on a day (average growth potential of that day and the 13 before it). */
+  slowGrowth(d) {
+    let v = this._slow.get(d);
+    if (v === undefined) {
+      const g = this.range(addDays(d, -13), d).map(gp).filter(x => x != null);
+      v = g.length > 0 && g.reduce((a, b) => a + b, 0) / g.length < PGR_MIN_GP;
+      this._slow.set(d, v);
+    }
+    return v;
+  }
   cycle(data) {
     { const e = this.forSettings(data.settings); if (e !== this) return e.cycle(data); }
     const s = data.settings;
     const last = latest(data.primo);
-    if (!last) return { last: null, gddSince: 0, threshold: s.reapplyGdd, predicted: null, predictedSrc: null, zone: 'NONE', fraction: 0 };
+    if (!last) return { last: null, gddSince: 0, threshold: s.reapplyGdd, predicted: null, predictedSrc: null, zone: 'NONE', fraction: 0, paused: false };
     const since = this.gddBetween(last.date, this.today);
-    const pred = this.dateReaching(last.date, s.reapplyGdd);
+    let pred = this.dateReaching(last.date, s.reapplyGdd);
     const f = s.reapplyGdd > 0 ? since / s.reapplyGdd : 0;
     const warn = s.warnPercent / 100;
-    const zone = f >= 1.15 ? 'OVERDUE' : f >= 1 ? 'DUE' : f >= warn ? 'SOON' : f >= 0.45 ? 'PEAK' : 'BUILDING';
-    return { last, gddSince: since, threshold: s.reapplyGdd, predicted: pred && pred.date, predictedSrc: pred && pred.src, zone, fraction: f };
+    // Near or past the interval while the grass is barely growing: wait until growth returns.
+    const paused = f >= warn && this.slowGrowth(this.today);
+    if (pred && (paused || pred.date > this.today)) {
+      if (this.hasNormals) {
+        let d = pred.date > this.today ? pred.date : this.today;
+        for (let i = 0; i < 300 && this.slowGrowth(d); i++) d = addDays(d, 1);
+        pred = { date: d, src: this.day(d).src };
+      } else if (paused) pred = null;
+    }
+    const zone = paused ? 'PAUSED' : f >= 1.15 ? 'OVERDUE' : f >= 1 ? 'DUE' : f >= warn ? 'SOON' : f >= 0.45 ? 'PEAK' : 'BUILDING';
+    return { last, gddSince: since, threshold: s.reapplyGdd, predicted: pred && pred.date, predictedSrc: pred && pred.src, zone, fraction: f, paused };
   }
   projection(data, days) {
     { const e = this.forSettings(data.settings); if (e !== this) return e.projection(data, days); }
@@ -282,9 +316,9 @@ class Engine {
     let cum = last ? this.gddBetween(last.date, addDays(this.today, -1)) : 0;
     const out = [];
     for (const v of this.range(this.today, addDays(this.today, days))) {
-      if (cum >= s.reapplyGdd && out.length === 0) cum = 0;
+      if (cum >= s.reapplyGdd && out.length === 0 && !this.slowGrowth(v.date)) cum = 0;
       cum += v.gdd;
-      const re = s.reapplyGdd > 0 && cum >= s.reapplyGdd;
+      const re = s.reapplyGdd > 0 && cum >= s.reapplyGdd && !this.slowGrowth(v.date);
       out.push({ date: v.date, cum, src: v.src, reapply: re });
       if (re) cum = 0;
     }
@@ -320,6 +354,11 @@ class Engine {
     return null;
   }
   activeDues(data) {
+    if (data.allAreas) { // every zone's own next due date
+      const byId = new Map();
+      for (const z of zoneList(data)) for (const d of this.activeDues(forZone({ ...data, allAreas: false }, z))) byId.set(d.entry.id, d);
+      return [...byId.values()].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
+    }
     const groups = new Map();
     for (const e of data.inputs) { const k = (e.product || '').trim().toLowerCase(); const g = groups.get(k); if (!g || e.date > g.date) groups.set(k, e); }
     return [...groups.values()].filter(e => e.reminderMode !== ReminderMode.NONE && !e.reminderDone)
@@ -335,7 +374,7 @@ class Engine {
     if (last) {
       const before = this.gddBetween(last.date, addDays(this.today, -1));
       starts.push(-before);
-      if (before >= s.reapplyGdd) starts.push(0);
+      if (before >= s.reapplyGdd && !this.slowGrowth(this.today)) starts.push(0);
     }
     let cum = 0;
     return dayVals.map((v, i) => {
@@ -356,11 +395,11 @@ class Engine {
   nBudget(data) {
     const s = data.settings;
     const y = +this.today.slice(0, 4);
-    const m = Math.min(12, Math.max(1, s.nSeasonStartMonth));
+    const m = nSeasonMonth(s);
     let start = `${y}-${String(m).padStart(2, '0')}-01`;
     if (start > this.today) start = `${y - 1}-${String(m).padStart(2, '0')}-01`;
     const end = addDays(`${+start.slice(0, 4) + 1}${start.slice(4)}`, -1);
-    const season = data.inputs.filter(e => e.date >= start && e.date <= this.today);
+    const season = data.inputs.filter(e => e.date >= start && e.date <= this.today && !isRemovedZone(data, e.zoneId ?? 0));
     // All areas: weight each entry by the share of the lawn it covered, so the figure is per 100 m² of the whole lawn.
     const share = e => (data.allAreas ? areaFor(data, e.zoneId ?? 0) / totalArea(data) : 1);
     const applied = season.reduce((a, e) => { const area = areaFor(data, e.zoneId ?? 0); return a + (nPer100(e, area) || 0) * share(e); }, 0);
@@ -677,6 +716,19 @@ const Stress = {
     for (let d = from; d <= end; d = addDays(d, 1)) if (!Stress.clash(h, d, days)) return d;
     return null;
   },
+  /** clashes() for every zone, with zones that share one merged: [{ ...clash, zones: [names] }] (empty names = whole lawn). */
+  clashesAll(engine, all) {
+    const zs = zoneList(all), by = new Map();
+    for (const z of zs) {
+      const data = forZone(all, z);
+      for (const c of Stress.clashes(engine, data, Stress.forecast(engine, data.settings))) {
+        const k = [c.hold.id, c.what, c.due, c.day.date, c.nextClear].join('|');
+        if (!by.has(k)) by.set(k, { ...c, zones: [] });
+        const o = by.get(k); if (!o.zones.includes(z.name)) o.zones.push(z.name);
+      }
+    }
+    return [...by.values()].map(c => (c.zones.length === zs.length ? { ...c, zones: [] } : c)).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+  },
   /** Which hold applies to an input log, or null when it isn't affected. */
   holdOf(category, form) {
     const c = categoryOf(category).name;
@@ -947,7 +999,7 @@ function checkReminders(all, wx, nowLocal) {
     const sfx = entryZone => (multi && entryZone === ALL_ZONES ? '' : multi ? `-z${z.id}` : '');
     if (s.primoNotify) {
       const c = engine.cycle(data);
-      if (c.last) {
+      if (c.last && !c.paused) {
         const pct = Math.trunc(c.fraction * 100);
         const predicted = c.predicted ? fmt.pretty(c.predicted) : 'soon';
         if (c.fraction >= 1) once(`primo-due-${c.last.id}${sfx(c.last.zoneId ?? 0)}`, `${pre}Time to reapply PGR`,
@@ -1080,9 +1132,12 @@ const planEnd = p => p.endDate || p.date;
 const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m 1-12
 /** "YYYY-MM-01" plus n months (n may be negative). */
 function addMonths(first, n) { const [y, m] = first.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 + n, 1)); return t.toISOString().slice(0, 10); }
+const plannerMonth = latitude => (latitude < 0 ? 9 : 3);
+/** Month the nitrogen year starts. 0 (the default) follows the season planner. */
+const nSeasonMonth = s => (s.nSeasonStartMonth >= 1 && s.nSeasonStartMonth <= 12 ? s.nSeasonStartMonth : plannerMonth(s.latitude));
 /** Season runs September to August in the south (March to February in the north). */
 function seasonStartOf(d, latitude) {
-  const m = latitude < 0 ? 9 : 3;
+  const m = plannerMonth(latitude);
   const y = +d.slice(0, 4);
   const s = `${y}-${String(m).padStart(2, '0')}-01`;
   return s > d ? `${y - 1}-${String(m).padStart(2, '0')}-01` : s;
@@ -1165,14 +1220,30 @@ function planDate(engine, p) {
 /** Planned items still to do from backDays ago to aheadDays ahead. A PGR window shows until a PGR application is logged in it. */
 function planDues(engine, data, aheadDays = 14, backDays = 14) {
   const t = engine.today; const out = [];
+  const live = e => !isRemovedZone(data, e.zoneId ?? 0); // a deleted zone's logs don't tick off the lawn's plan
+  const inputs = data.inputs.filter(live), primo = data.primo.filter(live);
   for (const p of data.plan || []) {
     const pd = planDate(engine, p);
     if (pd.date < addDays(t, -backDays) || pd.date > addDays(t, aheadDays)) continue;
-    if (p.kind === 'PGR') { if (data.primo.some(a => zonesMatch(a.zoneId ?? 0, p.zoneId ?? 0) && a.date >= p.date && a.date <= planEnd(p))) continue; }
-    else if (matchEntry(p, data.inputs, pd.date)) continue;
+    if (p.kind === 'PGR') { if (primo.some(a => zonesMatch(a.zoneId ?? 0, p.zoneId ?? 0) && a.date >= p.date && a.date <= planEnd(p))) continue; }
+    else if (matchEntry(p, inputs, pd.date)) continue;
     out.push({ item: p, date: pd.date, basis: pd.basis });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+/**
+ * Upcoming list: a planned item for the same kind of product, zone and fortnight as a reminder is one job, so it joins
+ * the reminder. Returns { dues: [{ ...due, plan }], planned: the rest }.
+ */
+function mergeUpcoming(dues, planned) {
+  const out = dues.map(d => ({ ...d, plan: null })); const rest = [];
+  for (const p of planned) {
+    const cats = planKind(p.item).categories;
+    const hit = out.find(d => !d.plan && d.date && cats.includes(categoryOf(d.entry.category).name)
+      && zonesMatch(d.entry.zoneId ?? 0, p.item.zoneId ?? 0) && Math.abs(daysBetween(d.date, p.date)) <= 14);
+    if (hit) hit.plan = p; else rest.push(p);
+  }
+  return { dues: out, planned: rest };
 }
 function planTitle(p) { return p.kind === 'PGR' ? 'PGR window opens' : planKind(p).label + (p.product ? `: ${p.product}` : ''); }
 function planReminders(engine, all) {
@@ -1557,21 +1628,22 @@ async function handle(body, req) {
         const ud = await rpc('cron_user_data', { uid: job.user_id });
         const done = new Set(ud.notified || []);
         const full = dailyDue || checks.length;
-        if (!full && done.has(waterKey)) continue;
-        const all = fromRecords(ud.records || []);
-        all.settings = { ...settings, ...all.settings };
-        const wx = await loadWeather(all.settings);
-        const nowLawn = localNow(wx.timezone || tz);
-        const lawnToday = nowLawn.slice(0, 10);
-        const waterTime = waterOn && +nowDevice.slice(11, 13) >= (settings.waterHour ?? 6);
-        const water = waterTime ? waterReminders(all, new Engine(wx, all.settings, lawnToday), lawnToday) : [];
-        if (waterTime) keys.push(waterKey);
-        const due = [...(full ? checkReminders(all, wx, nowLawn) : []), ...water].filter(r => !done.has(r.key));
-        for (const r of due) {
-          if (await pushAll({ title: r.title, body: r.body, tag: r.key }) > 0) keys.push(r.key);
+        if (full || !done.has(waterKey)) {
+          const all = fromRecords(ud.records || []);
+          all.settings = { ...settings, ...all.settings };
+          const wx = await loadWeather(all.settings);
+          const nowLawn = localNow(wx.timezone || tz);
+          const lawnToday = nowLawn.slice(0, 10);
+          const waterTime = waterOn && +nowDevice.slice(11, 13) >= (settings.waterHour ?? 6);
+          const water = waterTime ? waterReminders(all, new Engine(wx, all.settings, lawnToday), lawnToday) : [];
+          if (waterTime) keys.push(waterKey);
+          const due = [...(full ? checkReminders(all, wx, nowLawn) : []), ...water].filter(r => !done.has(r.key));
+          for (const r of due) {
+            if (await pushAll({ title: r.title, body: r.body, tag: r.key }) > 0) keys.push(r.key);
+          }
+          log.push(`${job.user_id}: ${due.length} reminder(s)`);
         }
         if (dailyDue) daily = nowDevice.slice(0, 10);
-        log.push(`${job.user_id}: ${due.length} reminder(s)`);
       } catch (e) { err = String(e.message || e); log.push(err); }
     }
     if (tests.length || checks.length || daily || err || keys.length) {

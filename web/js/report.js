@@ -1,7 +1,7 @@
 // Lawn report: gathers logs and weather for a date range, lays them out on A4 pages and writes a PDF (no libraries).
 // The same layout draws an SVG preview. The Android app has the same report in report/Report.kt; keep them in step.
 import {
-  Engine, ALL_ZONES, addDays, daysBetween, fmt, num, zoneList, multiZone, forZone, forView, zoneName, areaFor, totalArea,
+  Engine, ALL_ZONES, isRemovedZone, currentZone, addDays, daysBetween, fmt, num, zoneList, multiZone, forZone, forView, zoneName, areaFor, totalArea,
   categoryOf, nPer100, inputCost, latest, InputForm, DEFAULT_N_TARGET, grassName,
 } from './engine.js';
 
@@ -240,7 +240,7 @@ const SHORT_CAT = { FERT_GRANULAR: 'Fertiliser (granular)', FERT_LIQUID: 'Fertil
 export function reportModel(all, wx, opts, today, library = []) {
   const multiAll = multiZone(all);
   const zid = multiAll && zoneList(all).some(z => z.id === opts.zone) ? opts.zone : ALL_ZONES;
-  const d = forView(all, zid);
+  const d = multiAll ? forView(all, zid) : forZone(all, currentZone(all));
   const from = opts.from, to = opts.to < opts.from ? opts.from : opts.to;
   const wxTo = to >= today ? addDays(today, -1) : to; // whole days of weather only
   const eng = new Engine(wx, d.settings, today);
@@ -252,7 +252,7 @@ export function reportModel(all, wx, opts, today, library = []) {
   const areaCell = id => (!multiAll ? null : id === ALL_ZONES ? { s: 'All areas', ring: true } : { s: zoneName(all, id), dot: zoneColor(id) });
   const area = zid === ALL_ZONES ? totalArea(all) : areaFor(all, zid);
   // A log's share of the area in the report (All areas: a zone's entry covers part of the lawn).
-  const share = e => (split ? areaFor(all, e.zoneId ?? 0) / totalArea(all) : 1);
+  const share = e => (split && isRemovedZone(all, e.zoneId ?? 0) ? 0 : split ? areaFor(all, e.zoneId ?? 0) / totalArea(all) : 1);
 
   const primo = d.primo.filter(inR).sort((a, b) => a.date.localeCompare(b.date));
   const mows = d.mows.filter(inR).sort((a, b) => a.date.localeCompare(b.date));

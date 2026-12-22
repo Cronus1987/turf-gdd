@@ -18,14 +18,12 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -35,7 +33,6 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.security.MessageDigest
 
 /**
  * Supabase project shared with the iPad web app (web/js/config.js). Both values are public by design:
@@ -60,11 +57,20 @@ data class CloudState(
     val cursor: String? = null,
     /** kind/id -> hash of the record as last synced. */
     val snap: Map<String, String> = emptyMap(),
+    /** What the app version of the last sync synced ([Records.SCHEMA]), and the settings as last synced. */
+    val schema: String = "",
+    val syncedSettings: JsonObject? = null,
     val uploaded: Set<String> = emptySet(),
     val lastSync: Long = 0,
     val lastError: String? = null,
 ) {
     val signedIn: Boolean get() = refreshToken.isNotEmpty()
+
+    /**
+     * For when the phone starts with no logs (its file was missing or couldn't be read). Without this, sync would take
+     * every record it knows as deleted here and delete it from the account. Starting over downloads them all instead.
+     */
+    fun startOver(): CloudState = copy(cursor = null, snap = emptyMap(), schema = "", syncedSettings = null)
 }
 
 /** The shared product library as last downloaded (kept on the phone so it works offline). */
@@ -79,12 +85,10 @@ data class LibraryState(
 
 /**
  * Login and two-way sync with Supabase. Each log entry, product, zone and the shared settings is one row in the
- * "records" table (kind, id, data). Same format as the web app (web/js/records.js and sync.js).
+ * "records" table (kind, id, data). Same format as the web app (web/js/records.js and sync.js); the merging itself is in [Records].
  */
 object Cloud {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true; isLenient = true }
-    private val DEVICE_SETTINGS = setOf("themeMode", "dynamicColor", "autoBackup", "backupTreeUri", "lastAutoBackup", "selectedZoneId")
-    private val LIST_KINDS = listOf("zone", "product", "primo", "mow", "input", "water", "plan")
 
     private lateinit var file: File
     private lateinit var libFile: File
@@ -108,6 +112,7 @@ object Cloud {
         appCtx = ctx.applicationContext
         file = File(appCtx.filesDir, "cloud.json")
         runCatching { if (file.exists()) _state.value = json.decodeFromString<CloudState>(file.readText()) }
+        if (Repo.startedBlank && _state.value.snap.isNotEmpty()) save(_state.value.startOver())
         libFile = File(appCtx.filesDir, "library.json")
         runCatching { if (libFile.exists()) _library.value = json.decodeFromString<LibraryState>(libFile.readText()) }
         ready = true
@@ -298,67 +303,6 @@ object Cloud {
         return s.accessToken
     }
 
-    // ---------------- records ----------------
-
-    private fun sha(s: String): String =
-        MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
-
-    private fun hash(e: JsonElement) = sha(e.toString())
-
-    private fun sharedSettings(s: Settings): JsonObject =
-        JsonObject(json.encodeToJsonElement(s).jsonObject.filterKeys { it !in DEVICE_SETTINGS })
-
-    private val defaultShared: JsonObject by lazy { sharedSettings(Settings()) }
-
-    private fun sameValue(a: JsonElement?, b: JsonElement?): Boolean {
-        if (a is JsonPrimitive && b is JsonPrimitive) {
-            val x = a.doubleOrNull; val y = b.doubleOrNull
-            if (x != null && y != null && !a.isString && !b.isString) return x == y
-            a.booleanOrNull?.let { return it == b.booleanOrNull }
-            return a.contentOrNull == b.contentOrNull
-        }
-        return a == b
-    }
-
-    private fun isDefaultSettings(o: JsonObject) =
-        o.all { (k, v) -> k in DEVICE_SETTINGS || !defaultShared.containsKey(k) || sameValue(v, defaultShared[k]) }
-
-    private fun toRecords(d: AppData): Map<String, JsonElement> {
-        val m = LinkedHashMap<String, JsonElement>()
-        m["settings/main"] = sharedSettings(d.settings)
-        d.zones.forEach { m["zone/${it.id}"] = json.encodeToJsonElement(it) }
-        d.products.forEach { m["product/${it.id}"] = json.encodeToJsonElement(it) }
-        d.primo.forEach { m["primo/${it.id}"] = json.encodeToJsonElement(it) }
-        d.mows.forEach { m["mow/${it.id}"] = json.encodeToJsonElement(it) }
-        d.inputs.forEach { m["input/${it.id}"] = json.encodeToJsonElement(it) }
-        d.water.forEach { m["water/${it.id}"] = json.encodeToJsonElement(it) }
-        d.plan.forEach { m["plan/${it.id}"] = json.encodeToJsonElement(it) }
-        return m
-    }
-
-    private fun idOf(id: String) = id.toLongOrNull() ?: id.toDoubleOrNull()?.toLong() ?: 0L
-
-    private fun apply(d: AppData, kind: String, id: String, data: JsonElement, deleted: Boolean): AppData {
-        val lid = idOf(id)
-        return when (kind) {
-            "settings" -> {
-                if (deleted || data !is JsonObject) d else {
-                    val local = json.encodeToJsonElement(d.settings).jsonObject
-                    val merged = JsonObject(local + data.filterKeys { it !in DEVICE_SETTINGS && it in local })
-                    d.copy(settings = json.decodeFromJsonElement<Settings>(merged))
-                }
-            }
-            "zone" -> d.copy(zones = d.zones.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<Zone>(data)))
-            "product" -> d.copy(products = d.products.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<Product>(data)))
-            "primo" -> d.copy(primo = d.primo.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<PrimoApp>(data)))
-            "mow" -> d.copy(mows = d.mows.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<MowEntry>(data)))
-            "input" -> d.copy(inputs = d.inputs.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<InputEntry>(data)))
-            "water" -> d.copy(water = d.water.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<WaterEntry>(data)))
-            "plan" -> d.copy(plan = d.plan.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<PlanItem>(data)))
-            else -> d
-        }
-    }
-
     // ---------------- sync ----------------
 
     suspend fun sync(): Result<Unit> = withContext(Dispatchers.IO) {
@@ -384,11 +328,12 @@ object Cloud {
         val st = _state.value
         val uid = st.userId
         val first = st.cursor == null
-        val snap = HashMap(st.snap)
+        val upgraded = !first && st.schema != Records.SCHEMA
+        var snap = st.snap
         var maxTs = st.cursor
 
-        // 1. pull
-        val since = st.cursor?.let { java.time.Instant.parse(normaliseTs(it)).minusSeconds(5).toString() }
+        // 1. pull. After an update that syncs new things, read everything again: the old version skipped those records.
+        val since = st.cursor?.takeIf { !upgraded }?.let { java.time.Instant.parse(normaliseTs(it)).minusSeconds(5).toString() }
         var offset = 0
         val pulled = ArrayList<JsonObject>()
         while (true) {
@@ -405,26 +350,9 @@ object Cloud {
             applying = true
             try {
                 Repo.update { start ->
-                    var d = start
-                    for (row in pulled) {
-                        val kind = row["kind"]!!.jsonPrimitive.content
-                        val id = row["id"]!!.jsonPrimitive.content
-                        val ts = row["updated_at"]!!.jsonPrimitive.content
-                        val deleted = (row["deleted"] as? JsonPrimitive)?.booleanOrNull ?: false
-                        val data = row["data"] ?: JsonNull
-                        if (maxTs == null || ts > maxTs!!) maxTs = ts
-                        val key = "$kind/$id"
-                        val local = toRecords(d)[key]
-                        val lh = local?.let { hash(it) }
-                        if (first) {
-                            if (kind == "settings" && !deleted && data is JsonObject && isDefaultSettings(data) &&
-                                !isDefaultSettings(sharedSettings(d.settings))) continue
-                        } else if (lh != snap[key]) continue // edited on this phone since last sync: ours wins
-                        d = runCatching { apply(d, kind, id, data, deleted) }.getOrDefault(d)
-                        val after = toRecords(d)[key]
-                        if (after == null) snap.remove(key) else snap[key] = hash(after)
-                    }
-                    d
+                    val m = Records.merge(start, pulled, st.snap, st.cursor, first, upgraded, st.syncedSettings)
+                    snap = m.snap; maxTs = m.maxTs
+                    m.data
                 }
             } finally {
                 applying = false
@@ -432,24 +360,20 @@ object Cloud {
         }
 
         // 2. push local changes
-        val recs = toRecords(Repo.data.value)
-        val rows = ArrayList<JsonObject>()
-        for ((key, v) in recs) {
-            if (key == "settings/main" && first && snap[key] == null && isDefaultSettings(v.jsonObject)) continue
-            if (hash(v) != snap[key]) rows += row(uid, key, v, false)
-        }
-        for (key in snap.keys) if (key !in recs) rows += row(uid, key, JsonObject(emptyMap()), true)
+        val changes = Records.changes(Repo.data.value, snap, first)
+        val rows = changes.map { (key, v) -> row(uid, key, v ?: JsonObject(emptyMap()), deleted = v == null) }
         rows.chunked(500).forEach { chunk ->
             val body = JsonArray(chunk).toString().toByteArray()
             val r = http("POST", "/rest/v1/records?on_conflict=user_id,kind,id", body, tok,
                 headers = mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"))
             if (r.code !in 200..299) error(errorText(r))
         }
-        for (r in rows) {
-            val key = "${r["kind"]!!.jsonPrimitive.content}/${r["id"]!!.jsonPrimitive.content}"
-            if ((r["deleted"] as JsonPrimitive).booleanOrNull == true) snap.remove(key) else snap[key] = hash(r["data"]!!)
-        }
-        save(_state.value.copy(cursor = maxTs ?: _state.value.cursor ?: "1970-01-01T00:00:00Z", snap = snap))
+        val synced = HashMap(snap)
+        for ((key, v) in changes) if (v == null) synced.remove(key) else synced[key] = Records.hash(v)
+        // Only keep the settings to compare with after the next update if they are the ones that were synced.
+        val settings = Records.sharedSettings(Repo.data.value.settings).takeIf { Records.hash(it) == synced["settings/main"] }
+        save(_state.value.copy(cursor = maxTs ?: _state.value.cursor ?: "1970-01-01T00:00:00Z", snap = synced,
+            schema = Records.SCHEMA, syncedSettings = settings ?: st.syncedSettings))
 
         // 3. photos: upload ones taken here, download ones taken on the iPad
         val uploaded = HashSet(_state.value.uploaded)

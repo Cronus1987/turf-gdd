@@ -1,5 +1,5 @@
 import { html, useState, useEffect, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, Modal, toast } from './ui.js';
-import { num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel, mowProfile, mowRangeText, DISEASES, DEFAULT_DOLLAR_SPOT_PCT } from './engine.js';
+import { removeZone, nSeasonMonth, plannerMonth, num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel, mowProfile, mowRangeText, DISEASES, DEFAULT_DOLLAR_SPOT_PCT } from './engine.js';
 import { state, update, replaceData } from './store.js';
 import { signOut, syncNow, changeEmail, setNewPassword, confirmPassword, deleteAccount, sb, reloadLibrary } from './sync.js';
 import { publishLibrary } from './library.js';
@@ -194,6 +194,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
   const preset = presetOf(s.modelPreset);
   const [zone, setZone] = useState(null);
   const [pending, setPending] = useState(null);
+  const [delZone, setDelZone] = useState(null);
   const times = [...Array(40).keys()].map(i => (i + 8) * 30);
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' });
@@ -222,18 +223,14 @@ export function SettingsScreen({ data, onLocationChanged }) {
       <p class="small muted">Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, grass type, PGR cycle, watering plan and logs. Entries logged to "All zones" count for every zone.</p>
       ${zoneList(data).map(z => html`<div class="list-item"><div class="grow"><div>${z.name}</div><div class="small muted">${num(z.areaM2)} m²${multiZone(data) ? ' · ' + zoneGrassLabel(z, s) : ''} · ${soilOf(z.soil).label} soil${z.sprinklerMmHr > 0 ? ` · ${num(z.sprinklerMmHr, 1)} mm/h` : ''}</div></div>
         <button class="iconbtn" onClick=${() => setZone(z)}><${Icon} name="pencil" /></button>
-        ${zoneList(data).length > 1 && html`<button class="iconbtn" onClick=${() => update(d => {
-          const fix = id => (id === z.id ? ALL_ZONES : id);
-          const left = zoneList(d).filter(x => x.id !== z.id);
-          return { ...d, zones: left, settings: { ...d.settings, selectedZoneId: d.settings.selectedZoneId === z.id ? left[0].id : d.settings.selectedZoneId },
-            primo: d.primo.map(e => ({ ...e, zoneId: fix(e.zoneId) })), mows: d.mows.map(e => ({ ...e, zoneId: fix(e.zoneId) })),
-            inputs: d.inputs.map(e => ({ ...e, zoneId: fix(e.zoneId) })), water: d.water.map(e => ({ ...e, zoneId: fix(e.zoneId) })) };
-        })}><${Icon} name="trash-2" /></button>`}</div>`)}
+        ${zoneList(data).length > 1 && html`<button class="iconbtn" aria-label="Delete zone" onClick=${() => setDelZone(z)}><${Icon} name="trash-2" /></button>`}</div>`)}
     <//>
     <${Card} title="Nitrogen budget" icon="leaf">
       <${SettingNumber} label="Yearly target" value=${s.nTargetKgPer100m2} suffix="kg N / 100 m²" min=${0} max=${10}
         supporting=${`0 = default ${num(DEFAULT_N_TARGET)} kg (Lawn Solutions Australia's maximum for TifTuf)`} onSet=${v => setS(x => ({ ...x, nTargetKgPer100m2: v }))} />
-      <div class="mt"><${Select} label="Season starts" options=${[...Array(12).keys()].map(i => i + 1)} value=${s.nSeasonStartMonth} display=${fmt.month} onChange=${v => setS(x => ({ ...x, nSeasonStartMonth: v }))} /></div>
+      <div class="mt"><${Select} label="Season starts" options=${[...Array(13).keys()]} value=${s.nSeasonStartMonth} display=${m => (m ? fmt.month(m) : `Same as the planner (${fmt.month(plannerMonth(s.latitude))})`)} onChange=${v => setS(x => ({ ...x, nSeasonStartMonth: v }))} /></div>
+      ${nSeasonMonth(s) !== plannerMonth(s.latitude) && html`<p class="small muted">Your nitrogen year starts in ${fmt.month(nSeasonMonth(s))}, but the season planner starts in ${fmt.month(plannerMonth(s.latitude))}, so their nitrogen totals won't line up.</p>
+        <button class="btn text" onClick=${() => setS(x => ({ ...x, nSeasonStartMonth: 0 }))}>Match the planner</button>`}
     <//>
     <${Card} title="Heat and frost stress" icon="thermometer">
       <${Switch} title="Stress watch" sub="Home card, forecast markers, log warnings and notifications" checked=${s.stressAlerts} onChange=${v => setS(x => ({ ...x, stressAlerts: v }))} />
@@ -290,11 +287,13 @@ export function SettingsScreen({ data, onLocationChanged }) {
     <//>
     ${zone && html`<${ZoneDialog} zone=${zone} lawn=${s} showGrass=${multiZone(data) || !zone.id} onClose=${() => setZone(null)} onSave=${z => {
       update(d => {
-        const list = d.zones.length ? d.zones : zoneList(d);
+        const list = zoneList(d).length && d.zones.some(x => !x.removed) ? d.zones : [...d.zones, ...zoneList(d)];
         if (z.id) return { ...d, zones: list.map(x => (x.id === z.id ? z : x)) };
-        return { ...d, zones: [...list, { ...z, id: Math.max(1, ...list.map(x => x.id)) + 1 }] };
+        return { ...d, zones: [...list, { ...z, id: newId() }] };
       }); setZone(null);
     }} />`}
+    ${delZone && html`<${Confirm} title=${`Delete ${delZone.name}?`} okText="Delete" text="Its logs stay in your history under All areas, but no longer count for your other zones. Anything planned just for this zone is deleted."
+      onOk=${() => update(d => removeZone(d, delZone.id))} onClose=${() => setDelZone(null)} />`}
     ${pending && html`<${Confirm} title="Restore backup?" text="This replaces all current logs and settings with the backup, and the change syncs to your other devices." okText="Restore"
       onOk=${() => { update(() => normalise(pending)); toast('Backup restored'); }} onClose=${() => setPending(null)} />`}
   </div>`;

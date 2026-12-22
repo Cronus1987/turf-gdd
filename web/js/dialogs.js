@@ -17,7 +17,9 @@ export function LabelWarning() {
 const defaultZone = (all, zone) => (!multiZone(all) ? ALL_ZONES : zone ?? currentZone(all).id);
 function ZoneField({ all, zoneId, onChange }) {
   if (!multiZone(all)) return null;
-  return html`<${Select} label="Zone" options=${[ALL_ZONES, ...zoneList(all).map(z => z.id)]} value=${zoneId} display=${id => zoneName(all, id)} onChange=${onChange} />`;
+  const ids = [ALL_ZONES, ...zoneList(all).map(z => z.id)];
+  if (!ids.includes(zoneId)) ids.push(zoneId); // an old log of a deleted zone
+  return html`<${Select} label="Zone" options=${ids} value=${zoneId} display=${id => zoneName(all, id)} onChange=${onChange} />`;
 }
 const modeLabel = m => (m === ReminderMode.NONE ? 'None' : m === ReminderMode.MANUAL ? 'Manual' : 'Auto');
 
