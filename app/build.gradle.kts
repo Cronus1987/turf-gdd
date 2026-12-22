@@ -20,8 +20,8 @@ android {
         applicationId = "com.turfgdd.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 40
-        versionName = "2.31"
+        versionCode = 41
+        versionName = "2.32"
     }
 
     signingConfigs {
