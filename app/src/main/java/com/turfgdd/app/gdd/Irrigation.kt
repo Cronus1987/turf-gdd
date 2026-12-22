@@ -40,7 +40,7 @@ data class PlanDay(
     val depletion: Double = 0.0,
 )
 
-data class WaterPlan(val bucket: Bucket, val depletion: Double, val days: List<PlanDay>, val rate: Double, val allowed: List<Int>) {
+data class WaterPlan(val bucket: Bucket, val depletion: Double, val days: List<PlanDay>, val rate: Double, val allowed: List<Int>, val dormant: Boolean) {
     val fullPct: Int get() = if (bucket.taw > 0) ((1 - depletion / bucket.taw) * 100).roundToInt() else 100
 }
 
@@ -54,6 +54,9 @@ object Irrigation {
     const val MIN_RAIN = 2.0
     /** Forecast rain only counts when its chance is at least this (%). */
     const val RAIN_PROB = 60.0
+
+    /** Crop coefficient while cold has stopped growth (dormant couch uses about 0.2 of ET0 on a surface that isn't watered often). */
+    const val DORMANT_KC = 0.2
 
     fun bucket(s: Settings, z: Zone?): Bucket {
         val cool = s.coolSeason()
@@ -83,12 +86,13 @@ object Irrigation {
         val mark = z?.let { data.markFor("water-z${it.id}") }
         val movedTo = mark?.date?.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) }
         val hold = mark?.takeIf { m -> data.water.none { it.date >= m.on && it.mm > 0 } }?.let { movedTo ?: LocalDate.parse(it.on).plusDays(1) }
+        fun kc(d: LocalDate) = if (e.dormant(d)) DORMANT_KC else b.kc
         fun clamp(v: Double) = max(0.0, min(b.taw, v))
         var dep = b.raw * 0.5
         var d = today.minusDays(28)
         while (d.isBefore(today)) {
             val v = e.day(d)
-            dep = clamp(dep - (logs[d] ?: 0.0) + (v.et0 ?: 0.0) * b.kc - counted(e, v))
+            dep = clamp(dep - (logs[d] ?: 0.0) + (v.et0 ?: 0.0) * kc(d) - counted(e, v))
             d = d.plusDays(1)
         }
         val now = dep
@@ -119,11 +123,11 @@ object Irrigation {
                     dep = 0.0
                 }
             }
-            dep = clamp(dep + (v.et0 ?: 0.0) * b.kc - rain)
+            dep = clamp(dep + (v.et0 ?: 0.0) * kc(d) - rain)
             out += row
             d = d.plusDays(1)
         }
-        return WaterPlan(b, now, out, rate, allowed)
+        return WaterPlan(b, now, out, rate, allowed, e.dormant(today))
     }
 
     private val dow = DateTimeFormatter.ofPattern("EEE")

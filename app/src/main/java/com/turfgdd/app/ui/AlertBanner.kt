@@ -43,3 +43,22 @@ fun AlertBanner(
         }
     }
 }
+
+/** The weekly backup is on but hasn't worked for over 10 days. */
+fun com.turfgdd.app.data.Settings.backupLate(now: Long = System.currentTimeMillis()): Boolean =
+    com.turfgdd.app.gdd.backupOverdue(autoBackup && backupTreeUri.isNotBlank(), lastAutoBackup, now)
+
+/** Says since when the weekly backup hasn't worked, with a button to try it now. */
+@Composable
+fun BackupWarning(s: com.turfgdd.app.data.Settings) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Column {
+        AlertBanner(AlertLevel.CAUTION, "The weekly backup has stopped working",
+            (if (s.lastAutoBackup > 0) "The last one was on ${java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(s.lastAutoBackup))}." else "None has been saved yet.") +
+                " If Back up now fails, choose the folder again in Settings › Backup.")
+        TextButton(onClick = {
+            val r = com.turfgdd.app.data.Storage.autoBackup(ctx)
+            android.widget.Toast.makeText(ctx, if (r.isSuccess) "Backed up" else "Backup failed: ${r.exceptionOrNull()?.message}", android.widget.Toast.LENGTH_LONG).show()
+        }) { Text("Back up now") }
+    }
+}

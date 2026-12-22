@@ -8,7 +8,7 @@ import { stockOf, oneApplication, stocktake, fmt } from './engine.js';
 import { FillFields } from './clipui.js';
 import { mowsFrom } from './clippings.js';
 import { StressLogWarning } from './alerts.js';
-import { Hold, Stress } from './engine.js';
+import { Hold, Stress, inputsFrom } from './engine.js';
 
 /** Bright amber banner shown whenever a rate comes from a brand's website (shared library products). */
 export function LabelWarning() {
@@ -75,7 +75,7 @@ export function MowDialog({ initial, all, zone, zones, defaultHeight, onSave, on
     onSave=${save}>
     <${DateField} label="Date mowed" value=${date} onInput=${setDate} />
     ${zones && zones.length > 1 && zoneId === zone
-      ? html`<div class="row"><div class="grow small">Logs ${zones.map(id => zoneName(all, id)).join(' and ')}</div><button class="btn text" onClick=${() => setZone(ALL_ZONES)}>Change</button></div>`
+      ? html`<${JobZones} all=${all} zones=${zones} onChange=${() => setZone(ALL_ZONES)} />`
       : html`<${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />`}
     <${NumberField} label="Height of cut" value=${height} onInput=${setHeight} suffix="mm" />
     ${(() => { const zn = zoneList(all).find(x => x.id === zoneId) || currentZone(all);
@@ -86,6 +86,10 @@ export function MowDialog({ initial, all, zone, zones, defaultHeight, onSave, on
     <${TextArea} label="Notes" value=${notes} onInput=${setNotes} />
     <${PhotoEditor} photos=${photos} onChange=${setPhotos} />
   <//>`;
+}
+
+function JobZones({ all, zones, onChange }) {
+  return html`<div class="row"><div class="grow small">Logs ${zones.map(id => zoneName(all, id)).join(' and ')}</div><button class="btn text" onClick=${onChange}>Change</button></div>`;
 }
 
 /** The zones an entry covers: every zone for "All zones", else the one picked. */
@@ -107,7 +111,8 @@ function NeededBox({ need }) {
     <table class="need"><tbody>${need.rows.map(z => row(z.name, z.areaM2, z.qty, z.cost))}${row('Total', need.total.areaM2, need.total.qty, need.total.cost, true)}</tbody></table>${packs}</div>`;
 }
 
-export function InputDialog({ initial, all, wx, zone, library = [], recent, onSave, onClose, title }) {
+/** zones = the zones a job on the Today card covers, when that is part of the lawn; it logs one entry for each unless the zone is changed. */
+export function InputDialog({ initial, all, wx, zone, zones: jobZones, library = [], recent, onSave, onClose, title }) {
   const [date, setDate] = useState(initial ? initial.date : today());
   const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all, zone));
   const [productId, setProductId] = useState(initial ? initial.productId || 0 : 0);
@@ -133,14 +138,19 @@ export function InputDialog({ initial, all, wx, zone, library = [], recent, onSa
     if (p.rate > 0) setRate(num(p.rate, 3)); setUnit(p.rateUnit); setNpk(p.npk || ''); setMode(p.reminderMode);
     setInterval_(p.intervalDays > 0 ? String(p.intervalDays) : '');
   };
-  const n = parseN(npk); const per = r != null ? productKgPer100(r, unit, areaFor(all, zoneId)) : null;
+  const job = jobZones && jobZones.length > 1 && zoneId === zone;
+  // An edited log keeps the area it was made with, unless it moves to another zone.
+  const kept = initial && initial.areaM2 > 0 && !job && zoneId === (initial.zoneId ?? 0) && all.inputs.some(x => x.id === initial.id) ? initial.areaM2 : 0;
+  const area = kept || (job ? jobZones : [zoneId]).reduce((a, id) => a + areaFor(all, id), 0);
+  const n = parseN(npk); const per = r != null ? productKgPer100(r, unit, area) : null;
   const isFert = category.name === 'FERT_GRANULAR' || category.name === 'FERT_LIQUID';
-  const cost = lib && r != null ? inputCost({ rate: r, rateUnit: unit }, lib, areaFor(all, zoneId)) : null;
+  const cost = lib && r != null ? inputCost({ rate: r, rateUnit: unit }, lib, area) : null;
   const save = () => {
     const np = saveLib && !lib ? { id: newId(), name: product.trim(), form, category: category.name, npk: npk.trim(), rate: r, rateUnit: unit, price: 0, packSize: 0,
       packUnit: form === InputForm.LIQUID ? 'L' : 'kg', reminderMode: mode, intervalDays: iv > 0 ? iv : 0, notes: '' } : null;
-    onSave({ id: entryId, date, form, category: category.name, product: product.trim(), rate: r, rateUnit: unit, npk: npk.trim(), notes: notes.trim(),
-      reminderMode: mode, intervalDays: iv > 0 ? iv : 0, reminderDone: initial ? !!initial.reminderDone : false, zoneId, photos, productId: np ? np.id : productId }, np);
+    const e = { id: entryId, date, form, category: category.name, product: product.trim(), rate: r, rateUnit: unit, npk: npk.trim(), notes: notes.trim(),
+      reminderMode: mode, intervalDays: iv > 0 ? iv : 0, reminderDone: initial ? !!initial.reminderDone : false, zoneId, photos, areaM2: area, productId: np ? np.id : productId };
+    onSave(job ? inputsFrom(all, e, jobZones) : [e], np);
   };
   return html`<${EntryDialog} title=${title || (initial ? 'Edit entry' : 'Log fertiliser / amendment')} canSave=${!!ok} onSave=${save} onClose=${onClose}>
     ${choices.length ? html`<${ProductSearch} products=${choices} selected=${lib} onPick=${fill} onClear=${() => setProductId(0)} />`
@@ -150,18 +160,18 @@ export function InputDialog({ initial, all, wx, zone, library = [], recent, onSa
         ${recent.slice(0, 6).map(p => html`<button class="chip" onClick=${() => fill({ ...p, id: 0 })}>${p.product}</button>`)}</div></div>`}
     <${DateField} label="Date applied" value=${date} onInput=${setDate} />
     ${!initial && html`<${StressLogWarning} all=${all} wx=${wx} zoneId=${zoneId} date=${date} hold=${Stress.holdOf(category.name, form)} />`}
-    <${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />
+    ${job ? html`<${JobZones} all=${all} zones=${jobZones} onChange=${() => setZone(ALL_ZONES)} />` : html`<${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />`}
     <${Segments} options=${InputForm.all} value=${form} onChange=${f => { setForm(f); if (f === InputForm.LIQUID && unit.startsWith('g')) setUnit('mL/100 m²'); }} />
     <${Select} label="Type" options=${CATEGORIES} value=${category} display=${c => c.label} onChange=${setCategory} />
     <${TextField} label="Product name" value=${product} onInput=${v => { setProduct(v); if (lib && v !== lib.name) setProductId(0); }} />
     <div class="row top"><${NumberField} label="Rate" value=${rate} onInput=${setRate} /><${Select} label="Unit" options=${RATE_UNITS} value=${unit} onChange=${setUnit} /></div>
     <${TextField} label="Analysis / NPK, e.g. 32-0-5" value=${npk} onInput=${setNpk}
       supporting=${n != null && per != null ? `≈ ${num(per * n / 100, 3)} kg N per 100 m²${form === InputForm.LIQUID ? ' (assumes ~1 kg/L)' : ''}` : isFert ? 'Add the N figure to count it in your nitrogen budget' : null} />
-    <${NeededBox} need=${r != null ? productNeeded(r, unit, zonesFor(all, zoneId), lib) : null} />
+    <${NeededBox} need=${r != null ? productNeeded(r, unit, kept ? [{ name: zoneName(all, zoneId), areaM2: kept }] : job ? jobZones.flatMap(id => zonesFor(all, id)) : zonesFor(all, zoneId), lib) : null} />
     ${cost != null && html`<div class="small" style="color:var(--primary)">Cost ≈ $${num(cost, 2)}</div>`}
     ${(() => { const own = productId && r != null ? all.products.find(p => String(p.id) === String(productId)) : null;
       return own && html`<${StockAfterLine} product=${own} before=${all} countedIn=${unit}
-        after=${{ ...all, inputs: [...all.inputs.filter(x => x.id !== entryId), { id: entryId, date, rate: r, rateUnit: unit, zoneId, productId: own.id }] }} />`; })()}
+        after=${{ ...all, inputs: [...all.inputs.filter(x => x.id !== entryId), { id: entryId, date, rate: r, rateUnit: unit, zoneId, areaM2: area, productId: own.id }] }} />`; })()}
     <${TextArea} label="Notes" value=${notes} onInput=${setNotes} />
     <${PhotoEditor} photos=${photos} onChange=${setPhotos} />
     <hr /><div class="strong">Reminder to reapply</div>
@@ -182,7 +192,8 @@ export function WaterDialog({ initial, all, zone, onSave, onClose }) {
   const [photos, setPhotos] = useState(initial ? initial.photos || [] : []);
   const v = parseNum(mm);
   return html`<${EntryDialog} title=${initial ? 'Edit irrigation' : 'Log irrigation'} canSave=${v != null && v > 0} onClose=${onClose}
-    onSave=${() => onSave({ id: initial ? initial.id : newId(), date, mm: v, notes: notes.trim(), zoneId, photos })}>
+    onSave=${() => onSave({ id: initial ? initial.id : newId(), date, mm: v, notes: notes.trim(), zoneId, photos,
+      areaM2: initial && zoneId === (initial.zoneId ?? 0) && initial.areaM2 > 0 ? initial.areaM2 : areaFor(all, zoneId) })}>
     <${DateField} label="Date" value=${date} onInput=${setDate} />
     <${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />
     <${NumberField} label="Amount applied" value=${mm} onInput=${setMm} suffix="mm" supporting="Tip: put a few tuna cans out while watering to measure mm" />
@@ -260,6 +271,7 @@ export function ZoneDialog({ zone, lawn, showGrass = true, onSave, onClose }) {
   const own = zoneModel(lawn, zone);
   const [zBase, setZBase] = useState(num(own.baseTempC));
   const [zInt, setZInt] = useState(num(own.reapplyGdd));
+  const [past, setPast] = useState(false);
   const a = parseNum(area);
   const zb = parseNum(zBase), zi = parseNum(zInt);
   const custom = grass && grass.id === 'custom';
@@ -274,12 +286,14 @@ export function ZoneDialog({ zone, lawn, showGrass = true, onSave, onClose }) {
   const r = parseNum(rate);
   const save = () => onSave({ ...zone, name: name.trim(), areaM2: a, modelPreset: grass ? grass.id : '',
     baseTempC: !grass ? null : custom ? zb : grass.base, reapplyGdd: !grass ? null : custom ? zi : grass.threshold, mowHeightMm: zm,
-    soil: soil.id, sprinklerMmHr: r > 0 ? r : 0, waterDays: [...days].sort() });
+    soil: soil.id, sprinklerMmHr: r > 0 ? r : 0, waterDays: [...days].sort() }, past);
   return html`<${Modal} title=${zone.id ? 'Edit zone' : 'Add zone'} onClose=${onClose} actions=${html`
     <button class="btn text" onClick=${onClose}>Cancel</button>
     <button class="btn text" disabled=${!name.trim() || !(a > 0) || !customOk || !mowOk} onClick=${save}>Save</button>`}>
     <${TextField} label="Name" value=${name} onInput=${setName} />
     <${NumberField} label="Area" value=${area} onInput=${setArea} suffix="m²" />
+    ${zone.id > 0 && a > 0 && a !== zone.areaM2 && html`<label class="switch"><div class="grow">Correct past logs too<div class="tiny muted">On if the old area was wrong. Off if the zone changed size, so old logs keep the area and amounts they had.</div></div>
+      <input type="checkbox" checked=${past} onChange=${e => setPast(e.target.checked)} /></label>`}
     ${showGrass && html`<${Select} label="Grass type" options=${[null, ...MODEL_PRESETS]} value=${grass}
       display=${p => (p ? p.label : `Lawn default (${presetOf(lawn.modelPreset).short})`)} onChange=${setGrass} />
     ${custom && html`<div class="row top"><${NumberField} label="Base temp" value=${zBase} onInput=${setZBase} suffix="°C" />

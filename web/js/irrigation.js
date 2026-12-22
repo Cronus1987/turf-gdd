@@ -18,6 +18,9 @@ export const MIN_RAIN = 2;
 /** Forecast rain only counts when its chance is at least this (%). */
 export const RAIN_PROB = 60;
 
+/** Crop coefficient while cold has stopped growth (dormant couch uses about 0.2 of ET0 on a surface that isn't watered often). */
+export const DORMANT_KC = 0.2;
+
 /** Bucket size for a zone: crop coefficient, root depth, total and readily available water (mm). */
 export function bucketFor(settings, zone) {
   const cool = coolSeason(settings);
@@ -47,12 +50,13 @@ export function waterPlan(engine, data, zone, horizon = 14) {
   const mark = zone && markFor(data, `water-z${zone.id}`);
   const hold = mark && !data.water.some(w => w.date >= mark.on && w.mm > 0) ? mark.date || addDays(mark.on, 1) : null;
   const canWater = d => !hold || d >= hold;
+  const kc = d => (engine.dormant(d) ? DORMANT_KC : b.kc);
   const clamp = v => Math.max(0, Math.min(b.taw, v));
   // Spin up over the last four weeks from half full.
   let D = b.raw * 0.5;
   for (let d = addDays(today, -28); d < today; d = addDays(d, 1)) {
     const v = engine.day(d);
-    D = clamp(D - (logs.get(d) || 0) + (v.et0 || 0) * b.kc - (counts(v) ? v.rain : 0));
+    D = clamp(D - (logs.get(d) || 0) + (v.et0 || 0) * kc(d) - (counts(v) ? v.rain : 0));
   }
   const now = D;
   const out = [];
@@ -75,10 +79,10 @@ export function waterPlan(engine, data, zone, horizon = 14) {
         D = 0;
       }
     }
-    D = clamp(D + (v.et0 || 0) * b.kc - row.rain);
+    D = clamp(D + (v.et0 || 0) * kc(d) - row.rain);
     out.push(row);
   }
-  return { ...b, depletion: now, fullPct: b.taw > 0 ? Math.round((1 - now / b.taw) * 100) : 100, days: out, rate, allowed };
+  return { ...b, depletion: now, fullPct: b.taw > 0 ? Math.round((1 - now / b.taw) * 100) : 100, days: out, rate, allowed, dormant: engine.dormant(today) };
 }
 
 const when = (d, today) => d === today ? 'today' : d === addDays(today, 1) ? 'tomorrow' : `on ${fmt.dowShort(d)}`;

@@ -2,6 +2,7 @@ package com.turfgdd.app.gdd
 
 import com.turfgdd.app.data.ALL_ZONES
 import com.turfgdd.app.data.AppData
+import com.turfgdd.app.data.InputCategory
 import com.turfgdd.app.data.InputEntry
 import com.turfgdd.app.data.InputForm
 import com.turfgdd.app.data.PlanItem
@@ -55,6 +56,9 @@ data class CardCycle(val cycle: Cycle, val predicted: LocalDate?, val moved: Boo
 fun Map<String, JobDate>.cycle(c: Cycle, zoneId: Long): CardCycle =
     c.last?.let { this["pgr-${it.id}-z$zoneId"] }?.let { CardCycle(c, it.date, it.moved, it.skipped) } ?: CardCycle(c, c.predicted)
 
+/** The next PGR date of a zone on the Today card, which projections start from. */
+fun Map<String, JobDate>.nextSpray(engine: Engine, all: AppData, z: com.turfgdd.app.data.Zone): LocalDate? = cycle(engine.cycle(all.forZone(z)), z.id).predicted
+
 fun Map<String, JobDate>.dues(l: List<Due>): List<CardDue> =
     l.map { d -> this["input-${d.entry.id}"]?.let { j -> (j.due ?: d).let { CardDue(it, j.date, it.date, j.moved, j.skipped) } } ?: CardDue(d, d.date, d.date) }
 
@@ -92,6 +96,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
     private val e = Engine(wx, s, today)
     private val ids = all.zoneList().map { it.id }
     private val multi = all.multiZone
+    private val nowMin = now.hour * 60 + now.minute
     private val stress = all.zoneList().associate { z -> z.id to if (s.stressAlerts) Stress.forecast(e, all.forZone(z).settings) else emptyList() }
     private val windows = Spray.windows(wx, s, 14, now).filter { it.light != Light.NONE }
     private val clearUntil = e.forecastEnd?.minusDays(Stress.AFTER_DAYS)
@@ -99,7 +104,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
     private class Raw(
         val kind: JobKind, val keys: List<String>, val due: LocalDate, val zones: List<Long>, val name: String,
         val hold: Hold? = null, val spray: Boolean = false, val showLate: Boolean = false, val stock: String? = null,
-        val todayNote: String? = null, val nextNote: String? = null, val height: Double? = null, val mm: Int = 0,
+        val todayNote: String? = null, val nextNote: String? = null, val height: Double? = null, val mm: Int = 0, val water: WaterOrder? = null,
         val window: Boolean = false, val reminder: Due? = null, val zoneId: Long? = null, val entry: InputEntry? = null, val item: PlanItem? = null,
     )
 
@@ -196,16 +201,16 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             val key = "pgr-${last.id}-z${z.id}"
             all.markFor(key)?.takeIf { it.date.isBlank() }?.let { c = e.cycle(data.copy(primo = listOf(last.copy(date = it.on)))) }
             if (c.paused) { paused = true; return@mapNotNull null }
-            c.predicted?.let { Raw(JobKind.PGR, listOf(key), it, listOf(z.id), "PGR", Hold.PGR, spray = true, showLate = true, stock = stockNote(low)) }
+            c.predicted?.let { Raw(JobKind.PGR, listOf(key), it, listOf(z.id), "PGR", Hold.PGR, spray = true, showLate = true, stock = stockNote(low), water = WaterOrder.BEFORE) }
         }
     }
 
     private fun inputJobs(pgr: List<Raw>): List<Raw> {
         val out = ArrayList<Raw>()
-        fun stockFor(entry: InputEntry) = stockNote(runningLow(all, listOf(entry)).firstOrNull { it.product.id == entry.productId })
-        val dues = e.activeDues(all.forView(ALL_ZONES)).map { d ->
+        fun stockFor(entry: InputEntry, zones: List<Long>) = stockNote(runningLow(all, listOf(reapply(all, entry, zones))).firstOrNull { it.product.id == entry.productId })
+        val dues = e.activeDues(all.forView(ALL_ZONES)).map { if (it.zones.isEmpty()) it.copy(zones = ids) else it }.map { d ->
             val m = all.markFor("input-${d.entry.id}")
-            if (m != null && m.date.isBlank()) e.due(d.entry.copy(date = m.on), d.entry)!! else d
+            if (m != null && m.date.isBlank()) e.due(d.entry.copy(date = m.on), d.entry)!!.copy(zones = d.zones) else d
         }
         val oldest = today.minusDays(14)
         val planned = e.planDues(all, 14, 400).filter { p ->
@@ -215,9 +220,9 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
         val (up, rest) = mergeUpcoming(dues, planned)
         for ((d, plan) in up) {
             val due = d.date ?: continue
-            out += Raw(JobKind.INPUT, listOfNotNull("input-${d.entry.id}", plan?.let { "plan-${it.item.id}" }), due, covered(d.entry.zoneId), d.entry.product,
-                Stress.holdOf(d.entry.category, d.entry.form), d.entry.form == InputForm.LIQUID, showLate = true, stock = stockFor(d.entry),
-                reminder = d, zoneId = d.entry.zoneId, entry = d.entry, item = plan?.item)
+            out += Raw(JobKind.INPUT, listOfNotNull("input-${d.entry.id}", plan?.let { "plan-${it.item.id}" }), due, d.zones, d.entry.product,
+                Stress.holdOf(d.entry.category, d.entry.form), d.entry.form == InputForm.LIQUID, showLate = true, stock = stockFor(d.entry, d.zones), water = waterOrder(d.entry),
+                reminder = d, zoneId = if (d.zones.size == ids.size) d.entry.zoneId else d.zones.first(), entry = d.entry, item = plan?.item)
         }
         for (p in rest) {
             val it = p.item
@@ -229,7 +234,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             val due = all.markFor("plan-${it.id}")?.let { m -> date(m.date) } ?: p.date
             out += Raw(JobKind.PLAN, listOf("plan-${it.id}"), due, zones, if (isPgr) "PGR window" else it.product.ifBlank { it.planKind.label },
                 if (isPgr) Hold.PGR else Stress.holdOf(entry.category, entry.form), isPgr || entry.form == InputForm.LIQUID, showLate = !isPgr,
-                stock = if (isPgr) null else stockFor(entry), window = isPgr, zoneId = it.zoneId, item = it)
+                stock = if (isPgr) null else stockFor(entry, zones), water = if (isPgr) WaterOrder.BEFORE else waterOrder(entry), window = isPgr, zoneId = it.zoneId, item = it)
         }
         return out
     }
@@ -305,6 +310,46 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             log = JobLog(r.zoneId ?: if (part) j.zones.first() else ALL_ZONES, if (part) j.zones else listOf(ALL_ZONES), r.entry, r.item))
     }
 
+    private enum class WaterOrder { BEFORE, AFTER }
+    private val washIn = setOf(InputCategory.FERT_GRANULAR, InputCategory.FERT_LIQUID, InputCategory.IRON, InputCategory.BIOSTIM, InputCategory.WETTING,
+        InputCategory.PRE_EM, InputCategory.AMENDMENT, InputCategory.TOPDRESS)
+    private val onLeaf = setOf(InputCategory.FERT_LIQUID, InputCategory.IRON, InputCategory.BIOSTIM, InputCategory.POST_EM)
+
+    /** Whether a product goes on after watering, because it works through the leaf (BEFORE), or needs watering in (AFTER). */
+    private fun waterOrder(e: InputEntry): WaterOrder? {
+        val cat = InputCategory.of(e.category); val liquid = e.form == InputForm.LIQUID
+        return when {
+            cat == InputCategory.WETTING || cat == InputCategory.PRE_EM || (!liquid && cat in washIn) -> WaterOrder.AFTER
+            liquid && cat in onLeaf -> WaterOrder.BEFORE
+            else -> null
+        }
+    }
+
+    /** Which way round to mow and spray PGR on one day: the label asks for 6 hours between them. */
+    private fun mowOrder(): String {
+        val left = windows.filter { it.date == today && !it.passed }
+        val w = left.firstOrNull { it.light == Light.GREEN } ?: left.firstOrNull { it.light == Light.AMBER }
+        return when {
+            w == null -> "Leave 6 hours between mowing and spraying"
+            w.morning -> "Spray first, then wait 6 hours before you mow"
+            w.startMin - nowMin >= 360 -> "Mow first, at least 6 hours before you spray"
+            else -> "Spray first and leave the mow until tomorrow"
+        }
+    }
+
+    /** Adds what to do first when today's jobs share a zone. */
+    private fun ordered(list: List<Pair<Job, WaterOrder?>>): List<Job> {
+        val now = list.map { it.first }.filter { it.date == today && !it.held }
+        fun also(j: Job, k: JobKind) = now.any { o -> o.kind == k && o.zones.any { it in j.zones } }
+        return list.map { (j, water) ->
+            if (j.date != today || j.held) return@map j
+            val notes = ArrayList<String?>()
+            if (j.hold == Hold.PGR && also(j, JobKind.MOW)) notes += mowOrder()
+            if (water != null && also(j, JobKind.WATER)) notes += if (water == WaterOrder.BEFORE) "Water before you spray" else "Put it out before you water, so it washes in"
+            if (notes.isEmpty()) j else j.copy(detail = sentences(listOf<String?>(j.detail.removeSuffix(".")) + notes))
+        }
+    }
+
     /** Weather and disease warnings for the Today card. */
     private fun warnings(jobs: List<Job>): List<Job> {
         if (!e.hasWeather) return emptyList()
@@ -328,7 +373,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
 
     private fun jobs(): Jobs {
         val pgr = pgrJobs()
-        val list = group((waterJobs() + mowJobs() + pgr + inputJobs(pgr)).map { place(it) }).map { finish(it) }
+        val list = ordered(group((waterJobs() + mowJobs() + pgr + inputJobs(pgr)).map { place(it) }).map { finish(it) to it.raw.water })
             .sortedWith(compareBy({ it.date }, { it.kind.ordinal }))
         val next = list.filter { it.date.isAfter(today) && (!it.date.isAfter(today.plusDays(AHEAD)) || it.moved || it.late) }
         return Jobs(list.filter { it.date == today } + warnings(list), next, paused)

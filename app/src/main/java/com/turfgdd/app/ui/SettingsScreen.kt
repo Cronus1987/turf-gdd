@@ -195,7 +195,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             }
             set { it.copy(backupTreeUri = u.toString(), autoBackup = true) }
-            toast(ctx, "Backup folder set")
+            Storage.autoBackup(ctx).onSuccess { toast(ctx, "Folder set and backed up") }.onFailure { toast(ctx, "Backup failed: ${it.message}") }
         }
     }
     var editZone by remember { mutableStateOf<Zone?>(null) }
@@ -405,7 +405,11 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         }
 
         SectionCard(title = "Backup", icon = Icons.Filled.Backup,
-            fold = Fold("set-backup", if (s.autoBackup && s.backupTreeUri.isNotBlank()) "Automatic every week" else "Export or restore your logs")) {
+            fold = Fold("set-backup", if (s.backupLate()) "The weekly backup has stopped working" else if (s.autoBackup && s.backupTreeUri.isNotBlank()) "Automatic every week" else "Export or restore your logs")) {
+            if (s.backupLate()) {
+                BackupWarning(s)
+                Spacer(Modifier.height(8.dp))
+            }
             Text("Save all logs, settings and photos to a .zip file (e.g. to Google Drive), or restore from one. Old .json backups also restore.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
@@ -423,7 +427,10 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 "Keeps the latest 4" + (s.lastAutoBackup.takeIf { it > 0 }?.let {
                     " · last " + java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it))
                 } ?: ""), s.autoBackup && s.backupTreeUri.isNotBlank()) { v ->
-                if (v && s.backupTreeUri.isBlank()) folderLauncher.launch(null) else set { it.copy(autoBackup = v) }
+                if (v && s.backupTreeUri.isBlank()) folderLauncher.launch(null) else {
+                    set { it.copy(autoBackup = v) }
+                    if (v && System.currentTimeMillis() - s.lastAutoBackup > 7L * 86_400_000) Storage.autoBackup(ctx).onFailure { toast(ctx, "Backup failed: ${it.message}") }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { folderLauncher.launch(null) }) { Text(if (s.backupTreeUri.isBlank()) "Choose folder" else "Change folder") }
@@ -463,6 +470,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
     editZone?.let { z ->
         var name by remember(z) { mutableStateOf(z.name) }
         var area by remember(z) { mutableStateOf(num(z.areaM2)) }
+        var past by remember(z) { mutableStateOf(false) }
         val a = area.toDoubleOrNull()
         // null = lawn default
         var grass by remember(z) { mutableStateOf(if (z.ownModel) ModelPreset.of(z.modelPreset) else null) }
@@ -485,6 +493,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     NumberField("Area", area, { area = it }, suffix = "m²")
+                    if (z.id != 0L && a != null && a > 0 && a != z.areaM2)
+                        SwitchRow("Correct past logs too", "On if the old area was wrong. Off if the zone changed size, so old logs keep the area and amounts they had.", past) { past = it }
                     // Grass per zone only matters once there are 2+ zones (a single lawn uses the GDD model card).
                     if (data.multiZone || z.id == 0L) Dropdown("Grass type", listOf<ModelPreset?>(null) + ModelPreset.entries, grass,
                         { it?.label ?: "Lawn default (${ModelPreset.of(s.modelPreset).short})" }, { grass = it })
@@ -528,9 +538,9 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                     ) }
                     Repo.update { d ->
                         val list = d.zoneList() + d.zones.filter { it.removed } // deleted zones stay for their old logs
-                        val zones = if (z.id == 0L) list + model(Zone(newId(), name.trim(), a!!))
-                        else list.map { if (it.id == z.id) model(it.copy(name = name.trim(), areaM2 = a!!)) else it }
-                        d.copy(zones = zones, settings = d.settings.copy(lawnAreaM2 = zones.first().areaM2))
+                        val n = if (z.id == 0L) d.stampAreas().copy(zones = list + model(Zone(newId(), name.trim(), a!!)))
+                        else d.copy(zones = list).setZoneArea(z.id, a!!, past).let { x -> x.copy(zones = x.zones.map { if (it.id == z.id) model(it.copy(name = name.trim())) else it }) }
+                        n.copy(settings = d.settings.copy(lawnAreaM2 = n.zones.first().areaM2))
                     }
                     editZone = null
                 }) { Text("Save") }

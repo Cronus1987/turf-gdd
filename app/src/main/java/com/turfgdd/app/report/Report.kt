@@ -106,7 +106,7 @@ class ReportModel(val all: AppData, wx: WeatherCache?, val o: ReportOptions, val
         val ld = eng.range(lastYear(from), lastYear(wxTo)).filter { it.src != Src.NORMAL && it.tMax != null }
         val lf = lastYear(from); val lt = lastYear(to)
         fun inL(date: String) = LocalDate.parse(date).let { !it.isBefore(lf) && !it.isAfter(lt) }
-        if (ld.size >= W.actual.size * 0.9) Lookback(ld.sumOf { it.gdd }, ld.sumOf { it.rain ?: 0.0 }, ld.avgOf { it.tMax }, d.primo.count { inL(it.date) }, d.mows.count { inL(it.date) }) else null
+        if (ld.size >= W.actual.size * 0.9) Lookback(ld.sumOf { it.gdd }, ld.sumOf { it.rain ?: 0.0 }, ld.avgOf { it.tMax }, d.primo.count { inL(it.date) }, d.mows.filter { inL(it.date) }.distinctBy { it.date }.size) else null
     }
 
     // PGR intervals: the previous application on the same zone (or a whole-lawn one)
@@ -120,23 +120,24 @@ class ReportModel(val all: AppData, wx: WeatherCache?, val o: ReportOptions, val
     }
     val gaps = pgrRows.mapNotNull { it.prevGdd }
 
-    private fun nOf(list: List<InputEntry>, sh: (InputEntry) -> Double) = list.sumOf { (nPer100(it, all.areaFor(it.zoneId)) ?: 0.0) * sh(it) }
+    private fun nOf(list: List<InputEntry>, sh: (InputEntry) -> Double) = list.sumOf { (nPer100(it, all.entryArea(it)) ?: 0.0) * sh(it) }
     val nApplied = nOf(inputs) { share(it.zoneId) }
     val nTarget = if (d.settings.nTargetKgPer100m2 > 0) d.settings.nTargetKgPer100m2 else DEFAULT_N_TARGET
     val nMissing = inputs.count { InputCategory.of(it.category).let { c -> c == InputCategory.FERT_GRANULAR || c == InputCategory.FERT_LIQUID } && parseN(it.npk) == null }
 
-    fun mowStats(list: List<MowEntry>): MowStats {
-        val gapsM = list.groupBy { it.zoneId }.values.flatMap { l -> l.zipWithNext { a, b -> days(LocalDate.parse(a.date), LocalDate.parse(b.date)).toDouble() } }
-        return MowStats(list.size, list.avgOf { it.heightMm }, gapsM.takeIf { it.isNotEmpty() }?.average(),
+    /** Several zones mowed on one day are one mow; the days between are counted for each zone. */
+    fun mowStats(list: List<MowEntry>, sets: List<List<MowEntry>> = listOf(list)): MowStats {
+        val gapsM = com.turfgdd.app.gdd.mowGaps(sets)
+        return MowStats(list.distinctBy { it.date }.size, list.avgOf { it.heightMm }, gapsM.takeIf { it.isNotEmpty() }?.average(),
             if (list.isEmpty()) null else list.count { it.clippingsCollected }.toDouble() / list.size)
     }
-    val M = mowStats(mows)
+    val M = zoneSets?.let { zs -> mowStats(mows, zs.map { st -> st.d.mows.filter { inR(it.date) } }) } ?: mowStats(mows)
 
     val irrMm = water.sumOf { it.mm * share(it.zoneId) }
-    val irrKl = water.sumOf { it.mm * all.areaFor(it.zoneId) } / 1000
+    val irrKl = water.sumOf { it.mm * all.entryArea(it) } / 1000
 
     private val lib = library
-    fun inputCostOf(e: InputEntry): Double? = inputCost(e, findProduct(all.products, lib, e.productId), all.areaFor(e.zoneId))
+    fun inputCostOf(e: InputEntry): Double? = inputCost(e, findProduct(all.products, lib, e.productId), all.entryArea(e))
     val costRows = ArrayList<Pair<String, Double>>()
     var unpriced = 0
     init {
@@ -260,7 +261,7 @@ private fun Doc.inputsSection(R: ReportModel) {
     val cols = listOfNotNull(Col("Date", 44f), if (ac) Col("Area", 70f) else null, Col("Product"), Col("Type", 86f), Col("Rate", 62f, true), Col("kg N/100 m²", 50f, true), Col("Cost", 42f, true))
     var nT = 0.0; var cT = 0.0
     val rows = R.inputs.map { e ->
-        val n = nPer100(e, R.all.areaFor(e.zoneId)); val c = R.inputCostOf(e)
+        val n = nPer100(e, R.all.entryArea(e)); val c = R.inputCostOf(e)
         nT += (n ?: 0.0) * R.share(e.zoneId); cT += c ?: 0.0
         val cat = InputCategory.of(e.category)
         listOfNotNull(LocalDate.parse(e.date).dmy(), if (ac) R.areaCell(e.zoneId) else null, Cell(e.product.ifBlank { "–" }, bold = true), SHORT_CAT[cat.name] ?: cat.label,

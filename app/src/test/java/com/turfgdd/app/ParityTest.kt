@@ -28,6 +28,8 @@ class ParityTest {
         fun p(k: String, v: List<Any?>) { out += "$k=" + v.joinToString(",") { s(it) } }
         fun p(k: String, v: String) { out += "$k=$v" }
         val e = Engine(wx, data.settings, today)
+        val now = LocalDateTime.parse(today.toString() + if (n % 3 != 0) "T06:30" else "T15:00")
+        val on = Today.dates(data, wx, now)
         for (zn in data.zoneList()) {
             val d = data.forZone(zn)
             val c = e.cycle(d)
@@ -44,11 +46,13 @@ class ParityTest {
             val cl = Clip.zone(e, data, zn)
             p("clip", if (cl == null) listOf("none") else listOf(cl.cycles, f(cl.interval), f(cl.cut), f(cl.usual), cl.measured) + cl.mows.map { "${it.id}:${f(it.gdd)}:${f(it.pct)}:${it.current}" })
             p("clipSuggest", cl?.suggest?.let { "${f(it.to)}|${Clip.suggestText(cl.interval0, it)}" } ?: "none")
+            val next = on.nextSpray(e, data, zn)
+            p("next", listOf(next) + e.projection(d, 200, next).filter { it.reapply }.map { it.date } + f(e.regulationOutlook(d, 90, next).sumOf { it.second }))
             p("stress", Stress.forecast(e, d.settings).map { x -> "${x.date}" + x.holds.joinToString("+") { it.name } })
         }
         val view = data.forView(ALL_ZONES)
         val dues = e.activeDues(view)
-        p("allDues", dues.map { "${it.entry.id}:${it.date}" }.sorted())
+        p("allDues", dues.map { "${it.entry.id}:${it.date}:${it.zones.joinToString("+")}" }.sorted())
         e.nBudget(view).let { p("allN", listOf(f(it.applied), f(it.expectedByNow))) }
         val (up, rest) = mergeUpcoming(dues, e.planDues(data))
         p("upcoming", up.map { "${it.due.entry.id}>${s(it.plan?.item?.id)}" }.sorted() + rest.map { "p${it.item.id}" }.sorted())
@@ -58,7 +62,6 @@ class ParityTest {
         p("shed", shedList(data).map { (q, i) -> "${q.id}${i.status.name}${f(i.left)}${f(i.warnAt)}" })
         p("low", runningLow(data, dues.map { it.entry }).map { "${it.product.id}${f(it.need)}" }.sorted())
         p("plan", e.planDues(data).map { "${it.item.id}${it.date}" })
-        val now = LocalDateTime.parse(today.toString() + if (n % 3 != 0) "T06:30" else "T15:00")
         val jobs = Today.jobs(data, wx, now)
         fun line(j: Job) = listOf(j.kind.name.lowercase(), j.keys.joinToString("+"), j.date, j.title, j.detail, j.zones.joinToString("+"), j.moved, j.held, j.why,
             if (j.kind == JobKind.WARN) "" else j.log.run { "$zoneId:${zones.joinToString("+")}:${s(entry?.id)}:${s(item?.id)}" }).joinToString("|")
@@ -67,7 +70,15 @@ class ParityTest {
         p("paused", "${jobs.paused}")
         for (j in jobs.today.filter { it.kind != JobKind.WARN }.take(3)) p("move", Today.moveOptions(data, wx, j, now).joinToString(";") { "${it.date}/${it.note}/${it.best}" })
         for (seen in listOf(emptySet(), setOf("heat-${today.plusDays(1)}"))) p("summary", Today.summary(data, wx, seen, now)?.let { "${it.title}|${it.body}|${it.keys.joinToString("+")}" } ?: "none")
-        p("dates", Today.dates(data, wx, now).map { (k, x) -> "$k:${x.date}:${x.moved}:${x.skipped}:${x.due?.date ?: ""}" }.sorted())
+        p("dates", on.map { (k, x) -> "$k:${x.date}:${x.moved}:${x.skipped}:${x.due?.date ?: ""}" }.sorted())
+        val gaps = pgrIntervals(e, view)
+        p("gaps", listOf(f(gaps.target)) + view.primo.map { "${it.id}:${intervalNote(gaps.by[it.id])}" })
+        mowDays(view, today).let { p("mowDays", listOf(it.days, f(it.height), f(it.gap))) }
+        val zs = data.zoneList()
+        for (x in data.inputs.take(4)) p("split", listOf(f(reapply(data, x, listOf(zs[0].id)).rate)) + inputsFrom(data, x, zs.map { it.id }).map { "${it.id}:${it.zoneId}:${f(it.rate)}:${f(it.areaM2)}" })
+        for (past in listOf(false, true)) data.setZoneArea(zs[0].id, zs[0].areaM2 + 40, past).let { x ->
+            p("resized", listOf(f(x.totalAreaM2)) + x.inputs.map { f(x.entryArea(it)) } + x.water.map { f(x.entryArea(it)) } + shedList(x).map { (q, i) -> "${q.id}${f(i.left)}" })
+        }
         p("spray", Spray.windows(wx, data.settings, 7, LocalDateTime.parse("${today}T12:00")).map { "${it.date}${it.morning}${it.light.name}${it.passed}" })
         return out
     }

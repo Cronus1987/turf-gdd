@@ -297,6 +297,10 @@ data class InputEntry(
     val zoneId: Long = ALL_ZONES,
     val photos: List<String> = emptyList(),
     val productId: Long = 0,
+    /** The area this log covered (m²), so later changes to the zones don't change its amounts. null = a log from before 2.30. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val areaM2: Double? = null,
 )
 
 @Serializable
@@ -307,6 +311,10 @@ data class WaterEntry(
     val notes: String = "",
     val zoneId: Long = ALL_ZONES,
     val photos: List<String> = emptyList(),
+    /** The area this log covered (m²), so later changes to the zones don't change its amounts. null = a log from before 2.30. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val areaM2: Double? = null,
 )
 
 @Serializable
@@ -351,13 +359,34 @@ data class AppData(
         val all = zones.map { if (it.id == id) it.copy(removed = true) else it }
         val left = all.filter { !it.removed }
         if (left.isEmpty() || left.size == zoneList().size) return this
-        return copy(zones = all, plan = plan.filter { it.zoneId != id },
+        return stampAreas().copy(zones = all, plan = plan.filter { it.zoneId != id },
             settings = if (settings.selectedZoneId == id) settings.copy(selectedZoneId = left.first().id) else settings)
     }
     fun zoneName(id: Long): String = if (id == ALL_ZONES) "All zones" else zoneList().firstOrNull { it.id == id }?.name
         ?: zones.firstOrNull { it.id == id }?.let { "${it.name} (removed)" } ?: "?"
     val totalAreaM2: Double get() = zoneList().sumOf { it.areaM2 }
     fun areaFor(zoneId: Long): Double = if (zoneId == ALL_ZONES) totalAreaM2 else (zoneList() + zones).firstOrNull { it.id == zoneId }?.areaM2 ?: totalAreaM2
+
+    /** The area an input or irrigation log covered: the one saved with it, or today's for logs from before 2.30. */
+    fun entryArea(e: InputEntry): Double = e.areaM2?.takeIf { it > 0 } ?: areaFor(e.zoneId)
+    fun entryArea(e: WaterEntry): Double = e.areaM2?.takeIf { it > 0 } ?: areaFor(e.zoneId)
+
+    /** Saves today's area with every log that has none, so a change to the zones doesn't change the amounts in old logs. */
+    fun stampAreas(): AppData = copy(inputs = inputs.map { it.copy(areaM2 = entryArea(it)) }, water = water.map { it.copy(areaM2 = entryArea(it)) })
+
+    /** Changes a zone's area. [past] = the old area was wrong, so the logs are corrected too; otherwise they keep the area they had. */
+    fun setZoneArea(id: Long, area: Double, past: Boolean = false): AppData {
+        val old = zoneList().firstOrNull { it.id == id }
+        if (old == null || old.areaM2 == area) return this
+        fun fix(zoneId: Long, a: Double?) = when {
+            a == null || a <= 0 -> a
+            zoneId == id -> area
+            zoneId == ALL_ZONES -> maxOf(area, a + area - old.areaM2)
+            else -> a
+        }
+        val x = if (past) copy(inputs = inputs.map { it.copy(areaM2 = fix(it.zoneId, it.areaM2)) }, water = water.map { it.copy(areaM2 = fix(it.zoneId, it.areaM2)) }) else stampAreas()
+        return x.copy(zones = x.zones.map { if (it.id == id) it.copy(areaM2 = area) else it })
+    }
 
     /** Trends/Logs view: ALL_ZONES = every entry across the whole lawn, otherwise one zone. */
     fun forView(zoneId: Long): AppData =

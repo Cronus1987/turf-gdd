@@ -100,7 +100,13 @@ export function rowsToProducts(rows) {
     const days = Math.round(toNum(at(r, 'days')));
     if (mode === ReminderMode.MANUAL && !days) { mode = ReminderMode.AUTO; warnings.push(`${line}: Manual reminder with no days, set to Auto`); }
     const pu = norm(at(r, 'packUnit'));
-    products.push({ id: 0, name, brand: String(at(r, 'brand') ?? '').trim(), form, category: cat.name, npk: String(at(r, 'npk') ?? '').trim(),
+    // The cells that hold something usable. The rest are guesses for a new product and leave an existing one as it is.
+    const has = k => String(at(r, k) ?? '').trim() !== '', amount = k => has(k) && (toNum(at(r, k)) > 0 || Number(at(r, k)) === 0);
+    const given = ['name', ...(has('brand') ? ['brand'] : []), ...(has('form') ? ['form'] : []), ...(typeTxt && (norm(cat.label) === typeTxt || norm(cat.name) === typeTxt) ? ['category'] : []),
+      ...(has('npk') ? ['npk'] : []), ...(amount('rate') ? ['rate'] : []), ...(RATE_UNITS.some(u => norm(u) === norm(at(r, 'unit')).replace('m2', 'm²')) ? ['rateUnit'] : []),
+      ...(amount('price') ? ['price'] : []), ...(amount('pack') ? ['packSize'] : []), ...(pu === 'l' || pu === 'kg' ? ['packUnit'] : []),
+      ...(has('reminder') ? ['reminderMode'] : []), ...(days > 0 || mode === ReminderMode.NONE ? ['intervalDays'] : []), ...(has('notes') ? ['notes'] : [])];
+    products.push({ given, id: 0, name, brand: String(at(r, 'brand') ?? '').trim(), form, category: cat.name, npk: String(at(r, 'npk') ?? '').trim(),
       rate: toNum(at(r, 'rate')), rateUnit: unit, price: toNum(at(r, 'price')), packSize: toNum(at(r, 'pack')),
       packUnit: pu === 'l' ? 'L' : pu === 'kg' ? 'kg' : (form === InputForm.LIQUID ? 'L' : 'kg'),
       reminderMode: mode, intervalDays: mode === ReminderMode.NONE ? 0 : days, notes: String(at(r, 'notes') ?? '').trim() });
@@ -108,13 +114,14 @@ export function rowsToProducts(rows) {
   return { products, skipped, warnings };
 }
 
-/** Same name (ignoring case and spaces) updates the existing product and keeps its id; otherwise added. */
+/** Same name (ignoring case and spaces) updates the existing product with the cells that were filled in; otherwise added. */
 export function mergeProducts(existing, incoming) {
   const byName = new Map(existing.map(p => [norm(p.name), p]));
   const base = newId(); let added = 0, updated = 0; const out = [...existing];
-  incoming.forEach((p, i) => {
+  incoming.forEach(({ given, ...p }, i) => {
     const old = byName.get(norm(p.name));
-    if (old) { out[out.indexOf(old)] = { ...old, ...p, id: old.id }; updated++; }
+    if (old) { const np = { ...old }; for (const k of given) np[k] = p[k];
+      out[out.indexOf(old)] = np; byName.set(norm(p.name), np); updated++; }
     else { const np = { ...p, id: base + i }; out.push(np); byName.set(norm(p.name), np); added++; }
   });
   return { list: out, added, updated };

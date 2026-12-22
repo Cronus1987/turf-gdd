@@ -17,6 +17,7 @@ const f = v => (v == null ? 'null' : v.toFixed(3));
 export function answers(data, wx, today, n) {
   const out = []; const p = (k, v) => out.push(`${k}=${v}`);
   const e = new E.Engine(wx, data.settings, today);
+  const now = `${today}T${n % 3 ? '06:30' : '15:00'}`, on = T.jobDates(data, wx, now);
   for (const zn of E.zoneList(data)) {
     const d = E.forZone(data, zn), c = e.cycle(d);
     p('cycle', [f(c.gddSince), c.predicted, c.zone, c.paused]);
@@ -29,10 +30,12 @@ export function answers(data, wx, today, n) {
     const cl = C.zoneClippings(e, data, zn);
     p('clip', cl ? [cl.cycles, f(cl.interval), f(cl.cut), f(cl.usual), cl.measured, ...cl.mows.map(x => `${x.id}:${f(x.gdd)}:${f(x.pct)}:${x.current}`)] : 'none');
     p('clipSuggest', cl && cl.suggest ? `${f(cl.suggest.to)}|${C.suggestText(cl.interval0, cl.suggest)}` : 'none');
+    const next = T.nextSpray(e, data, zn, on);
+    p('next', [next, ...e.projection(d, 200, next).filter(x => x.reapply).map(x => x.date), f(e.regulationOutlook(d, 90, next).reduce((a, x) => a + x[1], 0))]);
     const sd = E.Stress.forecast(e, d.settings); p('stress', sd.map(x => x.date + x.holds.map(h => h.id).join('+')));
   }
   const view = E.forView(data, E.ALL_ZONES), dues = e.activeDues(view);
-  p('allDues', dues.map(x => `${x.entry.id}:${x.date}`).sort());
+  p('allDues', dues.map(x => `${x.entry.id}:${x.date}:${(x.zones || []).join('+')}`).sort());
   const allN = e.nBudget(view); p('allN', [f(allN.applied), f(allN.expectedByNow)]);
   const up = E.mergeUpcoming(dues, E.planDues(e, data));
   p('upcoming', [...up.dues.map(x => `${x.entry.id}>${x.plan ? x.plan.item.id : ''}`).sort(), ...up.planned.map(x => `p${x.item.id}`).sort()]);
@@ -42,15 +45,20 @@ export function answers(data, wx, today, n) {
   p('shed', E.shedList(data).map(([q, s]) => q.id + s.status + f(s.left) + f(s.warnAt)));
   p('low', E.runningLow(data, dues.map(x => x.entry)).map(x => x.product.id + f(x.need)).sort());
   p('plan', E.planDues(e, data).map(x => x.item.id + x.date));
-  const now = `${today}T${n % 3 ? '06:30' : '15:00'}`, jobs = T.lawnJobs(data, wx, now);
+  const jobs = T.lawnJobs(data, wx, now);
   const line = j => [j.kind, j.keys.join('+'), j.date, j.title, j.detail, (j.zones || []).join('+'), !!j.moved, !!j.held, j.why || '', j.log ? `${j.log.zoneId}:${j.log.zones.join('+')}:${j.log.entry ? j.log.entry.id : ''}:${j.log.item ? j.log.item.id : ''}` : ''].join('|');
   for (const j of jobs.today) p('today', line(j));
   for (const j of jobs.next) p('next', line(j));
   p('paused', jobs.paused);
   for (const j of jobs.today.filter(x => x.kind !== 'warn').slice(0, 3)) p('move', T.moveOptions(data, wx, now, j).map(o => `${o.date}/${o.note}/${o.best}`).join(';'));
   for (const seen of [[], [`heat-${E.addDays(today, 1)}`]]) { const m = T.morningSummary(data, wx, now, new Set(seen)); p('summary', m ? `${m.title}|${m.body}|${m.keys.join('+')}` : 'none'); }
-  const on = T.jobDates(data, wx, now);
   p('dates', [...on].map(([k, x]) => `${k}:${x.date}:${x.moved}:${x.skipped}:${x.due ? x.due.date : ''}`).sort());
+  const gaps = E.pgrIntervals(e, view); p('gaps', [f(gaps.target), ...view.primo.map(x => `${x.id}:${E.intervalNote(gaps.by.get(x.id))}`)]);
+  const md = E.mowDays(view, today); p('mowDays', [md.days, f(md.height), f(md.gap)]);
+  const zs = E.zoneList(data);
+  for (const x of data.inputs.slice(0, 4)) p('split', [f(E.reapply(data, x, [zs[0].id]).rate), ...E.inputsFrom(data, x, zs.map(z => z.id)).map(y => `${y.id}:${y.zoneId}:${f(y.rate)}:${f(y.areaM2)}`)]);
+  for (const past of [false, true]) { const x = E.setZoneArea(data, zs[0].id, zs[0].areaM2 + 40, past);
+    p('resized', [f(E.totalArea(x)), ...x.inputs.map(y => f(E.entryArea(x, y))), ...x.water.map(y => f(E.entryArea(x, y))), ...E.shedList(x).map(([q, s]) => q.id + f(s.left))]); }
   p('spray', E.sprayWindows(wx, data.settings, 7, `${today}T12:00`).map(x => x.date + x.morning + x.light.id + x.passed));
   return out;
 }
@@ -59,7 +67,7 @@ export function answers(data, wx, today, n) {
 function addClippings(data, wx, today, n) {
   if (n % 3 !== 0) return;
   const z = E.zoneList(data)[0], d = E.forZone(data, z), e = new E.Engine(wx, d.settings, today), t = d.settings.reapplyGdd;
-  const logs = clipLogs(e, z.areaM2, { fits: t + [-70, 0, 80, -40][n / 3 % 4], reapply: t + 10, start: E.addDays(today, -88), today, zoneId: data.zones.length ? z.id : 0, id: 1.75e15 });
+  const logs = clipLogs(e, z.areaM2, { fits: t + [-70, 0, 80, -40][n / 3 % 4], reapply: t + 10, start: E.addDays(today, -88), today, zoneId: data.zones.length ? z.id : 0, id: 1.75e15, every: n % 2 ? 6 : 4 });
   for (const k of ['mows', 'primo']) data[k] = [...data[k].filter(x => x.zoneId !== 0 && x.zoneId !== z.id), ...logs[k]];
 }
 
@@ -76,6 +84,7 @@ const N = 52;
 for (let n = 0; n < N; n++) {
   const today = E.addDays('2026-01-04', n * 7 + (n * 3) % 5), wx = weather(days, today), data = lawn(n, today);
   addClippings(data, wx, today, n);
+  if (n % 3 === 1 && data.zones.length) Object.assign(data, E.setZoneArea(data, E.zoneList(data)[0].id, 90, n % 2 === 0)); // logs made before the zone changed size
   addMarks(data, wx, today, n);
   const name = String(n).padStart(2, '0');
   fs.writeFileSync(`${dir}/${name}.json`, JSON.stringify({ today, data, wx }));

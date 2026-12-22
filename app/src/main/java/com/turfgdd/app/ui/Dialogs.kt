@@ -134,10 +134,8 @@ fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Doub
                 if (job || filled) each else listOf(zoneId), if (ask) fills else emptyMap(), initial?.catcherL ?: all.settings.catcherL))
         }, onDismiss = onDismiss) {
         DateField("Date mowed", date, { date = it })
-        if (zones.size > 1 && zoneId == zone) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Logs " + zones.joinToString(" and ") { all.zoneName(it) }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = { zoneId = com.turfgdd.app.data.ALL_ZONES }) { Text("Change") }
-        } else ZoneField(all, zoneId) { zoneId = it }
+        if (zones.size > 1 && zoneId == zone) JobZones(all, zones) { zoneId = ALL_ZONES }
+        else ZoneField(all, zoneId) { zoneId = it }
         NumberField("Height of cut", height, { height = it }, suffix = "mm")
         run {
             val z = all.zoneList().firstOrNull { it.id == zoneId } ?: all.currentZone()
@@ -223,7 +221,15 @@ fun NeededBox(need: com.turfgdd.app.gdd.ProductNeed) {
 }
 
 @Composable
-fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<Product>, recentProducts: List<InputEntry>, onSave: (InputEntry, Product?) -> Unit, onDismiss: () -> Unit, title: String? = null) {
+private fun JobZones(all: AppData, zones: List<Long>, onChange: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Text("Logs " + zones.joinToString(" and ") { all.zoneName(it) }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+    TextButton(onClick = onChange) { Text("Change") }
+}
+
+/** [zones] = the zones a job on the Today card covers, when that is part of the lawn; it logs one entry for each unless the zone is changed. */
+@Composable
+fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<Product>, recentProducts: List<InputEntry>, onSave: (List<InputEntry>, Product?) -> Unit, onDismiss: () -> Unit, title: String? = null,
+                zones: List<Long> = emptyList()) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
     var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all, zone)) }
     var productId by remember { mutableStateOf(initial?.productId ?: 0L) }
@@ -246,15 +252,20 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
     val choices = all.products + shared
     val libProduct = findProduct(all.products, library, productId)
     val isShared = libProduct != null && all.products.none { it.id == libProduct.id }
+    val job = zones.size > 1 && zoneId == zone
+    // An edited log keeps the area it was made with, unless it moves to another zone.
+    val kept = initial?.areaM2?.takeIf { a -> a > 0 && !job && zoneId == initial.zoneId && all.inputs.any { it.id == initial.id } }
+    val area = kept ?: (if (job) zones else listOf(zoneId)).sumOf { all.areaFor(it) }
     val sharedIds = remember(all.products, library) { library.map { it.id }.toSet() - all.products.map { it.id }.toSet() }
     EntryDialog(title ?: if (initial == null) "Log fertiliser / amendment" else "Edit entry", ok,
         onSave = {
             val newProd = if (saveToLibrary && libProduct == null)
                 Product(newId(), product.trim(), form, category.name, npk.trim(), r!!, unit, reminderMode = mode, intervalDays = iv ?: 0)
             else null
-            onSave(InputEntry(entryId, date.toString(), form, category.name, product.trim(), r!!, unit,
+            val e = InputEntry(entryId, date.toString(), form, category.name, product.trim(), r!!, unit,
                 npk.trim(), notes.trim(), mode, iv ?: 0, initial?.reminderDone ?: false, zoneId, photos,
-                newProd?.id ?: productId), newProd)
+                newProd?.id ?: productId, area)
+            onSave(if (job) com.turfgdd.app.gdd.inputsFrom(all, e, zones) else listOf(e), newProd)
         }, onDismiss = onDismiss) {
         fun fillFrom(p: Product) {
             productId = p.id; product = p.name; form = p.form; category = InputCategory.of(p.category)
@@ -281,7 +292,7 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
         }
         DateField("Date applied", date, { date = it })
         if (initial == null) StressLogWarning(all, zoneId, date, com.turfgdd.app.gdd.Stress.holdOf(category.name, form))
-        ZoneField(all, zoneId) { zoneId = it }
+        if (job) JobZones(all, zones) { zoneId = ALL_ZONES } else ZoneField(all, zoneId) { zoneId = it }
         Segments(InputForm.all, form, { form = it; if (it == InputForm.LIQUID && unit.startsWith("g")) unit = "mL/100 m²" })
         Dropdown("Type", InputCategory.entries.toList(), category, { it.label }, { category = it })
         OutlinedTextField(product, { product = it; if (libProduct != null && it != libProduct.name) productId = 0L },
@@ -293,23 +304,26 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
         OutlinedTextField(npk, { npk = it }, label = { Text("Analysis / NPK, e.g. 32-0-5") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             supportingText = {
                 val n = com.turfgdd.app.gdd.parseN(npk)
-                val per = if (r != null) com.turfgdd.app.gdd.productKgPer100(r, unit, all.areaFor(zoneId)) else null
+                val per = if (r != null) com.turfgdd.app.gdd.productKgPer100(r, unit, area) else null
                 if (n != null && per != null) Text("≈ ${num(per * n / 100, 3)} kg N per 100 m²" + if (form == InputForm.LIQUID) " (assumes ~1 kg/L)" else "")
                 else if (category == InputCategory.FERT_GRANULAR || category == InputCategory.FERT_LIQUID) Text("Add the N figure to count it in your nitrogen budget")
             })
         if (r != null) {
-            val zones = if (zoneId == ALL_ZONES) all.zoneList()
-                else listOf(all.zoneList().firstOrNull { it.id == zoneId } ?: Zone(zoneId, all.zoneName(zoneId), all.areaFor(zoneId)))
-            com.turfgdd.app.gdd.productNeeded(r, unit, zones, libProduct)?.let { NeededBox(it) }
+            val need = when {
+                kept != null -> listOf(Zone(zoneId, all.zoneName(zoneId), kept))
+                zoneId == ALL_ZONES && !job -> all.zoneList()
+                else -> (if (job) zones else listOf(zoneId)).map { Zone(it, all.zoneName(it), all.areaFor(it)) }
+            }
+            com.turfgdd.app.gdd.productNeeded(r, unit, need, libProduct)?.let { NeededBox(it) }
             val own = all.products.firstOrNull { it.id == productId }
             if (own != null) {
-                val e = InputEntry(entryId, date.toString(), form, category.name, product, r, unit, zoneId = zoneId, productId = own.id)
+                val e = InputEntry(entryId, date.toString(), form, category.name, product, r, unit, zoneId = zoneId, productId = own.id, areaM2 = area)
                 StockAfterLine(own, all, all.copy(inputs = all.inputs.filter { it.id != entryId } + e), unit)
             }
         }
         if (libProduct != null && r != null) {
             val e = InputEntry(0, "", form, category.name, product, r, unit)
-            com.turfgdd.app.gdd.inputCost(e, libProduct, all.areaFor(zoneId))?.let {
+            com.turfgdd.app.gdd.inputCost(e, libProduct, area)?.let {
                 Text("Cost ≈ $${num(it, 2)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
         }
@@ -348,7 +362,8 @@ fun WaterDialog(initial: WaterEntry?, all: AppData, zone: Long?, onSave: (WaterE
     var photos by remember { mutableStateOf(initial?.photos ?: emptyList()) }
     val v = mm.d()
     EntryDialog(if (initial == null) "Log irrigation" else "Edit irrigation", v != null && v > 0,
-        onSave = { onSave(WaterEntry(initial?.id ?: newId(), date.toString(), v!!, notes.trim(), zoneId, photos)) }, onDismiss = onDismiss) {
+        onSave = { onSave(WaterEntry(initial?.id ?: newId(), date.toString(), v!!, notes.trim(), zoneId, photos,
+            initial?.areaM2?.takeIf { it > 0 && zoneId == initial.zoneId } ?: all.areaFor(zoneId))) }, onDismiss = onDismiss) {
         DateField("Date", date, { date = it })
         ZoneField(all, zoneId) { zoneId = it }
         NumberField("Amount applied", mm, { mm = it }, suffix = "mm",

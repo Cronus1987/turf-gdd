@@ -30,6 +30,12 @@ test('PGR that lasts longer gets a longer interval, and a matching one is left a
   assert.equal(C.clippings(same.engine, same.data).suggest, null);
 });
 
+test('mowing once a week is enough for a suggestion', () => {
+  const early = season({ fits: 140, days: 110, every: 6 }), same = season({ fits: 220, days: 110, every: 6 });
+  assert.equal(C.clippings(early.engine, early.data).suggest.to, 200);
+  assert.equal(C.clippings(same.engine, same.data).suggest, null);
+});
+
 test('answering waits for three more cycles', () => {
   const { engine, data, today } = season({ fits: 150, days: 100 });
   assert.equal(C.clippings(engine, data, today).suggest, null);

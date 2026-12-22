@@ -73,6 +73,8 @@ fun HomeScreen(
         val jobs = remember(allData, wx, today, hour) { com.turfgdd.app.gdd.Today.jobs(allData, wx) }
         TodayCard(jobs, allData, wx, today, onLog = onLogJob, onAll = onOpenInputs, onDone = onDone)
 
+        if (allData.settings.backupLate()) BackupWarning(allData.settings)
+
         ClipSuggestions(allData, engine, onDone = onDone)
 
         // ---------- PGR cycle ----------

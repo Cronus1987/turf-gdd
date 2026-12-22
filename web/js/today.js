@@ -1,7 +1,7 @@
 // The Today card and the morning summary: every job on the lawn in one list, with the ones that were moved or removed
 // taken into account. Same rules as the Android app's gdd/Today.kt. Pure functions, so the reminder function uses it too.
 import { addDays, fmt, num, Engine, Stress, Hold, Light, InputForm, StockStatus, DEFAULT_SETTINGS, ALL_ZONES, Src, forZone, forView, zoneList, multiZone, zoneName,
-  markFor, planDues, planKind, planToEntry, mergeUpcoming, mowPlan, targetHeight, sprayWindows, nextGood, runningLow, fmtAmount, shedList, stockAlertKey, diseaseAlerts } from './engine.js';
+  markFor, planDues, planKind, planToEntry, mergeUpcoming, mowPlan, targetHeight, reapply, categoryOf, sprayWindows, nextGood, runningLow, fmtAmount, shedList, stockAlertKey, diseaseAlerts } from './engine.js';
 import { waterPlan, minLabel } from './irrigation.js';
 
 const AHEAD = 7;
@@ -17,6 +17,7 @@ function context(all, wx, nowLocal, notified = []) {
   const s = all.settings, today = nowLocal.slice(0, 10), e = new Engine(wx, s, today);
   const zones = zoneList(all), ids = zones.map(z => z.id);
   const stress = new Map(zones.map(z => [z.id, s.stressAlerts ? Stress.forecast(e, forZone(all, z).settings) : []]));
+  const nowMin = +nowLocal.slice(11, 13) * 60 + +nowLocal.slice(14, 16);
   const windows = sprayWindows(wx, s, 14, nowLocal).filter(w => w.light !== Light.NONE);
   const covered = id => (id === ALL_ZONES || !ids.includes(id) ? ids : [id]);
   const clash = (h, zs, d) => { for (const z of zs) { const c = h && Stress.clash(h, d, stress.get(z)); if (c) return c; } return null; };
@@ -31,7 +32,7 @@ function context(all, wx, nowLocal, notified = []) {
     for (let d = from; end && d <= end; d = addDays(d, 1)) if (!clash(h, zs, d) && !(spray && noSpray(d))) return { why, date: d };
     return { why, date: null };
   };
-  return { all, wx, s, today, e, zones, ids, windows, covered, clash, wait, notified, multi: multiZone(all) };
+  return { all, wx, s, today, e, zones, ids, windows, covered, clash, wait, nowMin, notified, multi: multiZone(all) };
 }
 const whyText = d => (d.heat ? `${Math.round(d.tMax)}°C is forecast` : 'frost is forecast');
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -85,17 +86,17 @@ function pgrJobs(c) {
     const key = `pgr-${cy.last.id}-z${z.id}`, mark = markFor(c.all, key);
     if (mark && !mark.date) cy = c.e.cycle({ ...data, primo: [{ ...cy.last, date: mark.on }] });
     if (cy.paused) { paused = true; continue; }
-    if (cy.predicted) out.push({ kind: 'pgr', keys: [key], due: cy.predicted, zones: [z.id], hold: Hold.PGR, spray: true, showLate: true, stock: stockNote(low), name: 'PGR' });
+    if (cy.predicted) out.push({ kind: 'pgr', keys: [key], due: cy.predicted, zones: [z.id], hold: Hold.PGR, water: 'before', spray: true, showLate: true, stock: stockNote(low), name: 'PGR' });
   }
   return { out, paused };
 }
 
 function inputJobs(c, pgr) {
   const { all, e, today } = c; const out = [];
-  const stockFor = entry => stockNote(runningLow(all, [entry]).find(l => String(l.product.id) === String(entry.productId)));
-  const dues = e.activeDues(forView(all, ALL_ZONES)).map(d => {
+  const stockFor = (entry, zs) => stockNote(runningLow(all, [reapply(all, entry, zs)]).find(l => String(l.product.id) === String(entry.productId)));
+  const dues = e.activeDues(forView(all, ALL_ZONES)).map(d => ({ zones: c.ids, ...d })).map(d => {
     const m = markFor(all, `input-${d.entry.id}`);
-    return m && !m.date ? e.due({ ...d.entry, date: m.on }, d.entry) : d;
+    return m && !m.date ? { ...e.due({ ...d.entry, date: m.on }, d.entry), zones: d.zones } : d;
   });
   const planned = planDues(e, all, 14, 400).filter(p => {
     const m = markFor(all, `plan-${p.item.id}`);
@@ -105,8 +106,8 @@ function inputJobs(c, pgr) {
   for (const d of up.dues) {
     if (!d.date) continue;
     const zone = d.entry.zoneId ?? 0, liquid = d.entry.form === InputForm.LIQUID;
-    out.push({ kind: 'input', keys: [`input-${d.entry.id}`, ...(d.plan ? [`plan-${d.plan.item.id}`] : [])], due: d.date, zones: c.covered(zone), zoneId: zone,
-      hold: Stress.holdOf(d.entry.category, d.entry.form), spray: liquid, showLate: true, reminder: d, stock: stockFor(d.entry), name: d.entry.product,
+    out.push({ kind: 'input', keys: [`input-${d.entry.id}`, ...(d.plan ? [`plan-${d.plan.item.id}`] : [])], due: d.date, zones: d.zones, zoneId: d.zones.length === c.ids.length ? zone : d.zones[0], water: waterOrder(d.entry),
+      hold: Stress.holdOf(d.entry.category, d.entry.form), spray: liquid, showLate: true, reminder: d, stock: stockFor(d.entry, d.zones), name: d.entry.product,
       log: { entry: d.entry, item: d.plan ? d.plan.item : null } });
   }
   for (const p of up.planned) {
@@ -117,8 +118,8 @@ function inputJobs(c, pgr) {
     const entry = planToEntry(it, today);
     const m = markFor(all, `plan-${it.id}`);
     out.push({ kind: 'plan', keys: [`plan-${it.id}`], due: m && m.date ? m.date : p.date, zones: zs, zoneId: zone, hold: isPgr ? Hold.PGR : Stress.holdOf(entry.category, entry.form),
-      spray: isPgr || entry.form === InputForm.LIQUID, showLate: !isPgr, stock: isPgr ? null : stockFor(entry), name: isPgr ? 'PGR window' : it.product || planKind(it).label,
-      window: isPgr, log: { entry: null, item: it } });
+      spray: isPgr || entry.form === InputForm.LIQUID, showLate: !isPgr, stock: isPgr ? null : stockFor(entry, zs), name: isPgr ? 'PGR window' : it.product || planKind(it).label,
+      window: isPgr, water: isPgr ? 'before' : waterOrder(entry), log: { entry: null, item: it } });
   }
   return out;
 }
@@ -191,6 +192,34 @@ function withTitle(c, j) {
   return { ...rest, title, log: { entry: null, item: null, ...(j.log || {}), zoneId: z ?? zoneId, zones: c.multi && !whole ? j.zones : [ALL_ZONES] } };
 }
 
+const WASH_IN = ['FERT_GRANULAR', 'FERT_LIQUID', 'IRON', 'BIOSTIM', 'WETTING', 'PRE_EM', 'AMENDMENT', 'TOPDRESS'], ON_LEAF = ['FERT_LIQUID', 'IRON', 'BIOSTIM', 'POST_EM'];
+/** Whether a product goes on after watering, because it works through the leaf ('before'), or needs watering in ('after'). */
+function waterOrder(entry) {
+  const cat = categoryOf(entry.category).name, liquid = entry.form === InputForm.LIQUID;
+  if (cat === 'WETTING' || cat === 'PRE_EM' || (!liquid && WASH_IN.includes(cat))) return 'after';
+  return liquid && ON_LEAF.includes(cat) ? 'before' : null;
+}
+/** Which way round to mow and spray PGR on one day: the label asks for 6 hours between them. */
+function mowOrder(c) {
+  const left = c.windows.filter(w => w.date === c.today && !w.passed);
+  const w = left.find(x => x.light === Light.GREEN) || left.find(x => x.light === Light.AMBER);
+  if (!w) return 'Leave 6 hours between mowing and spraying';
+  if (w.morning) return 'Spray first, then wait 6 hours before you mow';
+  return w.startMin - c.nowMin >= 360 ? 'Mow first, at least 6 hours before you spray' : 'Spray first and leave the mow until tomorrow';
+}
+/** Adds what to do first when today's jobs share a zone. */
+function ordered(c, list) {
+  const now = list.filter(j => j.date === c.today && !j.held);
+  const also = (j, kind) => now.some(o => o.kind === kind && o.zones.some(z => j.zones.includes(z)));
+  return list.map(j => {
+    if (!now.includes(j)) return j;
+    const notes = [];
+    if (j.hold === Hold.PGR && also(j, 'mow')) notes.push(mowOrder(c));
+    if (j.water && also(j, 'water')) notes.push(j.water === 'before' ? 'Water before you spray' : 'Put it out before you water, so it washes in');
+    return notes.length ? { ...j, detail: sentences([j.detail.replace(/\.$/, ''), ...notes]) } : j;
+  });
+}
+
 /** Weather and disease warnings for the Today card: [{ kind: 'warn', keys, title, detail, why }]. */
 function warnings(c, jobs) {
   const { s, e, today } = c, out = [];
@@ -234,6 +263,8 @@ export function cycleOnCard(cycle, dates, zoneId) {
   const j = cycle.last && dates.get(`pgr-${cycle.last.id}-z${zoneId}`);
   return j ? { ...cycle, predicted: j.date, moved: j.moved, skipped: j.skipped } : cycle;
 }
+/** The next PGR date of a zone on the Today card, which projections start from. */
+export const nextSpray = (engine, all, z, dates) => cycleOnCard(engine.cycle(forZone(all, z)), dates, z.id).predicted;
 /** The open reminders with the dates the Today card gives them. `was` = the date before that. */
 export function duesOnCard(dues, dates) {
   return dues.map(d => { const j = dates.get(`input-${d.entry.id}`); return j ? { ...(j.due || d), was: (j.due || d).date, date: j.date, moved: j.moved, skipped: j.skipped } : d; });
@@ -241,7 +272,7 @@ export function duesOnCard(dues, dates) {
 function jobsFor(c) {
   const pgr = pgrJobs(c);
   const raw = [...waterJobs(c), ...mowJobs(c), ...pgr.out, ...inputJobs(c, pgr.out)].map(j => place(c, j));
-  const list = group(c, raw).map(j => withTitle(c, j))
+  const list = ordered(c, group(c, raw).map(j => withTitle(c, j)))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : RANK[a.kind] - RANK[b.kind]));
   const next = list.filter(j => j.date > c.today && (j.date <= addDays(c.today, AHEAD) || j.moved || j.late));
   return { today: [...list.filter(j => j.date === c.today), ...warnings(c, list)], next, paused: pgr.paused };

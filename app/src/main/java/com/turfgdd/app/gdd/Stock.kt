@@ -31,7 +31,7 @@ fun Product.countsLog(date: String, id: Long): Boolean =
 
 /** Product an input log used, in the product's pack unit (kg or L), or null if the units don't match. */
 fun inputUse(e: InputEntry, p: Product, data: AppData): Double? {
-    val area = data.areaFor(e.zoneId)
+    val area = data.entryArea(e)
     val per = productKgPer100(e.rate, e.rateUnit, area) ?: return null
     if (rateMeasure(e.rateUnit) != p.packUnit) return null
     return per * area / 100.0

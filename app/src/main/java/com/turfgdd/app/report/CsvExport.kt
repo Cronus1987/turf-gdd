@@ -64,7 +64,7 @@ fun logRows(R: ReportModel, library: List<Product>): List<List<String>> {
             "", "", "", "", prevDays?.toString() ?: "", prevGdd?.let { Csv.n(it, 0) } ?: "", if (price > 0) Csv.n(ml / 1000 * price, 2) else "", p.notes, "")
     }
     R.inputs.forEach { e ->
-        val a = area(e.zoneId); val (q, qu) = amount(e.rate, e.rateUnit, a)
+        val a = all.entryArea(e); val (q, qu) = amount(e.rate, e.rateUnit, a)
         val prod = findProduct(all.products, library, e.productId)
         rows += listOf(e.date, "Input", name(e.zoneId), Csv.n(a, 1), e.product, prod?.brand ?: "", InputCategory.of(e.category).label,
             Csv.n(e.rate, 3), e.rateUnit, q, qu, Csv.n(nPer100(e, a), 3), "", "", "", "", "", Csv.n(R.inputCostOf(e), 2), e.notes, "")
@@ -74,7 +74,7 @@ fun logRows(R: ReportModel, library: List<Product>): List<List<String>> {
             Csv.n(m.heightMm, 1), if (m.clippingsCollected) "Yes" else "No", "", "", "", "", m.notes, Csv.n(m.catcher))
     }
     R.water.forEach { w ->
-        rows += listOf(w.date, "Irrigation", name(w.zoneId), Csv.n(area(w.zoneId), 1), "", "", "", "", "", "", "", "", "", "",
+        rows += listOf(w.date, "Irrigation", name(w.zoneId), Csv.n(all.entryArea(w), 1), "", "", "", "", "", "", "", "", "", "",
             Csv.n(w.mm, 1), "", "", "", w.notes, "")
     }
     return rows.sortedWith(compareBy({ it[0] }, { TYPE_ORDER[it[1]] ?: 9 }))

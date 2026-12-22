@@ -101,7 +101,7 @@ fun PlannerView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLog
                     }
                 }
             } else {
-                item(key = "grid") { PlanGrid(data, all, items, season, engine) }
+                item(key = "grid") { PlanGrid(data, all, items, season, engine, dates, zoneId) }
                 item(key = "n") { PlanNCard(data, items) }
                 val byMonth = items.groupBy { YearMonth.from(maxOf(it.start, season)) }.toSortedMap()
                 byMonth.forEach { (ym, list) ->
@@ -144,12 +144,12 @@ fun PlannerView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLog
 
 /** The 12-month overview: one row per kind, one column per month. Filled = done, hollow = planned. */
 @Composable
-private fun PlanGrid(data: AppData, all: AppData, items: List<PlanItem>, season: LocalDate, engine: Engine) {
+private fun PlanGrid(data: AppData, all: AppData, items: List<PlanItem>, season: LocalDate, engine: Engine, dates: Map<String, com.turfgdd.app.gdd.JobDate>, zoneId: Long) {
     val months = (0 until 12).map { YearMonth.from(season.plusMonths(it.toLong())) }
     // Predicted PGR sprays from the GDD model (one set per zone in All areas).
-    val predicted = remember(data, engine) {
-        val views = if (data.allAreas) all.zoneList().map { all.forZone(it) } else listOf(data)
-        views.flatMap { v -> engine.projection(v, 400).filter { it.reapply }.map { it.date } }
+    val predicted = remember(data, engine, dates) {
+        val shown = if (data.allAreas) all.zoneList() else listOf(all.zoneList().firstOrNull { it.id == zoneId } ?: all.currentZone())
+        shown.flatMap { z -> engine.projection(all.forZone(z), 400, dates.nextSpray(engine, all, z)).filter { it.reapply }.map { it.date } }
     }
     val windows = items.filter { it.planKind == PlanKind.PGR }
     fun inWindow(d: LocalDate) = windows.any { !d.isBefore(it.start) && !d.isAfter(it.end) }

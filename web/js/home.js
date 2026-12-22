@@ -5,7 +5,7 @@ import { DiseaseCard } from './disease.js';
 import { TodayCard } from './todaycard.js';
 import { lawnJobs, jobDates, cycleOnCard } from './today.js';
 import { Stress, ZONES, forZone, zoneList, multiZone, currentZone, Src, num, fmt, relDays, addDays, daysBetween, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName } from './engine.js';
-import { waterPlan, planSummary, minLabel, WATER_DOW, MIN_RAIN } from './irrigation.js';
+import { waterPlan, planSummary, minLabel, WATER_DOW, MIN_RAIN, DORMANT_KC } from './irrigation.js';
 
 export const COLORS = { warn: '#F9A825', danger: '#D32F2F', rain: '#1E88E5', irrigation: '#00897B', hot: '#E53935', cold: '#1E88E5', soil: '#8D6E63', forecast: '#2E7D32', normal: '#9E9E9E', actual: '#6A1B9A' };
 
@@ -191,7 +191,7 @@ function WaterPlanModal({ plan, sm, today, onClose }) {
         <td>${d.rain > 0 ? `${num(d.rain, 0)} mm` : '–'}</td>
         <td>${Math.round((1 - d.depletion / plan.taw) * 100)}%</td></tr>`)}</table>
     <p class="tiny muted">Soil is how full the root zone is each morning. ${plan.soil.label} soil and ${plan.cool ? 'cool' : 'warm'}-season grass hold about ${num(plan.taw, 0)} mm in the top ${num(plan.rootMm / 10, 0)} cm; it says water when half is used (${num(plan.raw, 0)} mm) and tops it back up.
-      Water use is evaporation (ET0) × ${plan.kc}. Rain under ${MIN_RAIN} mm, or forecast with under 60% chance, isn't counted.
+      Water use is evaporation (ET0) × ${plan.dormant ? `${DORMANT_KC} while the grass is dormant` : plan.kc}. Rain under ${MIN_RAIN} mm, or forecast with under 60% chance, isn't counted.
       ${plan.allowed.length ? ` Watering days: ${plan.allowed.map(i => WATER_DOW[i]).join(', ')}.` : ''} Set soil, sprinkler rate and watering days for each zone in Settings › Lawn zones.</p>
   <//>`;
 }
