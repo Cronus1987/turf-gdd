@@ -22,3 +22,17 @@ test('every import between the web files is exported', () => {
     }
   }
 });
+
+// A call to something that was never imported only fails when the button is tapped (Add zone broke this way in 2.26).
+test('every shared function a web file calls is imported or made there', () => {
+  const files = readdirSync(dir).filter(x => x.endsWith('.js')).map(f => [f, read(new URL(f, dir))]);
+  const shared = new Set(files.flatMap(([, src]) => [...exportsOf(src)]));
+  for (const [f, src] of files) {
+    const code = src.replace(/\/\*[\s\S]*?\*\/|(?<![:'"`])\/\/.*$/gm, '');
+    for (const [, n] of code.matchAll(/(?<![\w$.'"-])([A-Za-z_$][\w$]*)\(/g)) {
+      if (!shared.has(n)) continue;
+      const made = new RegExp(`(function\\*?|const|let|class)\\s+${n.replace(/\$/g, '\\$')}\\b|[{,(]\\s*(\\w+\\s+as\\s+)?${n.replace(/\$/g, '\\$')}\\s*(=[^=]|[,})\\]])`);
+      assert.ok(made.test(code), `${f} calls ${n}() without importing it`);
+    }
+  }
+});

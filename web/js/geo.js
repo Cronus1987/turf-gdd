@@ -40,14 +40,15 @@ export async function nameFor(lat, lon) {
 
 export const geoSupported = () => 'geolocation' in navigator;
 
-/** Current position from the device. Resolves { latitude, longitude } rounded to about 10 m. */
-export function currentPosition() {
+/** Current position from the device. Resolves { latitude, longitude, accuracy }, rounded to about 10 m unless `exact` (for the map). */
+export function currentPosition(exact) {
+  const at = v => (exact ? v : round4(v));
   return new Promise((resolve, reject) => {
     if (!geoSupported()) { reject(new Error("This browser can't share your location")); return; }
     navigator.geolocation.getCurrentPosition(
-      p => resolve({ latitude: round4(p.coords.latitude), longitude: round4(p.coords.longitude) }),
+      p => resolve({ latitude: at(p.coords.latitude), longitude: at(p.coords.longitude), accuracy: p.coords.accuracy }),
       e => reject(new Error(e.code === 1
-        ? 'Location access is off. On an iPad or iPhone, turn it on in Settings > Privacy & Security > Location Services > Safari Websites, then try again. Or search for your town instead.'
+        ? 'Location access is off. On an iPad or iPhone, turn it on in Settings > Privacy & Security > Location Services > Safari Websites, then try again.' + (exact ? '' : ' Or search for your town instead.')
         : e.code === 3 ? "Couldn't get a fix in time. Try again near a window or outside." : "Couldn't find your location.")),
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
   });

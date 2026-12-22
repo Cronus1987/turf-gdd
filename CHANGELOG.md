@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.32
+**Measure on the map**
+- **Tap the corners of your lawn on a satellite photo** and the app works out the size. It's in the guided setup and in Settings > Lawn zones, when you add or edit a zone.
+- The location button finds your house. Drag a corner to adjust it, tap a side to add a corner, and Undo steps back.
+- Areas you've already measured in the setup show as dashed outlines, so front and back don't overlap.
+- The photos are from the NSW Government, so the map shows for lawns in NSW, the ACT and some border towns. Everywhere else, type the size or use Length × width as before.
+- Only the size is saved, never the outline.
+
+**iPad fixes**
+- **Adding a zone in Settings works again.** Since 2.26, tapping Save did nothing.
+- Dialogs in Settings open in the middle of the screen instead of the left corner, and the Guided setup button is laid out properly.
+
+Nothing to paste into Supabase for this one.
+
 ## 2.31
 **Guided setup**
 - **New lawns start with a five-step setup**: location, areas and grass, soil and watering days, cut height and PGR, and the morning summary. A last page shows your answers and what the app worked out from them. Nothing is saved until you tap Finish.

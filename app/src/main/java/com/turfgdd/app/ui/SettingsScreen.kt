@@ -509,13 +509,18 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
         var zMow by remember(z) { mutableStateOf(z.mowHeightMm?.let { num(it) } ?: "") }
         val zm = zMow.trim().let { t -> if (t.isEmpty()) null else t.toDoubleOrNull()?.takeIf { it in 1.0..200.0 } }
         val mowOk = zMow.isBlank() || zm != null
-        AlertDialog(
+        var map by remember(z) { mutableStateOf(false) }
+        var corners by remember(z) { mutableStateOf(emptyList<com.turfgdd.app.gdd.MapPoint>()) }
+        if (map) MeasureMap(name, com.turfgdd.app.gdd.MapPoint(s.latitude, s.longitude), corners,
+            onUse = { m2, c -> area = num(m2.toDouble()); corners = c; map = false }, onClose = { map = false })
+        else AlertDialog(
             onDismissRequest = { editZone = null },
             title = { Text(if (z.id == 0L) "Add zone" else "Edit zone") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     NumberField("Area", area, { area = it }, suffix = "m²")
+                    MeasureButton(s.latitude, s.longitude) { map = true }
                     if (z.id != 0L && a != null && a > 0 && a != z.areaM2)
                         SettingSwitch("Correct past logs too", "On if the old area was wrong. Off if the zone changed size, so old logs keep the area and amounts they had.", past) { past = it }
                     // Grass per zone only matters once there are 2+ zones (a single lawn uses the GDD model card).

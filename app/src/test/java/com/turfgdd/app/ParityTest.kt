@@ -80,9 +80,23 @@ class ParityTest {
             p("resized", listOf(f(x.totalAreaM2)) + x.inputs.map { f(x.entryArea(it)) } + x.water.map { f(x.entryArea(it)) } + shedList(x).map { (q, i) -> "${q.id}${f(i.left)}" })
         }
         p("spray", Spray.windows(wx, data.settings, 7, LocalDateTime.parse("${today}T12:00")).map { "${it.date}${it.morning}${it.light.name}${it.passed}" })
-        out += setupLines(data, today, n)
+        out += setupLines(data, today, n) + mapLines(n)
         if (n < 5) out += setupLines(AppData(mows = data.mows, settings = Settings(mowHeightMm = 18.0)), today, n)
         return out
+    }
+
+    /** An outline tapped on the map near a different place for each lawn, some with crossing sides. */
+    private fun mapLines(n: Int): List<String> {
+        val w = 390.0
+        val h = 640.0
+        val v = MapView(MapPoint(-28.5 - n / 7.0, 141.5 + n / 5.0), 19 + n % 7 / 3.0)
+        val pts = listOf(60 to 90, 300 to 110 + n, 280 - n * 3 to 500, (if (n % 4 != 0) 90 to 420 else 340 to 60), 40 to 250).take(2 + n % 4)
+            .map { (x, y) -> MapMath.fromScreen(x.toDouble(), y.toDouble(), v, w, h) }
+        val at = MapMath.toScreen(pts[0], MapMath.zoomAt(v, v.zoom + 1, 40.0, 500.0, w, h), w, h)
+        val level = MapMath.photoLevel(v.zoom, 1.0 + n % 3)
+        return listOf("map=" + (listOf(f(MapMath.area(pts)), MapMath.measured(pts), MapMath.crossed(pts)) + MapMath.sides(pts).map { f(it) } +
+            listOf(f(at.first), f(at.second), f(MapMath.fitView(pts, w, h).zoom), MapMath.cornerIndex(pts, 180.0, 105 + n / 2.0, v, w, h, 12.0), MapMath.cornerAt(pts, 65.0, 95.0, v, w, h, 24.0), level)).joinToString("|"),
+            "photos=" + MapMath.photosFor(v, level, w, h).map { (x, y) -> "$x,$y" }.sorted().joinToString(" "))
     }
 
     /** The guided setup run again on lawn n with a few answers changed, and what the lawn looks like after. */
