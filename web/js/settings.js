@@ -139,17 +139,13 @@ function PushCard({ s }) {
   <//>`;
 }
 
-function LocationCard({ s, onLocationChanged }) {
-  const [loc, setLoc] = useState(s.locationName);
-  useEffect(() => setLoc(s.locationName), [s.locationName]);
+/** Town search and "use my location". onChoose(name, latitude, longitude). */
+export function PlaceSearch({ onChoose }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState(null);
   const [busy, setBusy] = useState(null); // 'search' | 'gps'
   const [err, setErr] = useState('');
-  const choose = (name, latitude, longitude) => {
-    setLoc(name); setS(x => ({ ...x, locationName: name, latitude, longitude })); onLocationChanged();
-    setResults(null); setQ(''); setErr(''); toast(`Location set to ${name}`);
-  };
+  const choose = (name, latitude, longitude) => { onChoose(name, latitude, longitude); setResults(null); setQ(''); setErr(''); };
   const search = async () => {
     if (q.trim().length < 2) return;
     setBusy('search'); setErr('');
@@ -163,7 +159,7 @@ function LocationCard({ s, onLocationChanged }) {
     catch (e) { setErr(e.message); }
     setBusy(null);
   };
-  return html`<${Card} title="Location" fold="set-location" folded summary=${s.locationName} icon="map-pin">
+  return html`<div>
     <div class="row" style="align-items:flex-end">
       <div class="grow"><label class="field"><span>Search for your town or suburb</span>
         <input type="search" enterkeyhint="search" value=${q} placeholder="e.g. Dubbo or 2830" autocomplete="off"
@@ -177,6 +173,18 @@ function LocationCard({ s, onLocationChanged }) {
     ${geoSupported() && html`<button class="btn outline mt" disabled=${!!busy} onClick=${useGps}>
       ${busy === 'gps' ? html`<div class="spin" style="width:18px;height:18px"></div>` : html`<${Icon} name="locate-fixed" />`}Use my location</button>`}
     ${err && html`<p class="small" style="color:var(--danger)">${err}</p>`}
+  </div>`;
+}
+
+function LocationCard({ s, onLocationChanged }) {
+  const [loc, setLoc] = useState(s.locationName);
+  useEffect(() => setLoc(s.locationName), [s.locationName]);
+  const choose = (name, latitude, longitude) => {
+    setLoc(name); setS(x => ({ ...x, locationName: name, latitude, longitude })); onLocationChanged();
+    toast(`Location set to ${name}`);
+  };
+  return html`<${Card} title="Location" fold="set-location" folded summary=${s.locationName} icon="map-pin">
+    <${PlaceSearch} onChoose=${choose} />
     <div class="mt"><${TextField} label="Name" value=${loc} onInput=${v => { setLoc(v); setS(x => ({ ...x, locationName: v })); }} /></div>
     <div class="row top mt"><${SettingNumber} label="Latitude" value=${s.latitude} min=${-90} max=${90} onSet=${v => { setS(x => ({ ...x, latitude: v })); onLocationChanged(); }} />
       <${SettingNumber} label="Longitude" value=${s.longitude} min=${-180} max=${180} onSet=${v => { setS(x => ({ ...x, longitude: v })); onLocationChanged(); }} /></div>
@@ -193,7 +201,7 @@ export function restoreText(now, backup, synced) {
 const zoneGrassLabel = (z, lawn) => (!z.modelPreset ? `Lawn default (${presetOf(lawn.modelPreset).short})`
   : (m => `${presetOf(z.modelPreset).short} · base ${num(m.baseTempC)}°C, ${num(m.reapplyGdd)} GDD`)(zoneModel(lawn, z)));
 
-export function SettingsScreen({ data, onLocationChanged }) {
+export function SettingsScreen({ data, onLocationChanged, onSetup }) {
   const s = data.settings;
   const preset = presetOf(s.modelPreset);
   const [zone, setZone] = useState(null);
@@ -211,6 +219,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
   return html`<div class="grid two masonry">
     ${state.session && html`<${SyncCard} />`}
     ${state.session && html`<${LibraryCard} />`}
+    <button class="rp-entry" style="margin:0 0 12px" onClick=${onSetup}><${Icon} name="sprout" /><div class="grow">Guided setup<div class="small">Go through location, grass, soil and reminders again</div></div><${Icon} name="chevron-right" /></button>
     <${PushCard} s=${s} />
     <${LocationCard} s=${s} onLocationChanged=${onLocationChanged} />
     <${Card} title="GDD model" fold="set-model" folded summary=${`${preset.short}, reapply at ${num(s.reapplyGdd)} GDD`} icon="flask-conical">
@@ -231,7 +240,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
     <//>
     <${Card} title="Nitrogen budget" fold="set-nitrogen" folded summary=${`${num(s.nTargetKgPer100m2 > 0 ? s.nTargetKgPer100m2 : DEFAULT_N_TARGET)} kg N/100 m² a year`} icon="leaf">
       <${SettingNumber} label="Yearly target" value=${s.nTargetKgPer100m2} suffix="kg N / 100 m²" min=${0} max=${10}
-        supporting=${`0 = default ${num(DEFAULT_N_TARGET)} kg (Lawn Solutions Australia's maximum for TifTuf)`} onSet=${v => setS(x => ({ ...x, nTargetKgPer100m2: v }))} />
+        supporting=${`0 = default ${num(DEFAULT_N_TARGET)} kg (Lawn Solutions Australia's maximum for TifTuf). Guided setup fills in a university figure for other grasses.`} onSet=${v => setS(x => ({ ...x, nTargetKgPer100m2: v }))} />
       <div class="mt"><${Select} label="Season starts" options=${[...Array(13).keys()]} value=${s.nSeasonStartMonth} display=${m => (m ? fmt.month(m) : `Same as the planner (${fmt.month(plannerMonth(s.latitude))})`)} onChange=${v => setS(x => ({ ...x, nSeasonStartMonth: v }))} /></div>
       ${nSeasonMonth(s) !== plannerMonth(s.latitude) && html`<p class="small muted">Your nitrogen year starts in ${fmt.month(nSeasonMonth(s))}, but the season planner starts in ${fmt.month(plannerMonth(s.latitude))}, so their nitrogen totals won't line up.</p>
         <button class="btn text" onClick=${() => setS(x => ({ ...x, nSeasonStartMonth: 0 }))}>Match the planner</button>`}
