@@ -95,6 +95,15 @@ object Storage {
         }
     }
 
+    /** What a backup holds, without restoring it. */
+    fun readData(bytes: ByteArray): Result<AppData> = runCatching {
+        var text: String? = if (bytes.size > 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) null else bytes.decodeToString()
+        if (text == null) ZipInputStream(bytes.inputStream()).use { zip ->
+            while (text == null) { val e = zip.nextEntry ?: break; if (e.name == "turf_data.json") text = zip.readBytes().decodeToString() }
+        }
+        Repo.parse(text ?: error("No data in backup"))
+    }
+
     fun readAll(input: InputStream): ByteArray = input.use { it.readBytes() }
 
     /** Writes a dated zip into the chosen backup folder and keeps the newest 4 automatic backups. */

@@ -29,7 +29,16 @@ fun StressCard(engine: Engine, data: AppData) {
     val s = data.settings
     val days = remember(engine, s) { Stress.forecast(engine, s) }
     val today = engine.today
-    SectionCard(title = "Stress watch", icon = Icons.Filled.Thermostat) {
+    fun dn(d: LocalDate) = if (d == today) "Today" else d.pretty()
+    // Herbicide-only hot days are common in summer, so they share one line.
+    val herbOnly = days.filter { it.holds == listOf(Hold.HERBICIDE) }
+    val major = days - herbOnly.toSet()
+    val summary = when {
+        days.isEmpty() -> "No heat or frost stress in the forecast"
+        major.isEmpty() -> "Too hot for herbicide on ${herbOnly.size} ${if (herbOnly.size == 1) "day" else "days"}"
+        else -> "${dn(major[0].date)}: ${Stress.why(major[0])}" + if (major.size > 1) ", and ${major.size - 1} more ${if (major.size == 2) "day" else "days"}" else ""
+    }
+    SectionCard(title = "Stress watch", icon = Icons.Filled.Thermostat, fold = Fold("stress", summary)) {
         if (days.isEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
@@ -38,10 +47,6 @@ fun StressCard(engine: Engine, data: AppData) {
             }
             return@SectionCard
         }
-        fun dn(d: LocalDate) = if (d == today) "Today" else d.pretty()
-        // Herbicide-only hot days are common in summer, so they share one line.
-        val herbOnly = days.filter { it.holds == listOf(Hold.HERBICIDE) }
-        val major = days - herbOnly.toSet()
         major.take(5).forEach { d ->
             val (ic, tint) = stressIcon(d)
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

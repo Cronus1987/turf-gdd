@@ -29,7 +29,7 @@ export function weather(all, today) {
   const recent = all.filter(d => d.date >= E.addDays(today, -92) && d.date <= E.addDays(today, 15));
   const hourly = [];
   for (const d of recent) {
-    if (d.date < E.addDays(today, -7)) continue;
+    if (d.date < E.addDays(today, -E.HOURLY_BACK)) continue;
     const k = E.toUtc(d.date) / 864e5;
     for (let h = 0; h < 24; h++) {
       const f = (1 - Math.cos(2 * Math.PI * (h - 3) / 24)) / 2;

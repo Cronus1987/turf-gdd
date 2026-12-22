@@ -5,6 +5,8 @@ import android.graphics.Paint
 import com.turfgdd.app.data.*
 import com.turfgdd.app.gdd.DayVal
 import com.turfgdd.app.gdd.Engine
+import com.turfgdd.app.gdd.cycle
+import com.turfgdd.app.gdd.dues
 import com.turfgdd.app.gdd.Src
 import com.turfgdd.app.gdd.inputCost
 import com.turfgdd.app.gdd.nPer100
@@ -74,6 +76,11 @@ class ReportModel(val all: AppData, wx: WeatherCache?, val o: ReportOptions, val
     val to: LocalDate = if (o.toDate.isBefore(from)) from else o.toDate
     val wxTo: LocalDate = if (!to.isBefore(today)) today.minusDays(1) else to
     val eng = Engine(wx, d.settings, today)
+    private val dates = com.turfgdd.app.gdd.Today.dates(all, wx, today.atTime(java.time.LocalTime.now()))
+    fun cycleOf(data: AppData, zoneId: Long) = dates.cycle(eng.cycle(data), zoneId)
+    val dues get() = dates.dues(eng.activeDues(d))
+    /** The zone the PGR dates are for when the report isn't split by zone. */
+    val pgrZone: Long get() = if (zid == com.turfgdd.app.data.ALL_ZONES) all.currentZone().id else zid
     private fun inR(date: String) = LocalDate.parse(date).let { !it.isBefore(from) && !it.isAfter(to) }
     val zones = all.zoneList()
     val split = multiAll && zid == ALL_ZONES
@@ -198,8 +205,8 @@ private fun highlightText(R: ReportModel): List<String> {
     }
     if (o.on("nitrogen") && R.nApplied > 0) out += "${kg(R.nApplied)} kg N per 100 m² went on, ${num(R.nApplied / R.nTarget * 100, 0)}% of the ${num(R.nTarget)} kg yearly target."
     if ((o.on("upcoming") || o.on("pgr")) && !R.split) {
-        val c = R.eng.cycle(R.d)
-        if (c.last != null && c.predicted != null && !c.predicted.isBefore(R.today)) out += "Next PGR is due about ${c.predicted.pr()} (${num(c.gddSince, 0)} of ${num(c.threshold)} GDD now)."
+        val c = R.cycleOf(R.d, R.pgrZone)
+        if (c.cycle.last != null && c.predicted != null && !c.predicted.isBefore(R.today)) out += "Next PGR is due about ${c.predicted.pr()} (${num(c.cycle.gddSince, 0)} of ${num(c.cycle.threshold)} GDD now)."
     }
     return out.take(5)
 }
@@ -415,14 +422,16 @@ private fun Doc.photosSection(R: ReportModel, photos: List<PhotoItem>) {
 private fun Doc.upcomingSection(R: ReportModel) {
     heading("Coming up", 60f)
     val rows = ArrayList<Pair<LocalDate, List<Any?>>>()
-    val sets = R.zoneSets?.map { it.d to Cell(it.z.name, dot = it.color) } ?: listOf(R.d to R.areaCell(R.zid))
-    sets.forEach { (sd, cell) ->
-        val c = R.eng.cycle(sd)
-        if (c.last != null && c.predicted != null) rows += c.predicted to listOf(if (c.predicted.isBefore(R.today)) "Now" else "~${c.predicted.pr()}", Cell("PGR", bold = true), cell,
+    val sets = R.zoneSets?.map { Triple(it.d, it.z.id, Cell(it.z.name, dot = it.color)) } ?: listOf(Triple(R.d, R.pgrZone, R.areaCell(R.zid)))
+    sets.forEach { (sd, id, cell) ->
+        val on = R.cycleOf(sd, id)
+        val c = on.cycle
+        if (c.last != null && on.predicted != null) rows += on.predicted to listOf(if (!on.predicted.isAfter(R.today)) "Now" else "~${on.predicted.pr()}", Cell("PGR", bold = true), cell,
             "${num(c.gddSince, 0)} of ${num(c.threshold)} GDD since ${LocalDate.parse(c.last.date).dmy()}")
     }
-    R.eng.activeDues(R.d).take(8).forEach { du -> rows += (du.date ?: LocalDate.MAX) to listOf(du.date?.let { if (it.isBefore(R.today)) "Overdue" else it.pr() } ?: "–",
-        du.entry.product, R.areaCell(du.entry.zoneId), du.basis) }
+    R.dues.take(8).forEach { du -> rows += (du.date ?: LocalDate.MAX) to listOf(
+        du.date?.let { if (it.isBefore(R.today) || (it == R.today && du.was!!.isBefore(it))) "Overdue" else it.pr() } ?: "–",
+        du.due.entry.product, R.areaCell(du.due.entry.zoneId), du.due.basis) }
     if (rows.isEmpty()) { para("Nothing due. Log a PGR application or turn on reminders for your inputs."); return }
     rows.sortBy { it.first }
     val ac = R.hasArea

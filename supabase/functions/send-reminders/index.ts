@@ -341,12 +341,13 @@ class Engine {
     const set = new Set(apps);
     return this.range(from, toIncl).map(v => { if (set.has(v.date)) cum = 0; if (cum != null) cum += v.gdd; return [v, cum]; });
   }
-  due(e) {
+  /** When a logged product is due again. entry = the log to report it for, when e is a copy with another start date. */
+  due(e, entry = e) {
     const start = e.date;
     const elapsed = daysBetween(start, this.today);
     if (e.reminderMode === ReminderMode.MANUAL) {
       if (!(e.intervalDays > 0)) return null;
-      return { entry: e, date: addDays(start, e.intervalDays), progress: elapsed / e.intervalDays, basis: `Every ${e.intervalDays} days` };
+      return { entry, date: addDays(start, e.intervalDays), progress: elapsed / e.intervalDays, basis: `Every ${e.intervalDays} days` };
     }
     if (e.reminderMode === ReminderMode.AUTO) {
       const cat = categoryOf(e.category);
@@ -356,9 +357,9 @@ class Engine {
         const since = this.gddBetween(start, this.today);
         const g = this.dateReaching(start, cat.autoGdd);
         const date = !g || g.date > capDate ? capDate : g.date;
-        return { entry: e, date, progress: Math.max(since / cat.autoGdd, elapsed / cap), basis: `Auto: ${Math.trunc(since)} of ${cat.autoGdd} GDD (max ${cap} days)` };
+        return { entry, date, progress: Math.max(since / cat.autoGdd, elapsed / cap), basis: `Auto: ${Math.trunc(since)} of ${cat.autoGdd} GDD (max ${cap} days)` };
       }
-      return { entry: e, date: capDate, progress: elapsed / cap, basis: `Auto: every ${cap} days` };
+      return { entry, date: capDate, progress: elapsed / cap, basis: `Auto: every ${cap} days` };
     }
     return null;
   }
@@ -849,16 +850,24 @@ function diseaseRisk(all, wx, today, ahead = 5, back = 3) {
     return { disease, days };
   });
 }
-/** Disease alerts: once per run of high-risk days, when one starts within the next 3 days. */
-function diseaseAlerts(all, wx, today) {
+/** Days of hourly weather kept, so a long humid spell can be followed back to its start. */
+const HOURLY_BACK = 30;
+const SPELL_GAP = 2;
+/**
+ * Disease alerts: once per spell of high-risk days, when one is on or starts within the next 3 days. A spell keeps the key
+ * it was first removed or sent under (`known` = keys already sent), however long it lasts.
+ */
+function diseaseAlerts(all, wx, today, known = []) {
   const out = [];
-  for (const { disease, days } of diseaseRisk(all, wx, today, 3, 7)) {
+  for (const { disease, days } of diseaseRisk(all, wx, today, 3, HOURLY_BACK - 4)) {
     const i = days.findIndex(d => d.date >= today && d.level === Risk.HIGH);
     if (i < 0) continue;
-    let st = i; while (st > 0 && days[st - 1].level === Risk.HIGH) st--;
-    const d = days[i];
+    // Up to SPELL_GAP calmer days in between still count as the same spell.
+    let st = i; for (let k = i - 1; k >= 0 && st - k <= SPELL_GAP + 1; k--) if (days[k].level === Risk.HIGH) st = k;
+    const d = days[i], pre = `disease-${disease.id}-`, from = addDays(days[st].date, -SPELL_GAP - 1);
+    const key = [...(all.marks || []).map(m => m.key), ...known].find(k => k.startsWith(pre) && k.slice(pre.length) >= from) || pre + d.date;
     const when = d.date === today ? 'today' : d.date === addDays(today, 1) ? 'tomorrow' : `from ${fmt.pretty(d.date)}`;
-    out.push({ key: `disease-${disease.id}-${days[st].date}`, title: `${disease.name} risk high ${when}`, why: d.why, todo: disease.todo[0] });
+    out.push({ key, title: `${disease.name} risk high ${when}`, why: d.why, todo: disease.todo[0] });
   }
   return out;
 }
@@ -987,7 +996,7 @@ async function fetchRecent(lat, lon) {
   const h = j.hourly || { time: [] };
   const nowLocal = j.current && j.current.time ? j.current.time : localNow(j.timezone);
   const today = nowLocal.slice(0, 10);
-  const lo = addDays(today, -7), hi = addDays(today, 15);
+  const lo = addDays(today, -HOURLY_BACK), hi = addDays(today, 15);
   h.time.forEach((t, i) => {
     const v = h.soil_temperature_6cm[i];
     if (v != null) { const k = t.slice(0, 10); if (!soil.has(k)) soil.set(k, []); soil.get(k).push(v); }
@@ -1267,7 +1276,7 @@ const sentences = parts => { const p = parts.filter(Boolean); return p.length > 
 const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** Everything the job rules need to know about the lawn, worked out once. */
-function context(all, wx, nowLocal) {
+function context(all, wx, nowLocal, notified = []) {
   const s = all.settings, today = nowLocal.slice(0, 10), e = new Engine(wx, s, today);
   const zones = zoneList(all), ids = zones.map(z => z.id);
   const stress = new Map(zones.map(z => [z.id, s.stressAlerts ? Stress.forecast(e, forZone(all, z).settings) : []]));
@@ -1275,14 +1284,17 @@ function context(all, wx, nowLocal) {
   const covered = id => (id === ALL_ZONES || !ids.includes(id) ? ids : [id]);
   const clash = (h, zs, d) => { for (const z of zs) { const c = h && Stress.clash(h, d, stress.get(z)); if (c) return c; } return null; };
   const end = e.forecastEnd ? addDays(e.forecastEnd, -Stress.AFTER_DAYS) : null;
-  /** The stress day that holds a job due on `from`, and the first clear day (null = none in the forecast). */
-  const wait = (h, zs, from) => {
-    const c = clash(h, zs, from);
-    if (!c) return null;
-    for (let d = from; end && d <= end; d = addDays(d, 1)) if (!clash(h, zs, d)) return { day: c, date: d };
-    return { day: c, date: null };
+  /** Whether every spray window left on a day is poor (or today's have passed). Days without hourly weather count as fine. */
+  const noSpray = d => { const w = windows.filter(x => x.date === d); return w.length > 0 && !w.some(x => !x.passed && x.light !== Light.RED); };
+  /** Why a job due on `from` has to wait (a stress day or the spraying weather), and the first day that suits (null = none in the forecast). */
+  const wait = (h, spray, zs, from) => {
+    const c = clash(h, zs, from), wet = spray && noSpray(from);
+    if (!c && !wet) return null;
+    const why = c ? whyText(c) : windows.some(x => x.date === from && !x.passed) ? "it's not spraying weather" : "today's spray windows have passed";
+    for (let d = from; end && d <= end; d = addDays(d, 1)) if (!clash(h, zs, d) && !(spray && noSpray(d))) return { why, date: d };
+    return { why, date: null };
   };
-  return { all, wx, s, today, e, zones, ids, windows, covered, clash, wait, multi: multiZone(all) };
+  return { all, wx, s, today, e, zones, ids, windows, covered, clash, wait, notified, multi: multiZone(all) };
 }
 const whyText = d => (d.heat ? `${Math.round(d.tMax)}°C is forecast` : 'frost is forecast');
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -1305,24 +1317,24 @@ function stockNote(low) {
   return low.left <= 1e-9 ? 'None left in the shed' : `Only ${fmtAmount(low.left, unit)} left and this needs ${fmtAmount(low.need, unit)}`;
 }
 
-/** Works out the day a job belongs on from when it is due, a move and the heat and frost forecast. */
+/** Works out the day a job belongs on from when it is due, a move, the heat and frost forecast and the spraying weather. */
 function place(c, job) {
   const { today } = c, mark = markFor(c.all, job.keys[0]);
   const moved = !!(mark && mark.date) && job.kind !== 'water';
   const due = moved ? mark.date : job.due;
   const from = due < today ? today : due;
   const clash = job.hold ? (moved ? c.clash(job.hold, job.zones, from) : null) : null;
-  const w = job.hold && !moved ? c.wait(job.hold, job.zones, from) : null;
+  const w = (job.hold || job.spray) && !moved ? c.wait(job.hold, job.spray, job.zones, from) : null;
   const date = w && w.date ? w.date : from;
   const notes = [];
   if (moved) notes.push(`Moved from ${shortDay(mark.on)}`);
   if (clash) notes.push(capital(whyText(clash)));
-  if (w) notes.push(w.date ? `Due ${due <= today ? 'now' : shortDay(due)}, but ${whyText(w.day)}, so wait` : `Hold off: ${whyText(w.day)} and there's no clear day yet`);
+  if (w) notes.push(w.date ? `Due ${due <= today ? 'now' : shortDay(due)}, but ${w.why}, so wait` : `Hold off: ${w.why} and there's no clear day yet`);
   else if (!moved && due < today && job.showLate) notes.push(`Due since ${fmt.pretty(due)}`);
   const isToday = date === today;
   if (isToday && !w && job.spray) notes.push(sprayNote(c));
   notes.push(isToday ? job.todayNote : job.nextNote, job.stock);
-  const { stock, todayNote, nextNote, showLate, due: _, ...rest } = job;
+  const { stock, todayNote, nextNote, showLate, reminder, due: _, ...rest } = job;
   return { ...rest, date, detail: sentences(notes), moved, waitDue: w && w.date ? due : null, hold: job.hold || null, held: !!(w && !w.date), late: !!(w && w.date) && due <= addDays(today, AHEAD) };
 }
 
@@ -1346,7 +1358,7 @@ function inputJobs(c, pgr) {
   const stockFor = entry => stockNote(runningLow(all, [entry]).find(l => String(l.product.id) === String(entry.productId)));
   const dues = e.activeDues(forView(all, ALL_ZONES)).map(d => {
     const m = markFor(all, `input-${d.entry.id}`);
-    return m && !m.date ? { ...d, date: e.due({ ...d.entry, date: m.on }).date } : d;
+    return m && !m.date ? e.due({ ...d.entry, date: m.on }, d.entry) : d;
   });
   const planned = planDues(e, all, 14, 400).filter(p => {
     const m = markFor(all, `plan-${p.item.id}`);
@@ -1357,7 +1369,7 @@ function inputJobs(c, pgr) {
     if (!d.date) continue;
     const zone = d.entry.zoneId ?? 0, liquid = d.entry.form === InputForm.LIQUID;
     out.push({ kind: 'input', keys: [`input-${d.entry.id}`, ...(d.plan ? [`plan-${d.plan.item.id}`] : [])], due: d.date, zones: c.covered(zone), zoneId: zone,
-      hold: Stress.holdOf(d.entry.category, d.entry.form), spray: liquid, showLate: true, stock: stockFor(d.entry), name: d.entry.product,
+      hold: Stress.holdOf(d.entry.category, d.entry.form), spray: liquid, showLate: true, reminder: d, stock: stockFor(d.entry), name: d.entry.product,
       log: { entry: d.entry, item: d.plan ? d.plan.item : null } });
   }
   for (const p of up.planned) {
@@ -1454,7 +1466,7 @@ function warnings(c, jobs) {
     if (t.rain != null && t.rain >= 10 && jobs.some(j => j.kind === 'pgr' && j.date <= addDays(today, 3)))
       add(`rain-${t.date}`, 'Heavy rain tomorrow', `${Math.round(t.rain)} mm is forecast. PGR is due, so time it around the rain.`, 'rain');
   }
-  if (s.diseaseAlerts !== false) for (const a of diseaseAlerts(c.all, c.wx, today)) {
+  if (s.diseaseAlerts !== false) for (const a of diseaseAlerts(c.all, c.wx, today, c.notified)) {
     if (!markFor(c.all, a.key)) add(a.key, a.title, a.todo, 'disease', a.why);
   }
   return out;
@@ -1466,6 +1478,29 @@ function warnings(c, jobs) {
  * the season. Each job: { kind, keys (for setMarks), date, title, detail, zones, hold, held, log: { zoneId, zones, entry, item } }.
  */
 function lawnJobs(all, wx, nowLocal) { return jobsFor(context(all, wx, nowLocal)); }
+
+/**
+ * The day each PGR, product and planner job is on, for the other screens: Map of the job's key to { date, moved, skipped,
+ * due }. date is null for a planner item that was removed; due = the product's reminder after a removal.
+ */
+function jobDates(all, wx, nowLocal) {
+  const c = context(all, wx, nowLocal), pgr = pgrJobs(c).out, out = new Map();
+  for (const m of all.marks || []) if (!m.date && m.key.startsWith('plan-')) out.set(m.key, { date: null, moved: false, skipped: true, due: null });
+  for (const raw of [...pgr, ...inputJobs(c, pgr)]) {
+    const j = place(c, raw), mark = markFor(all, raw.keys[0]);
+    for (const k of raw.keys) out.set(k, { date: j.date, moved: j.moved, skipped: !!mark && !mark.date, due: raw.reminder || null });
+  }
+  return out;
+}
+/** A zone's PGR cycle with the next date the Today card gives it. */
+function cycleOnCard(cycle, dates, zoneId) {
+  const j = cycle.last && dates.get(`pgr-${cycle.last.id}-z${zoneId}`);
+  return j ? { ...cycle, predicted: j.date, moved: j.moved, skipped: j.skipped } : cycle;
+}
+/** The open reminders with the dates the Today card gives them. `was` = the date before that. */
+function duesOnCard(dues, dates) {
+  return dues.map(d => { const j = dates.get(`input-${d.entry.id}`); return j ? { ...(j.due || d), was: (j.due || d).date, date: j.date, moved: j.moved, skipped: j.skipped } : d; });
+}
 function jobsFor(c) {
   const pgr = pgrJobs(c);
   const raw = [...waterJobs(c), ...mowJobs(c), ...pgr.out, ...inputJobs(c, pgr.out)].map(j => place(c, j));
@@ -1518,7 +1553,7 @@ function news(c) {
  * stock alert that lasts several days doesn't send a summary by itself every morning. Returns { title, body, keys }.
  */
 function morningSummary(all, wx, nowLocal, notified) {
-  const c = context(all, wx, nowLocal), { s } = c;
+  const c = context(all, wx, nowLocal, [...notified]), { s } = c;
   const { today, next } = jobsFor(c);
   const wanted = j => (j.kind === 'pgr' ? s.primoNotify : j.kind === 'water' ? s.waterNotify !== false : j.kind === 'mow' ? s.mowReminderSmart || s.mowReminderDays > 0
     : j.kind === 'warn' ? true : s.inputNotify);
@@ -1696,6 +1731,9 @@ async function loadWeather(s) {
   return wx;
 }
 
+/** How long a summary that couldn't be delivered is tried again. */
+const RETRY_HOURS = 3;
+
 // Only real push services are contacted, so a bad row in push_subs can't make the job call other servers.
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^(web\.push|[a-z0-9-]+\.push)\.apple\.com$/, /^updates\.push\.services\.mozilla\.com$/,
   /^[a-z0-9.-]+\.notify\.windows\.com$/, /^android\.googleapis\.com$/];
@@ -1746,14 +1784,16 @@ async function handle(body, req) {
     const requests = job.requests || [];
     const tests = requests.filter(r => r.kind === 'test');
     const checks = requests.filter(r => r.kind === 'check');
-    const dailyDue = job.last_daily !== nowDevice.slice(0, 10) && +nowDevice.slice(11, 13) >= settings.notifyHour;
+    // Tried on every tenth minute, so a summary that couldn't be sent goes out later without loading the weather every 2 minutes.
+    const hour = +nowDevice.slice(11, 13);
+    const dailyDue = job.last_daily !== nowDevice.slice(0, 10) && hour >= settings.notifyHour && +nowDevice.slice(14, 16) % 10 < 2;
     const keys = []; let err = null; let daily = null;
 
     const pushAll = async (payload) => {
       let ok = 0;
       for (const s of subs) {
-        if (!isPushEndpoint(s.endpoint)) { await rpc('cron_drop_sub', { ep: s.endpoint }); log.push('dropped non-push endpoint'); continue; }
         try {
+          if (!isPushEndpoint(s.endpoint)) { await rpc('cron_drop_sub', { ep: s.endpoint }); log.push('dropped non-push endpoint'); continue; }
           const st = await sendPush(s, payload, vapid, s.origin || 'mailto:turf-pilot@example.invalid');
           if (st === 404 || st === 410) await rpc('cron_drop_sub', { ep: s.endpoint });
           else if (st >= 200 && st < 300) ok++;
@@ -1775,9 +1815,11 @@ async function handle(body, req) {
         const sum = morningSummary(all, wx, localNow(wx.timezone || tz), done);
         // Once a day, but "Check now" always answers.
         const send = sum && (checks.length || !done.has(sum.keys[0]));
-        if (send && await pushAll({ title: sum.title, body: sum.body, tag: sum.keys[0] }) > 0) keys.push(...sum.keys.filter(k => !done.has(k)));
+        const sent = !!send && await pushAll({ title: sum.title, body: sum.body, tag: sum.keys[0] }) > 0;
+        if (sent) keys.push(...sum.keys.filter(k => !done.has(k)));
+        if (send && !sent) err = "The notification couldn't be delivered";
         log.push(`${job.user_id}: ${send ? 'summary' : 'nothing to send'}`);
-        if (dailyDue) daily = nowDevice.slice(0, 10);
+        if (dailyDue && (!send || sent || hour >= settings.notifyHour + RETRY_HOURS)) daily = nowDevice.slice(0, 10);
       } catch (e) { err = String(e.message || e); log.push(err); }
     }
     if (tests.length || checks.length || daily || err || keys.length) {

@@ -73,7 +73,9 @@ fun ForecastCard(engine: Engine, wx: WeatherCache?, s: Settings) {
     val small = MaterialTheme.typography.labelSmall
     val body = MaterialTheme.typography.bodyMedium
 
-    SectionCard(title = "${days.size}-day forecast", icon = Icons.Filled.CalendarMonth) {
+    val summary = days.take(2).withIndex().filter { it.value.tMax != null && it.value.tMin != null }
+        .joinToString(", ") { (i, d) -> "${if (i == 0) "Today" else "Tomorrow"} ${num(d.tMin!!, 0)}–${num(d.tMax!!, 0)}°C" }
+    SectionCard(title = "${days.size}-day forecast", icon = Icons.Filled.CalendarMonth, fold = Fold("forecast", summary, folded = false)) {
         // Row heights shared by the label column and each day column so they line up.
         val heights = listOf(36.dp, 26.dp, 22.dp, 22.dp, 34.dp, 34.dp, 22.dp, 22.dp) + if (s.stressAlerts) listOf(22.dp) else emptyList()
         val labels = listOf("", "", "High °C", "Low °C", "Rain", "Wind km/h", "GDD", "Spray") + if (s.stressAlerts) listOf("Stress") else emptyList()

@@ -1,7 +1,8 @@
 // Lawn report: gathers logs and weather for a date range, lays them out on A4 pages and writes a PDF (no libraries).
 // The same layout draws an SVG preview. The Android app has the same report in report/Report.kt; keep them in step.
+import { jobDates, cycleOnCard, duesOnCard } from './today.js';
 import {
-  Engine, ALL_ZONES, isRemovedZone, currentZone, addDays, daysBetween, fmt, num, zoneList, multiZone, forZone, forView, zoneName, areaFor, totalArea,
+  Engine, localNow, ALL_ZONES, isRemovedZone, currentZone, addDays, daysBetween, fmt, num, zoneList, multiZone, forZone, forView, zoneName, areaFor, totalArea,
   categoryOf, nPer100, inputCost, latest, InputForm, DEFAULT_N_TARGET, grassName,
 } from './engine.js';
 
@@ -244,6 +245,9 @@ export function reportModel(all, wx, opts, today, library = []) {
   const from = opts.from, to = opts.to < opts.from ? opts.from : opts.to;
   const wxTo = to >= today ? addDays(today, -1) : to; // whole days of weather only
   const eng = new Engine(wx, d.settings, today);
+  const dates = jobDates(all, wx, localNow(''));
+  const cycleOf = (dd, id) => cycleOnCard(eng.cycle(dd), dates, id);
+  const dues = duesOnCard(eng.activeDues(d), dates);
   const inR = e => e.date >= from && e.date <= to;
   const zones = zoneList(all);
   const split = multiAll && zid === ALL_ZONES;
@@ -328,7 +332,7 @@ export function reportModel(all, wx, opts, today, library = []) {
     return { ...s, n: nOf(zi, () => 1), mow: mowStats(zm), irrMm: sum(zw, e => e.mm), irrRuns: zw.length, irrKl: sum(zw, e => e.mm * s.z.areaM2) / 1000 };
   }) : null;
 
-  return { all, d, eng, opts, from, to, wxTo, today, zid, split, zoneSets, areaCell, zoneColor, area, primo, mows, inputs, water, W, LY,
+  return { all, d, eng, opts, from, to, wxTo, today, zid, zoneId: zid === ALL_ZONES ? currentZone(all).id : zid, cycleOf, dues, split, zoneSets, areaCell, zoneColor, area, primo, mows, inputs, water, W, LY,
     pgrRows, gaps, nApplied, nTarget, nMissing, M: M_, irrMm, irrKl, costRows, costTotal, unpriced, inputCostOf, perZone, share };
 }
 
@@ -368,7 +372,7 @@ function highlightText(R, on) {
   }
   if (on.nitrogen && R.nApplied > 0) out.push(`${kg(R.nApplied)} kg N per 100 m² went on, ${num(R.nApplied / R.nTarget * 100, 0)}% of the ${num(R.nTarget)} kg yearly target.`);
   if ((on.upcoming || on.pgr) && !R.split) {
-    const c = R.eng.cycle(R.d);
+    const c = R.cycleOf(R.d, R.zoneId);
     if (c.last && c.predicted && c.predicted >= R.today) out.push(`Next PGR is due about ${fmt.pretty(c.predicted)} (${num(c.gddSince, 0)} of ${num(c.threshold)} GDD now).`);
   }
   return out.slice(0, 5);
@@ -574,12 +578,12 @@ function photosSection(doc, R, photos) {
 function upcomingSection(doc, R) {
   doc.heading('Coming up', 60);
   const rows = [];
-  const sets = R.split ? R.zoneSets.map(z => ({ d: z.d, cell: { s: z.z.name, dot: z.color } })) : [{ d: R.d, cell: R.areaCell(R.zid) }];
+  const sets = R.split ? R.zoneSets.map(z => ({ d: z.d, id: z.z.id, cell: { s: z.z.name, dot: z.color } })) : [{ d: R.d, id: R.zoneId, cell: R.areaCell(R.zid) }];
   sets.forEach(st => {
-    const c = R.eng.cycle(st.d);
-    if (c.last && c.predicted) rows.push({ date: c.predicted, cells: [c.predicted < R.today ? 'Now' : `~${fmt.pretty(c.predicted)}`, { s: 'PGR', bold: true }, st.cell, `${num(c.gddSince, 0)} of ${num(c.threshold)} GDD since ${fmt.dmy(c.last.date)}`] });
+    const c = R.cycleOf(st.d, st.id);
+    if (c.last && c.predicted) rows.push({ date: c.predicted, cells: [c.predicted <= R.today ? 'Now' : `~${fmt.pretty(c.predicted)}`, { s: 'PGR', bold: true }, st.cell, `${num(c.gddSince, 0)} of ${num(c.threshold)} GDD since ${fmt.dmy(c.last.date)}`] });
   });
-  R.eng.activeDues(R.d).slice(0, 8).forEach(du => rows.push({ date: du.date || '9', cells: [du.date ? (du.date < R.today ? 'Overdue' : fmt.pretty(du.date)) : '–', du.entry.product, R.areaCell(du.entry.zoneId ?? 0), du.basis] }));
+  R.dues.slice(0, 8).forEach(du => rows.push({ date: du.date || '9', cells: [du.date ? ((du.date === R.today && du.was < R.today) || du.date < R.today ? 'Overdue' : fmt.pretty(du.date)) : '–', du.entry.product, R.areaCell(du.entry.zoneId ?? 0), du.basis] }));
   if (!rows.length) { doc.para('Nothing due. Log a PGR application or turn on reminders for your inputs.'); return; }
   rows.sort((a, b) => a.date.localeCompare(b.date));
   const ac = !!R.areaCell(0);

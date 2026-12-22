@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.28
+**A shorter Home and Settings**
+- **Cards fold away.** Tap a card's heading to fold or open it. A folded card still shows its main point in one line, such as "Dollar spot high today". Each device remembers its own.
+- On Home, Stress watch, Disease risk and Rain radar start folded. Spray conditions, the forecast and nitrogen start open.
+- In Settings, everything except Account & sync starts folded, with the current setting shown under each heading.
+
+**Spray jobs wait for spraying weather**
+- PGR and liquid products now move to the first day that has a usable spray window and no heat or frost. Before, they stayed on Today through windy days. The job says why it's waiting. Amber windows still count as usable. A day you pick yourself with Reschedule isn't changed.
+
+**Fixes**
+- **Removed and rescheduled jobs now show the same date everywhere**: the calendar, Logs, planner, lawn report, PGR gauge and phone widget all follow the bin and Reschedule. Before, only the Today card and the morning summary did.
+- **One disease warning per humid spell.** A long spell could send a new warning every day.
+- **iPad: a morning summary that couldn't be delivered was lost for the day.** It's now tried again for up to 3 hours. This and the other summary changes need the send-reminders function pasted into Supabase again (docs/IPAD-SETUP.md).
+- **Restoring a backup says what you'd lose**: how many logs aren't in the backup, and that the change syncs to your other device.
+- **Sync could miss a record** on accounts with more than 1,000 records if something changed during the download.
+
 ## 2.27
 **A Today card at the top of Home**
 - **What to do today, for every zone, in one list**: watering, mowing, PGR, products and planner items, then the next 7 days. Tap **Log it** (or **Done** for watering) and the log opens already filled in. A mow due on two zones is one job and logs both.

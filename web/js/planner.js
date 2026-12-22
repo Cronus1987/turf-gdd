@@ -2,7 +2,8 @@
 import { html, useState, Card, Icon, Bar, Confirm, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Switch, parseNum } from './ui.js';
 import { num, fmt, newId, addDays, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, forZone, InputForm, RATE_UNITS, categoryOf,
   parseN, productKgPer100, clamp01, grassName, zoneModel, PLAN_KINDS, planKind, planEnd, addMonths, seasonStartOf, seasonLabel, starterPlan,
-  plannedN, rateForN, planTotals, itemsInSeason, matchEntry, planDate, coolFor } from './engine.js';
+  plannedN, rateForN, planTotals, itemsInSeason, matchEntry, planDate, coolFor, localNow } from './engine.js';
+import { jobDates } from './today.js';
 import { update, state } from './store.js';
 import { visibleLibrary, findProduct } from './library.js';
 import { ProductSearch } from './dialogs.js';
@@ -20,6 +21,7 @@ export function PlannerView({ data, all, engine, zoneId, onLog }) {
   const [del, setDel] = useState(null);
   const [clearAsk, setClearAsk] = useState(false);
   const items = itemsInSeason(data.plan, season);
+  const dates = jobDates(all, state.wx, localNow(''));
   const starterZone = data.allAreas || !multiZone(all) ? ALL_ZONES : zoneId;
   const cool = coolFor(all, starterZone);
   const z = zoneList(all).find(x => x.id === starterZone);
@@ -54,7 +56,7 @@ export function PlannerView({ data, all, engine, zoneId, onLog }) {
       <${PlanN} data=${data} items=${items} />
       ${[...months.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([m, list]) => html`
         <div class="brand-head" key=${'m' + m}>${fmt.monthYear(m)}</div>
-        ${list.map(p => html`<${PlanCard} key=${p.id} p=${p} data=${data} all=${all} engine=${engine} onClick=${() => setEditing(p)}
+        ${list.map(p => html`<${PlanCard} key=${p.id} p=${p} on=${dates.get(`plan-${p.id}`)} data=${data} all=${all} engine=${engine} onClick=${() => setEditing(p)}
           onDelete=${() => setDel(p)} onLog=${() => onLog(p)} />`)}`)}
       <button class="btn text" style="align-self:flex-start" onClick=${() => setClearAsk(true)}>Clear this season's plan</button>`}
     <button class="btn fab" onClick=${() => setEditing({})}><${Icon} name="plus" />Add to plan</button>
@@ -107,7 +109,7 @@ function PlanN({ data, items }) {
     <div class="small mt">${over ? 'Over your yearly target. Lower a rate or drop a feed.' : t.withoutN > 0 ? `${t.withoutN} feed${t.withoutN === 1 ? ' has' : 's have'} no N set yet.` : 'Within your yearly N budget.'}</div><//>`;
 }
 
-function PlanCard({ p, data, all, engine, onClick, onDelete, onLog }) {
+function PlanCard({ p, on, data, all, engine, onClick, onDelete, onLog }) {
   const k = planKind(p);
   const pd = planDate(engine, p);
   const done = matchEntry(p, data.inputs, pd.date);
@@ -117,10 +119,12 @@ function PlanCard({ p, data, all, engine, onClick, onDelete, onLog }) {
     const n = data.primo.filter(a => zonesOk(a.zoneId ?? 0, p.zoneId ?? 0) && a.date >= p.date && a.date <= planEnd(p)).length;
     lines.push(n ? `${n} application${n === 1 ? '' : 's'} logged in the window` : 'Spray dates come from your GDD model');
   } else {
-    lines.push(fmt.pretty(pd.date) + (pd.date !== p.date ? ` (planned ${fmt.dmy(p.date)})` : ''));
+    const day = !done && on && on.date ? on.date : pd.date; // the day it's on in the Today card
+    lines.push(fmt.pretty(day) + (day !== p.date ? ` (planned ${fmt.dmy(p.date)})` : ''));
     const n = plannedN(p, areaFor(all, p.zoneId ?? 0));
     const l = [p.rate > 0 ? `${num(p.rate, 3)} ${p.rateUnit}` : null, n != null ? `${num(n, 3)} kg N/100 m²` : null, p.npk ? `NPK ${p.npk}` : null].filter(Boolean).join(' · ');
     if (l) lines.push(l);
+    if (!done && on && on.skipped) lines.push('Removed from Today');
     if (pd.basis) lines.push(pd.basis);
   }
   if (multiZone(all)) lines.push(zoneName(all, p.zoneId ?? 0));

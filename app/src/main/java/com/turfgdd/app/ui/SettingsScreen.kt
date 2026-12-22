@@ -115,7 +115,8 @@ private fun LocationCard(s: Settings, onLocationChanged: () -> Unit) {
         else error = "Location permission is off. Allow it for Turf Pilot in the phone's Settings > Apps > Turf Pilot > Permissions, or search for your town instead."
     }
 
-    SectionCard(title = "Location", icon = Icons.Filled.Place) {
+    SectionCard(title = "Location", icon = Icons.Filled.Place,
+            fold = Fold("set-location", s.locationName)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(query, { query = it }, label = { Text("Search for your town or suburb") },
                 placeholder = { Text("e.g. Dubbo or 2830") }, singleLine = true, modifier = Modifier.weight(1f),
@@ -209,7 +210,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
 
         LocationCard(s, onLocationChanged)
 
-        SectionCard(title = "GDD model", icon = Icons.Filled.Science) {
+        SectionCard(title = "GDD model", icon = Icons.Filled.Science,
+            fold = Fold("set-model", "${preset.short}, reapply at ${num(s.reapplyGdd)} GDD")) {
             if (data.multiZone) {
                 Text("This is the lawn default. Give a zone its own grass under Lawn zones below.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -238,6 +240,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         }
 
         SectionCard(title = "Lawn zones", icon = Icons.Filled.Layers,
+            fold = Fold("set-zones", data.zoneList().joinToString(", ") { it.name }),
             action = { TextButton(onClick = { editZone = Zone(0, "", 50.0) }) { Text("Add") } }) {
             Text("Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, " +
                 "grass type, PGR cycle, watering plan and logs. Entries logged to \"All zones\" count for every zone.",
@@ -256,7 +259,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             }
         }
 
-        SectionCard(title = "Nitrogen budget", icon = Icons.Filled.Eco) {
+        SectionCard(title = "Nitrogen budget", icon = Icons.Filled.Eco,
+            fold = Fold("set-nitrogen", "${num(if (s.nTargetKgPer100m2 > 0) s.nTargetKgPer100m2 else DEFAULT_N_TARGET)} kg N/100 m² a year")) {
             SettingNumber("Yearly target", s.nTargetKgPer100m2, "kg N / 100 m²",
                 supporting = "0 = default ${num(DEFAULT_N_TARGET)} kg (Lawn Solutions Australia's maximum for TifTuf)", min = 0.0, max = 10.0) { v ->
                 set { it.copy(nTargetKgPer100m2 = v) }
@@ -275,7 +279,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             }
         }
 
-        SectionCard(title = "Heat and frost stress", icon = Icons.Filled.Thermostat) {
+        SectionCard(title = "Heat and frost stress", icon = Icons.Filled.Thermostat,
+            fold = Fold("set-stress", if (s.stressAlerts) "Hold PGR from ${num(s.pgrHeatC)}°C, frost at ${num(s.frostC)}°C" else "Off")) {
             SwitchRow("Stress watch", "Home card, forecast markers, log warnings and notifications", s.stressAlerts) { v -> set { it.copy(stressAlerts = v) } }
             if (s.stressAlerts) {
                 Spacer(Modifier.height(8.dp))
@@ -294,7 +299,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             }
         }
 
-        SectionCard(title = "Lawn & product", icon = Icons.Filled.Grass) {
+        SectionCard(title = "Lawn & product", icon = Icons.Filled.Grass,
+            fold = Fold("set-lawn", "PGR rate, price and cut height")) {
             SettingNumber("Usual PGR rate", s.defaultRateMl, "mL/100 m²", supporting = "Pre-fills new applications. 0 = use last rate", min = 0.0) { v ->
                 set { it.copy(defaultRateMl = v) }
             }
@@ -311,7 +317,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                     if (data.multiZone) ". Zones can have their own." else "") { v -> set { it.copy(mowHeightMm = v) } }
         }
 
-        SectionCard(title = "Disease risk", icon = Icons.Filled.BugReport) {
+        SectionCard(title = "Disease risk", icon = Icons.Filled.BugReport,
+            fold = Fold("set-disease", if (s.diseaseAlerts) "Alerts on, dollar spot at ${s.dollarSpotPct}%" else "Alerts off")) {
             Text("The Home card rates fungal disease risk from humidity and temperature. Brown patch shows for cool-season grass and large patch for warm-season grass.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val off = s.diseaseOff.split(',').filter { it.isNotBlank() }
@@ -328,7 +335,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             SwitchRow("Disease risk alerts", "A notification when a disease turns high within the next 3 days", s.diseaseAlerts) { v -> set { it.copy(diseaseAlerts = v) } }
         }
 
-        SectionCard(title = "Notifications", icon = Icons.Filled.Notifications) {
+        SectionCard(title = "Notifications", icon = Icons.Filled.Notifications,
+            fold = Fold("set-push", "Morning summary at ${com.turfgdd.app.gdd.fmtMin(s.notifyHour * 60)}")) {
             Text("One summary each morning at the time below, with the day's jobs and any warnings. Nothing is sent on a day with nothing to do.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
@@ -356,7 +364,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             }
         }
 
-        SectionCard(title = "Spray windows", icon = Icons.Filled.Air) {
+        SectionCard(title = "Spray windows", icon = Icons.Filled.Air,
+            fold = Fold("set-spray", "${com.turfgdd.app.gdd.fmtMin(s.amStartMin)}–${com.turfgdd.app.gdd.fmtMin(s.amEndMin)} and ${com.turfgdd.app.gdd.fmtMin(s.pmStartMin)}–${com.turfgdd.app.gdd.fmtMin(s.pmEndMin)}, wind up to ${num(s.maxWindKmh)} km/h")) {
             Text("When you usually spray liquids. The traffic light on the home screen rates these times.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
@@ -377,13 +386,15 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             }
         }
 
-        SectionCard(title = "Trends", icon = Icons.Filled.ShowChart) {
+        SectionCard(title = "Trends", icon = Icons.Filled.ShowChart,
+            fold = Fold("set-trends", "Default range ${trendRanges.firstOrNull { it.first == s.defaultTrendDays }?.second ?: "${s.defaultTrendDays} d"}")) {
             Dropdown("Default time range", trendRanges.map { it.first }, s.defaultTrendDays,
                 { d -> trendRanges.firstOrNull { it.first == d }?.second?.replace(" d", " days")?.replace(" mo", " months")?.replace(" yr", " year") ?: "$d days" },
                 { v -> set { it.copy(defaultTrendDays = v) } })
         }
 
-        SectionCard(title = "Appearance", icon = Icons.Filled.Palette) {
+        SectionCard(title = "Appearance", icon = Icons.Filled.Palette,
+            fold = Fold("set-look", "Theme: " + when (s.themeMode) { 1 -> "Light"; 2 -> "Dark"; else -> "System" })) {
             Segments(listOf("0", "1", "2"), s.themeMode.toString(), { v -> set { it.copy(themeMode = v.toInt()) } }) {
                 when (it) { "1" -> "Light"; "2" -> "Dark"; else -> "System" }
             }
@@ -391,7 +402,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 SwitchRow("Match wallpaper colours", "Material You dynamic colour", s.dynamicColor) { v -> set { it.copy(dynamicColor = v) } }
         }
 
-        SectionCard(title = "Backup", icon = Icons.Filled.Backup) {
+        SectionCard(title = "Backup", icon = Icons.Filled.Backup,
+            fold = Fold("set-backup", if (s.autoBackup && s.backupTreeUri.isNotBlank()) "Automatic every week" else "Export or restore your logs")) {
             Text("Save all logs, settings and photos to a .zip file (e.g. to Google Drive), or restore from one. Old .json backups also restore.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
@@ -422,7 +434,8 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        SectionCard(title = "About the model", icon = Icons.Filled.Info) {
+        SectionCard(title = "About the model", icon = Icons.Filled.Info,
+            fold = Fold("set-about", "Where the numbers come from")) {
             Text(
                 "Defaults follow GDD research on trinexapac-ethyl (Primo Maxx) for bermudagrass (couch): base 10°C, peak suppression " +
                     "at ~166–177 GDD, reapply around 220 GDD. Research was done on ultradwarf bermudagrass greens; on a TifTuf lawn " +
@@ -538,7 +551,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         AlertDialog(
             onDismissRequest = { pendingImport = null },
             title = { Text("Restore backup?") },
-            text = { Text("This replaces all current logs and settings with the backup.") },
+            text = { Text(remember(bytes) { restoreText(data, Storage.readData(bytes).getOrNull(), com.turfgdd.app.data.Cloud.state.value.signedIn) }) },
             confirmButton = {
                 TextButton(onClick = {
                     Storage.restore(ctx, bytes).onSuccess { toast(ctx, "Restored"); onLocationChanged() }
@@ -549,6 +562,16 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("Cancel") } },
         )
     }
+}
+
+/** What a restore does, with how many logs made since the backup would go. */
+fun restoreText(now: com.turfgdd.app.data.AppData, backup: com.turfgdd.app.data.AppData?, synced: Boolean): String {
+    if (backup == null) return "This file isn't a Turf Pilot backup."
+    fun ids(d: com.turfgdd.app.data.AppData) = d.primo.map { "p${it.id}" } + d.mows.map { "m${it.id}" } + d.inputs.map { "i${it.id}" } + d.water.map { "w${it.id}" }
+    val lost = (ids(now) - ids(backup).toSet()).size
+    return "This replaces all current logs and settings with the backup." +
+        (if (lost > 0) " $lost ${if (lost == 1) "log that isn't" else "logs that aren't"} in the backup will be deleted." else "") +
+        (if (synced) " The change syncs to your account and your iPad." else "")
 }
 
 private fun zoneGrassLabel(z: Zone, lawn: com.turfgdd.app.data.Settings): String =

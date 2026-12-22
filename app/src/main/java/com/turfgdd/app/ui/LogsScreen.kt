@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.*
 import com.turfgdd.app.gdd.Engine
+import com.turfgdd.app.gdd.dues
 import com.turfgdd.app.gdd.clamp01
 import com.turfgdd.app.gdd.nBudget
 import com.turfgdd.app.gdd.mowPlan
@@ -62,6 +63,7 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
         }
         if (tab == 5) { CalendarView(data, all, zoneId, engine, onLogPlan); return@Column }
         if (tab == 6) { PlannerView(data, all, zoneId, engine, onLogPlan); return@Column }
+        val dates = rememberJobDates(all)
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(),
@@ -115,7 +117,7 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                     2 -> {
                         val list = data.inputs.sortedByDescending { it.date }
                         if (list.isEmpty()) item { EmptyState(Icons.Filled.Science, "No inputs logged", "Tap + to log fertiliser, wetting agents, herbicides and amendments, with optional reminders.") }
-                        val active = engine.activeDues(data).associateBy { it.entry.id }
+                        val active = dates.dues(engine.activeDues(data)).associateBy { it.due.entry.id }
                         if (list.isNotEmpty()) item { InputSummary(data, all, library.items, engine) }
                         items(list, key = { it.id }) { e ->
                             val due = active[e.id]
@@ -340,7 +342,7 @@ private fun LogCard(icon: ImageVector, title: String, line: String, extra: Strin
 }
 
 @Composable
-private fun InputCard(e: InputEntry, due: com.turfgdd.app.gdd.Due?, engine: Engine, zoneLabel: String?, all: AppData, library: List<Product>,
+private fun InputCard(e: InputEntry, onCard: com.turfgdd.app.gdd.CardDue?, engine: Engine, zoneLabel: String?, all: AppData, library: List<Product>,
                       onClick: () -> Unit, onDelete: () -> Unit, onToggleDone: () -> Unit) {
     val cat = InputCategory.of(e.category)
     val n = com.turfgdd.app.gdd.nPer100(e, all.areaFor(e.zoneId))
@@ -353,9 +355,10 @@ private fun InputCard(e: InputEntry, due: com.turfgdd.app.gdd.Due?, engine: Engi
             cost?.let { "$${num(it, 2)}" }, e.notes.ifBlank { null }).joinToString(" · "),
         onClick, onDelete, photos = e.photos,
         bottom = {
-            if (due != null) {
+            if (onCard != null) {
                 Spacer(Modifier.height(8.dp))
-                val date = due.date
+                val due = onCard.due
+                val date = onCard.date
                 val overdue = date != null && !date.isAfter(engine.today)
                 Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -366,7 +369,7 @@ private fun InputCard(e: InputEntry, due: com.turfgdd.app.gdd.Due?, engine: Engi
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            (if (date == null) "" else if (overdue) "Due now · " else "Next: ${date.pretty()} (${relDays(date, engine.today)}) · ") + due.basis,
+                            (if (date == null) "" else if (overdue) "Due now · " else "${if (onCard.moved) "Moved to" else if (onCard.skipped) "Skipped this time, next" else "Next:"} ${date.pretty()} (${relDays(date, engine.today)}) · ") + due.basis,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (overdue) Palette.danger else MaterialTheme.colorScheme.onSurfaceVariant,
                         )

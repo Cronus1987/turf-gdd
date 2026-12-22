@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine.js';
-import { lawnJobs, moveOptions, morningSummary } from '../js/today.js';
+import { lawnJobs, moveOptions, morningSummary, jobDates, cycleOnCard, duesOnCard } from '../js/today.js';
 import { waterPlan } from '../js/irrigation.js';
 import { toRecords, fromRecords } from '../js/records.js';
 import { climate, weather } from './helpers/lawns.mjs';
@@ -162,4 +162,62 @@ test('moved and removed jobs sync to the other device', () => {
   const d = E.setMarks(lawn({ inputs: [iron(1, day(-21))] }), ['input-1'], day(2), today);
   const back = fromRecords([...toRecords(d)].map(([k, data]) => { const i = k.indexOf('/'); return { kind: k.slice(0, i), id: k.slice(i + 1), data, deleted: false }; }));
   assert.deepEqual(back.marks, d.marks);
+});
+
+/** Calm weather except for strong wind all day on the given days. */
+const windy = (...ds) => { const wx = calm(); wx.hourly = wx.hourly.map(h => (ds.includes(h.time.slice(0, 10)) ? { ...h, wind: 40, gust: 60 } : h)); return wx; };
+
+test('a spray job waits for the next good spray window, and says why', () => {
+  const d = lawn({ water: watered([0]), inputs: [iron(1, day(-21))] });
+  const now = jobs(d, windy(today, day(1)));
+  assert.equal(find(now.today, 'input'), undefined);
+  const j = find(now.next, 'input');
+  assert.equal(j.date, day(2)); assert.equal(j.detail, "Due now, but it's not spraying weather, so wait");
+  assert.equal(morningSummary(d, windy(today, day(1)), `${today}T07:00`, new Set()), null, 'no summary for a job that has to wait');
+  const none = find(jobs(d, windy(...Array.from({ length: 16 }, (_, i) => day(i)))).today, 'input');
+  assert.ok(none.held); assert.match(none.detail, /^Hold off: it's not spraying weather and there's no clear day yet/);
+});
+
+test('granular products and jobs moved by hand stay put in poor spraying weather', () => {
+  const feed = { ...iron(1, day(-21)), form: 'Granular', category: 'FERT_GRANULAR' };
+  assert.ok(find(jobs(lawn({ water: watered([0]), inputs: [feed] }), windy(today)).today, 'input'));
+  const d = E.setMarks(lawn({ water: watered([0]), inputs: [iron(1, day(-22))] }), ['input-1'], today, day(-1));
+  assert.match(find(jobs(d, windy(today)).today, 'input').detail, /Not spraying weather today/);
+});
+
+test('after the last spray window of the day the job moves to tomorrow', () => {
+  const d = lawn({ water: watered([0]), inputs: [iron(1, day(-21))] });
+  const j = find(lawnJobs(d, calm(), `${today}T22:00`).next, 'input');
+  assert.equal(j.date, day(1)); assert.equal(j.detail, "Due now, but today's spray windows have passed, so wait");
+});
+
+test('one disease warning per humid spell, however long, and the bin lasts until it ends', () => {
+  let d = { ...lawn({ water: watered([0]) }), settings: { ...E.DEFAULT_SETTINGS, weatherAlerts: false, diseaseOff: 'pythium,largepatch' } };
+  const humid = (t, from, to) => { const wx = weather(days, t); wx.hourly = wx.hourly.map(h => { const k = h.time.slice(0, 10); return { ...h, temp: 24, rh: k >= from && k <= to ? 92 : 30 }; }); return wx; };
+  const warn = t => lawnJobs(d, humid(t, day(0), day(50)), `${t}T07:00`).today.filter(j => j.icon === 'disease');
+  const seen = new Set(); let sent = 0;
+  for (let i = 0; i < 45; i++) {
+    const t = day(i), m = morningSummary({ ...d, water: watered([0]).map(w => ({ ...w, date: t })) }, humid(t, day(0), day(50)), `${t}T07:00`, seen);
+    if (m && /risk/.test(m.title)) sent++;
+    if (m) m.keys.forEach(k => seen.add(k));
+  }
+  assert.ok(sent >= 1 && sent <= 2, `sent ${sent}`);
+  const start = [...Array(10).keys()].map(day).find(t => warn(t).length);
+  d = E.setMarks(d, warn(start)[0].keys, '', start);
+  for (let i = 1; i <= 20; i++) assert.deepEqual(warn(E.addDays(start, i)), [], `day ${i}`);
+  // A dry fortnight ends the spell, so the next one warns again.
+  const later = day(40), wx = humid(later, day(36), day(60));
+  assert.equal(lawnJobs(d, wx, `${later}T07:00`).today.filter(j => j.icon === 'disease').length, 1);
+});
+
+test('the calendar, logs and gauge use the dates on the Today card', () => {
+  const wx = calm(), e = new E.Engine(wx, E.DEFAULT_SETTINGS, today);
+  let d = lawn({ water: watered([0]), inputs: [iron(1, day(-21))], primo: [pgr(2, day(-45))], plan: [{ id: 5, kind: 'WETTING', date: today, zoneId: 0, form: 'Liquid', category: 'WETTING' }] });
+  const zone = E.zoneList(d)[0], dates = () => jobDates(d, wx, `${today}T06:00`);
+  const due = () => duesOnCard(e.activeDues(E.forView(d, 0)), dates())[0], cyc = () => cycleOnCard(e.cycle(E.forZone(d, zone)), dates(), zone.id);
+  assert.equal(due().date, today); assert.equal(cyc().predicted, today); assert.equal(dates().get('plan-5').date, today);
+  d = E.setMarks(d, ['input-1', `pgr-2-z${zone.id}`, 'plan-5'], day(3), today);
+  assert.equal(due().date, day(3)); assert.ok(due().moved); assert.equal(cyc().predicted, day(3)); assert.equal(dates().get('plan-5').date, day(3));
+  d = E.setMarks(d, ['input-1', `pgr-2-z${zone.id}`, 'plan-5'], '', today);
+  assert.equal(due().date, day(21)); assert.ok(due().skipped); assert.ok(cyc().predicted > day(5)); assert.equal(dates().get('plan-5').date, null);
 });

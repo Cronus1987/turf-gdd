@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.ALL_ZONES
 import com.turfgdd.app.data.AppData
 import com.turfgdd.app.gdd.Engine
+import com.turfgdd.app.gdd.JobDate
+import com.turfgdd.app.gdd.cycle
+import com.turfgdd.app.gdd.dues
 import com.turfgdd.app.gdd.end
 import com.turfgdd.app.gdd.planDate
 import com.turfgdd.app.gdd.start
@@ -50,7 +53,8 @@ private val cMow = Color(0xFF2E7D32)
 private val cInput = Color(0xFFEF6C00)
 private val cWater = Color(0xFF0288D1)
 
-private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine): Map<LocalDate, List<CalEvent>> {
+/** [dates] = the days jobs are on, the same as on the Today card. */
+private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine, dates: Map<String, JobDate>): Map<LocalDate, List<CalEvent>> {
     val m = HashMap<LocalDate, MutableList<CalEvent>>()
     fun add(d: LocalDate, e: CalEvent) { m.getOrPut(d) { mutableListOf() } += e }
     fun zt(id: Long) = zoneTag(all, id)
@@ -59,9 +63,12 @@ private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine): M
     data.inputs.forEach { add(it.date.toDate(), CalEvent(cInput, "${it.product} ${num(it.rate, 3)} ${it.rateUnit}", false, it.photos, zt(it.zoneId))) }
     data.water.forEach { add(it.date.toDate(), CalEvent(cWater, "Irrigation ${num(it.mm)} mm", false, it.photos, zt(it.zoneId))) }
     // Predicted PGR reapply: one per zone in All areas, otherwise for the zone being viewed.
-    val pred = if (data.allAreas) all.zoneList().map { engine.cycle(all.forZone(it)) to it.id } else listOf(engine.cycle(data) to zoneId)
-    pred.forEach { (c, id) -> c.predicted?.let { if (!it.isBefore(engine.today)) add(it, CalEvent(cPrimo, "PGR reapply due (predicted)", true, zone = zt(id))) } }
-    engine.activeDues(data).forEach { d -> d.date?.let { add(it, CalEvent(cInput, "${d.entry.product} due", true, zone = zt(d.entry.zoneId))) } }
+    val pred = if (data.allAreas) all.zoneList() else listOf(all.zoneList().firstOrNull { it.id == zoneId } ?: all.currentZone())
+    pred.forEach { z ->
+        val c = dates.cycle(engine.cycle(all.forZone(z)), z.id)
+        c.predicted?.let { if (!it.isBefore(engine.today)) add(it, CalEvent(cPrimo, if (c.moved) "PGR reapply (moved here)" else "PGR reapply due (predicted)", true, zone = zt(z.id))) }
+    }
+    dates.dues(engine.activeDues(data)).forEach { d -> d.date?.let { add(it, CalEvent(cInput, "${d.due.entry.product} due", true, zone = zt(d.due.entry.zoneId))) } }
     // Season planner: items still to do (with Log it), and the PGR window opening and closing.
     data.plan.forEach { p ->
         val k = com.turfgdd.app.gdd.PlanKind.of(p.kind)
@@ -69,12 +76,22 @@ private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine): M
             add(p.start, CalEvent(cPrimo, "PGR window opens (planned)", true, zone = zt(p.zoneId)))
             add(p.end, CalEvent(cPrimo, "PGR window closes (planned)", true, zone = zt(p.zoneId)))
         } else {
-            val d = engine.planDate(p).date
-            if (com.turfgdd.app.gdd.matchEntry(p, data.inputs, d) == null)
+            val due = engine.planDate(p).date
+            val on = dates["plan-${p.id}"]
+            val d = if (on != null) on.date else due // no date = removed on the Today card
+            if (d != null && com.turfgdd.app.gdd.matchEntry(p, data.inputs, due) == null)
                 add(d, CalEvent(cInput, "Planned: ${k.label.lowercase()}" + (p.product.ifBlank { null }?.let { " ($it)" } ?: ""), true, zone = zt(p.zoneId), plan = p))
         }
     }
     return m
+}
+
+/** The days jobs are on, the same as on the Today card. */
+@Composable
+fun rememberJobDates(all: AppData): Map<String, JobDate> {
+    val wx by com.turfgdd.app.data.Repo.weather.collectAsState()
+    val hour = java.time.LocalTime.now().hour // spray windows pass during the day
+    return remember(all, wx, LocalDate.now(), hour) { com.turfgdd.app.gdd.Today.dates(all, wx) }
 }
 
 @Composable
@@ -82,7 +99,8 @@ fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLo
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val ym = YearMonth.parse(month)
     var selected by remember { mutableStateOf(engine.today) }
-    val ev = remember(data, all, zoneId, engine) { events(data, all, zoneId, engine) }
+    val dates = rememberJobDates(all)
+    val ev = remember(data, all, zoneId, engine, dates) { events(data, all, zoneId, engine, dates) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { month = ym.minusMonths(1).toString() }) { Icon(Icons.Filled.ChevronLeft, "Previous month") }

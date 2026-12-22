@@ -217,7 +217,7 @@ class EngineTest {
         assertEquals(com.turfgdd.app.gdd.Risk.HIGH, lvl("dollar"))
         assertFalse(r.any { it.disease.id == "brownpatch" })
         val a1 = com.turfgdd.app.gdd.Diseases.alerts(all, humid, today).first { it.key.startsWith("disease-pythium") }
-        val a2 = com.turfgdd.app.gdd.Diseases.alerts(all, humid, today.plusDays(1)).first { it.key.startsWith("disease-pythium") }
+        val a2 = com.turfgdd.app.gdd.Diseases.alerts(all, humid, today.plusDays(1), listOf(a1.key)).first { it.key.startsWith("disease-pythium") }
         assertEquals(a1.key, a2.key)
         val off = all.copy(settings = all.settings.copy(diseaseOff = "pythium"))
         assertFalse(com.turfgdd.app.gdd.Diseases.risk(off, humid, today).any { it.disease.id == "pythium" })

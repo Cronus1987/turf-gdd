@@ -20,14 +20,16 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 export function StressCard({ engine, data }) {
   const s = data.settings, today = engine.today;
   const days = Stress.forecast(engine, s);
-  if (!days.length) return html`<${Card} title="Stress watch" icon="thermometer">
+  if (!days.length) return html`<${Card} title="Stress watch" icon="thermometer" fold="stress" folded summary="No heat or frost stress in the forecast">
     <div class="row"><${Icon} name="check" style="color:var(--primary)" /><span>No heat or frost stress in the forecast</span></div><//>`;
   const e = engine.forSettings(s);
   const dn = d => (d === today ? 'Today' : fmt.pretty(d));
   // Herbicide-only hot days are common in summer, so they share one line.
   const herbOnly = days.filter(d => d.holds.length === 1 && d.holds[0] === Hold.HERBICIDE);
   const major = days.filter(d => !herbOnly.includes(d));
-  return html`<${Card} title="Stress watch" icon="thermometer">
+  const summary = major.length ? `${dn(major[0].date)}: ${Stress.why(major[0])}${major.length > 1 ? `, and ${major.length - 1} more ${major.length === 2 ? 'day' : 'days'}` : ''}`
+    : `Too hot for herbicide on ${herbOnly.length} ${herbOnly.length === 1 ? 'day' : 'days'}`;
+  return html`<${Card} title="Stress watch" icon="thermometer" fold="stress" folded summary=${summary}>
     ${major.slice(0, 5).map(d => { const [ic, col] = stressIcon(d); return html`<div class="list-item stress-day">
       <${Icon} name=${ic} style=${{ color: col }} />
       <div class="grow"><div class="strong">${dn(d.date)}</div><div class="tiny muted">Hold ${Stress.list(d.holds)}</div></div>

@@ -40,6 +40,24 @@ data class Job(
     val log: JobLog = JobLog(),
 )
 
+/**
+ * The day a PGR, product or planner job is on. [date] is null for a planner item that was removed; [due] = the product's
+ * reminder after a removal.
+ */
+data class JobDate(val date: LocalDate?, val moved: Boolean, val skipped: Boolean, val due: Due? = null)
+
+/** An open reminder with the date the Today card gives it. [was] = the date before that. */
+data class CardDue(val due: Due, val date: LocalDate?, val was: LocalDate?, val moved: Boolean = false, val skipped: Boolean = false)
+
+/** A zone's PGR cycle with the next date the Today card gives it. */
+data class CardCycle(val cycle: Cycle, val predicted: LocalDate?, val moved: Boolean = false, val skipped: Boolean = false)
+
+fun Map<String, JobDate>.cycle(c: Cycle, zoneId: Long): CardCycle =
+    c.last?.let { this["pgr-${it.id}-z$zoneId"] }?.let { CardCycle(c, it.date, it.moved, it.skipped) } ?: CardCycle(c, c.predicted)
+
+fun Map<String, JobDate>.dues(l: List<Due>): List<CardDue> =
+    l.map { d -> this["input-${d.entry.id}"]?.let { j -> (j.due ?: d).let { CardDue(it, j.date, it.date, j.moved, j.skipped) } } ?: CardDue(d, d.date, d.date) }
+
 /** Jobs to do today (warnings last), jobs for the next 7 days, and whether PGR is paused for the season. */
 data class Jobs(val today: List<Job>, val next: List<Job>, val paused: Boolean)
 
@@ -51,20 +69,22 @@ data class Summary(val title: String, val body: String, val keys: List<String>)
  * The Today card and the morning summary: every job on the lawn in one list, with the ones that were moved or removed
  * taken into account. Same rules as web/js/today.js.
  */
-class Today private constructor(private val all: AppData, private val wx: WeatherCache?, now: LocalDateTime) {
+class Today private constructor(private val all: AppData, private val wx: WeatherCache?, now: LocalDateTime, private val sent: Set<String> = emptySet()) {
     companion object {
         private const val AHEAD = 7L
         private val pretty = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
         private val short = DateTimeFormatter.ofPattern("EEE d", Locale.ENGLISH)
 
         fun jobs(all: AppData, wx: WeatherCache?, now: LocalDateTime = LocalDateTime.now()): Jobs = Today(all, wx, now).jobs()
+        /** The day each PGR, product and planner job is on, by its key, for the other screens. */
+        fun dates(all: AppData, wx: WeatherCache?, now: LocalDateTime = LocalDateTime.now()): Map<String, JobDate> = Today(all, wx, now).dates()
         fun moveOptions(all: AppData, wx: WeatherCache?, job: Job, now: LocalDateTime = LocalDateTime.now()): List<MoveOption> = Today(all, wx, now).options(job)
 
         /**
          * The one notification of the day, or null when there is nothing to do. [notified] = keys already sent, so a warning
          * or stock alert that lasts several days doesn't send a summary by itself every morning.
          */
-        fun summary(all: AppData, wx: WeatherCache?, notified: Set<String>, now: LocalDateTime = LocalDateTime.now()): Summary? = Today(all, wx, now).summary(notified)
+        fun summary(all: AppData, wx: WeatherCache?, notified: Set<String>, now: LocalDateTime = LocalDateTime.now()): Summary? = Today(all, wx, now, notified).summary(notified)
     }
 
     private val s = all.settings
@@ -80,7 +100,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
         val kind: JobKind, val keys: List<String>, val due: LocalDate, val zones: List<Long>, val name: String,
         val hold: Hold? = null, val spray: Boolean = false, val showLate: Boolean = false, val stock: String? = null,
         val todayNote: String? = null, val nextNote: String? = null, val height: Double? = null, val mm: Int = 0,
-        val window: Boolean = false, val zoneId: Long? = null, val entry: InputEntry? = null, val item: PlanItem? = null,
+        val window: Boolean = false, val reminder: Due? = null, val zoneId: Long? = null, val entry: InputEntry? = null, val item: PlanItem? = null,
     )
 
     /** A job on its day, before zones are joined and the title is written. */
@@ -89,7 +109,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
         val moved: Boolean, val waitDue: LocalDate?, val held: Boolean, val late: Boolean,
     )
 
-    private class Wait(val day: StressDay, val date: LocalDate?)
+    private class Wait(val why: String, val date: LocalDate?)
 
     private fun listOfNames(l: List<String>) = if (l.size <= 1) l.joinToString() else l.dropLast(1).joinToString(", ") + " and " + l.last()
     private fun sentences(parts: List<String?>): String {
@@ -104,15 +124,24 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
     private fun clash(h: Hold?, zones: List<Long>, d: LocalDate): StressDay? =
         if (h == null) null else zones.firstNotNullOfOrNull { Stress.clash(h, d, stress.getValue(it)) }
 
-    /** The stress day that holds a job due on [from], and the first clear day (null = none in the forecast). */
-    private fun wait(h: Hold, zones: List<Long>, from: LocalDate): Wait? {
-        val c = clash(h, zones, from) ?: return null
+    /** Whether every spray window left on a day is poor (or today's have passed). Days without hourly weather count as fine. */
+    private fun noSpray(d: LocalDate): Boolean = windows.filter { it.date == d }.let { w -> w.isNotEmpty() && w.none { !it.passed && it.light != Light.RED } }
+
+    /** Why a job due on [from] has to wait (a stress day or the spraying weather), and the first day that suits (null = none in the forecast). */
+    private fun wait(h: Hold?, spray: Boolean, zones: List<Long>, from: LocalDate): Wait? {
+        val c = clash(h, zones, from)
+        if (c == null && !(spray && noSpray(from))) return null
+        val why = when {
+            c != null -> why(c)
+            windows.any { it.date == from && !it.passed } -> "it's not spraying weather"
+            else -> "today's spray windows have passed"
+        }
         var d = from
         while (clearUntil != null && !d.isAfter(clearUntil)) {
-            if (clash(h, zones, d) == null) return Wait(c, d)
+            if (clash(h, zones, d) == null && !(spray && noSpray(d))) return Wait(why, d)
             d = d.plusDays(1)
         }
-        return Wait(c, null)
+        return Wait(why, null)
     }
 
     /** Whether today suits spraying a liquid, or when to try instead. */
@@ -133,21 +162,21 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
         else -> "Only ${fmtAmount(low.left, low.product.packUnit)} left and this needs ${fmtAmount(low.need, low.product.packUnit)}"
     }
 
-    /** Works out the day a job belongs on from when it is due, a move and the heat and frost forecast. */
+    /** Works out the day a job belongs on from when it is due, a move, the heat and frost forecast and the spraying weather. */
     private fun place(r: Raw): Placed {
         val mark = all.markFor(r.keys.first())
         val moved = mark != null && mark.date.isNotBlank() && r.kind != JobKind.WATER
         val due = if (moved) date(mark!!.date) else r.due
         val from = maxOf(due, today)
         val clash = if (moved) clash(r.hold, r.zones, from) else null
-        val w = if (r.hold != null && !moved) wait(r.hold, r.zones, from) else null
+        val w = if (moved) null else wait(r.hold, r.spray, r.zones, from)
         val day = w?.date ?: from
         val isToday = day == today
         val notes = ArrayList<String?>()
         if (moved) notes += "Moved from ${date(mark!!.on).format(short)}"
         if (clash != null) notes += why(clash).capital()
-        if (w != null) notes += if (w.date != null) "Due ${if (!due.isAfter(today)) "now" else due.format(short)}, but ${why(w.day)}, so wait"
-            else "Hold off: ${why(w.day)} and there's no clear day yet"
+        if (w != null) notes += if (w.date != null) "Due ${if (!due.isAfter(today)) "now" else due.format(short)}, but ${w.why}, so wait"
+            else "Hold off: ${w.why} and there's no clear day yet"
         else if (!moved && due.isBefore(today) && r.showLate) notes += "Due since ${due.format(pretty)}"
         if (isToday && w == null && r.spray) notes += sprayNote()
         notes += if (isToday) r.todayNote else r.nextNote
@@ -176,7 +205,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
         fun stockFor(entry: InputEntry) = stockNote(runningLow(all, listOf(entry)).firstOrNull { it.product.id == entry.productId })
         val dues = e.activeDues(all.forView(ALL_ZONES)).map { d ->
             val m = all.markFor("input-${d.entry.id}")
-            if (m != null && m.date.isBlank()) d.copy(date = e.due(d.entry.copy(date = m.on))!!.date) else d
+            if (m != null && m.date.isBlank()) e.due(d.entry.copy(date = m.on), d.entry)!! else d
         }
         val oldest = today.minusDays(14)
         val planned = e.planDues(all, 14, 400).filter { p ->
@@ -188,7 +217,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             val due = d.date ?: continue
             out += Raw(JobKind.INPUT, listOfNotNull("input-${d.entry.id}", plan?.let { "plan-${it.item.id}" }), due, covered(d.entry.zoneId), d.entry.product,
                 Stress.holdOf(d.entry.category, d.entry.form), d.entry.form == InputForm.LIQUID, showLate = true, stock = stockFor(d.entry),
-                zoneId = d.entry.zoneId, entry = d.entry, item = plan?.item)
+                reminder = d, zoneId = d.entry.zoneId, entry = d.entry, item = plan?.item)
         }
         for (p in rest) {
             val it = p.item
@@ -292,7 +321,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             if (rain != null && rain >= 10 && jobs.any { it.kind == JobKind.PGR && !it.date.isAfter(today.plusDays(3)) })
                 add("rain-${t.date}", "Heavy rain tomorrow", "${Math.round(rain)} mm is forecast. PGR is due, so time it around the rain.", WarnIcon.RAIN)
         }
-        if (s.diseaseAlerts) for (a in Diseases.alerts(all, wx, today))
+        if (s.diseaseAlerts) for (a in Diseases.alerts(all, wx, today, sent))
             if (all.markFor(a.key) == null) add(a.key, a.title, a.todo, WarnIcon.DISEASE, a.why)
         return out
     }
@@ -303,6 +332,18 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             .sortedWith(compareBy({ it.date }, { it.kind.ordinal }))
         val next = list.filter { it.date.isAfter(today) && (!it.date.isAfter(today.plusDays(AHEAD)) || it.moved || it.late) }
         return Jobs(list.filter { it.date == today } + warnings(list), next, paused)
+    }
+
+    private fun dates(): Map<String, JobDate> {
+        val out = HashMap<String, JobDate>()
+        all.marks.filter { it.date.isBlank() && it.key.startsWith("plan-") }.forEach { out[it.key] = JobDate(null, moved = false, skipped = true) }
+        val pgr = pgrJobs()
+        for (r in pgr + inputJobs(pgr)) {
+            val j = place(r)
+            val d = JobDate(j.date, j.moved, all.markFor(r.keys.first())?.date?.isBlank() == true, r.reminder)
+            r.keys.forEach { out[it] = d }
+        }
+        return out
     }
 
     /** Up to three later days for a job, with the weather that matters for it. */

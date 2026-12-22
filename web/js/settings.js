@@ -16,7 +16,7 @@ function SyncCard() {
   const { session, sync } = state;
   const [dlg, setDlg] = useState(null);
   const close = () => setDlg(null);
-  return html`<${Card} title="Account & sync" icon="cloud">
+  return html`<${Card} title="Account & sync" fold="set-account" icon="cloud">
     <div class="row"><div class="grow"><div>${session.user.email}</div>
       <div class="small muted">${sync.status === 'syncing' ? 'Syncing…' : sync.status === 'error' ? `Sync problem: ${sync.error}` : sync.at ? `Synced ${new Date(sync.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'}</div></div>
       ${sync.status === 'syncing' ? html`<div class="spin"></div>` : html`<${Icon} name=${sync.status === 'error' ? 'cloud-off' : 'check'} style=${{ color: sync.status === 'error' ? 'var(--danger)' : 'var(--primary)' }} />`}</div>
@@ -46,7 +46,7 @@ function LibraryCard() {
     setBusy(false);
   };
   const when = libraryAt ? new Date(libraryAt).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : null;
-  return html`<${Card} title="Shared product library" icon="users">
+  return html`<${Card} title="Shared product library" fold="set-library" folded summary=${'Products everyone using Turf Pilot can pick'} icon="users">
     <div>${library.length ? `${library.length} products shared with everyone using Turf Pilot` : 'The shared library is empty.'}</div>
     <div class="small muted">${libraryError ? html`<span style="color:var(--danger)">Couldn't load it: ${libraryError}</span>` : when ? `Checked ${when}` : 'Not loaded yet'}</div>
     <p class="small muted">Library products show in Logs > Products and when you log an input. Their rates come from the brands' websites, so the app asks you to check the label every time one is picked. Copy one to your products to change its rate or price.</p>
@@ -116,7 +116,7 @@ function PushCard({ s }) {
   useEffect(refresh, []);
   const act = async (f, msg) => { setBusy(true); try { await f(); if (msg) toast(msg); } catch (e) { toast(e.message || String(e)); } setBusy(false); refresh(); };
   const supported = pushSupported();
-  return html`<${Card} title="Notifications on this device" icon="bell">
+  return html`<${Card} title="Notifications on this device" fold="set-push" folded summary=${sub ? `On, summary at ${fmtMin(s.notifyHour * 60)}` : sub === null ? 'Off' : ''} icon="bell">
     ${!supported ? html`<p class="small">${isIos() && !isStandalone() ? 'To get reminders on this iPad, add Turf Pilot to your Home Screen (Share, then Add to Home Screen) and open it from there.' : 'This browser does not support notifications.'}</p>`
       : html`<p class="small muted">One summary each morning at your daily check time, with the day's jobs and any warnings. Nothing is sent on a day with nothing to do. It works even when the app is closed, and your phone sends its own.</p>
       <div class="row wrap">
@@ -163,7 +163,7 @@ function LocationCard({ s, onLocationChanged }) {
     catch (e) { setErr(e.message); }
     setBusy(null);
   };
-  return html`<${Card} title="Location" icon="map-pin">
+  return html`<${Card} title="Location" fold="set-location" folded summary=${s.locationName} icon="map-pin">
     <div class="row" style="align-items:flex-end">
       <div class="grow"><label class="field"><span>Search for your town or suburb</span>
         <input type="search" enterkeyhint="search" value=${q} placeholder="e.g. Dubbo or 2830" autocomplete="off"
@@ -185,6 +185,11 @@ function LocationCard({ s, onLocationChanged }) {
   <//>`;
 }
 
+/** What a restore does, with how many logs made since the backup would go. */
+export function restoreText(now, backup, synced) {
+  const lost = ['primo', 'mows', 'inputs', 'water'].reduce((n, k) => { const ids = new Set((backup[k] || []).map(e => e.id)); return n + (now[k] || []).filter(e => !ids.has(e.id)).length; }, 0);
+  return `This replaces all current logs and settings with the backup.${lost ? ` ${lost} ${lost === 1 ? "log that isn't" : "logs that aren't"} in the backup will be deleted.` : ''}${synced ? ' The change syncs to your account and your other devices.' : ''}`;
+}
 const zoneGrassLabel = (z, lawn) => (!z.modelPreset ? `Lawn default (${presetOf(lawn.modelPreset).short})`
   : (m => `${presetOf(z.modelPreset).short} · base ${num(m.baseTempC)}°C, ${num(m.reapplyGdd)} GDD`)(zoneModel(lawn, z)));
 
@@ -208,7 +213,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
     ${state.session && html`<${LibraryCard} />`}
     <${PushCard} s=${s} />
     <${LocationCard} s=${s} onLocationChanged=${onLocationChanged} />
-    <${Card} title="GDD model" icon="flask-conical">
+    <${Card} title="GDD model" fold="set-model" folded summary=${`${preset.short}, reapply at ${num(s.reapplyGdd)} GDD`} icon="flask-conical">
       ${multiZone(data) && html`<p class="small muted">This is the lawn default. Give a zone its own grass under Lawn zones.</p>`}
       <${Select} label="Grass type" options=${MODEL_PRESETS} value=${preset} display=${p => p.label}
         onChange=${p => setS(x => (p.id === 'custom' ? { ...x, modelPreset: p.id } : { ...x, modelPreset: p.id, baseTempC: p.base, reapplyGdd: p.threshold }))} />
@@ -218,20 +223,20 @@ export function SettingsScreen({ data, onLocationChanged }) {
       <div class="mt"><${SettingNumber} label="Early warning at" value=${s.warnPercent} suffix="% of interval" min=${50} max=${100} decimal=${false} onSet=${v => setS(x => ({ ...x, warnPercent: Math.round(v) }))} /></div>
       <p class="tiny muted">Daily GDD = max(0, (max temp + min temp) ÷ 2 − base). Summed from the day of application.</p>
     <//>
-    <${Card} title="Lawn zones" icon="layers" action=${html`<button class="btn text" onClick=${() => setZone({ id: 0, name: '', areaM2: 50 })}>Add</button>`}>
+    <${Card} title="Lawn zones" fold="set-zones" folded summary=${zoneList(data).map(z => z.name).join(', ')} icon="layers" action=${html`<button class="btn text" onClick=${() => setZone({ id: 0, name: '', areaM2: 50 })}>Add</button>`}>
       <p class="small muted">Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, grass type, PGR cycle, watering plan and logs. Entries logged to "All zones" count for every zone.</p>
       ${zoneList(data).map(z => html`<div class="list-item"><div class="grow"><div>${z.name}</div><div class="small muted">${num(z.areaM2)} m²${multiZone(data) ? ' · ' + zoneGrassLabel(z, s) : ''} · ${soilOf(z.soil).label} soil${z.sprinklerMmHr > 0 ? ` · ${num(z.sprinklerMmHr, 1)} mm/h` : ''}</div></div>
         <button class="iconbtn" onClick=${() => setZone(z)}><${Icon} name="pencil" /></button>
         ${zoneList(data).length > 1 && html`<button class="iconbtn" aria-label="Delete zone" onClick=${() => setDelZone(z)}><${Icon} name="trash-2" /></button>`}</div>`)}
     <//>
-    <${Card} title="Nitrogen budget" icon="leaf">
+    <${Card} title="Nitrogen budget" fold="set-nitrogen" folded summary=${`${num(s.nTargetKgPer100m2 > 0 ? s.nTargetKgPer100m2 : DEFAULT_N_TARGET)} kg N/100 m² a year`} icon="leaf">
       <${SettingNumber} label="Yearly target" value=${s.nTargetKgPer100m2} suffix="kg N / 100 m²" min=${0} max=${10}
         supporting=${`0 = default ${num(DEFAULT_N_TARGET)} kg (Lawn Solutions Australia's maximum for TifTuf)`} onSet=${v => setS(x => ({ ...x, nTargetKgPer100m2: v }))} />
       <div class="mt"><${Select} label="Season starts" options=${[...Array(13).keys()]} value=${s.nSeasonStartMonth} display=${m => (m ? fmt.month(m) : `Same as the planner (${fmt.month(plannerMonth(s.latitude))})`)} onChange=${v => setS(x => ({ ...x, nSeasonStartMonth: v }))} /></div>
       ${nSeasonMonth(s) !== plannerMonth(s.latitude) && html`<p class="small muted">Your nitrogen year starts in ${fmt.month(nSeasonMonth(s))}, but the season planner starts in ${fmt.month(plannerMonth(s.latitude))}, so their nitrogen totals won't line up.</p>
         <button class="btn text" onClick=${() => setS(x => ({ ...x, nSeasonStartMonth: 0 }))}>Match the planner</button>`}
     <//>
-    <${Card} title="Heat and frost stress" icon="thermometer">
+    <${Card} title="Heat and frost stress" fold="set-stress" folded summary=${s.stressAlerts ? `Hold PGR from ${num(s.pgrHeatC)}°C, frost at ${num(s.frostC)}°C` : 'Off'} icon="thermometer">
       <${Switch} title="Stress watch" sub="Home card, forecast markers, log warnings and notifications" checked=${s.stressAlerts} onChange=${v => setS(x => ({ ...x, stressAlerts: v }))} />
       ${s.stressAlerts && html`<div class="col mt">
         <${SettingNumber} label="Hold herbicide from" value=${s.herbHeatC} suffix="°C high" min=${20} max=${50} onSet=${v => setS(x => ({ ...x, herbHeatC: v }))} />
@@ -242,7 +247,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
       </div>
       <p class="tiny muted">Counts the day you apply and the 2 days after. Zones with a cool-season grass hold 4°C lower.</p>`}
     <//>
-    <${Card} title="Lawn & product" icon="sprout"><div class="col">
+    <${Card} title="Lawn & product" fold="set-lawn" folded summary=${'PGR rate, price and cut height'} icon="sprout"><div class="col">
       <${SettingNumber} label="Usual PGR rate" value=${s.defaultRateMl} suffix="mL/100 m²" supporting="Pre-fills new applications. 0 = use last rate" min=${0} onSet=${v => setS(x => ({ ...x, defaultRateMl: v }))} />
       <${SettingNumber} label="Product concentration" value=${s.primoConcGPerL} suffix="g/L TE" min=${1} onSet=${v => setS(x => ({ ...x, primoConcGPerL: v }))} />
       <${SettingNumber} label="PGR price" value=${s.primoPricePerL} suffix="$ per litre" supporting="Optional, for season cost. 0 = off" min=${0} onSet=${v => setS(x => ({ ...x, primoPricePerL: v }))} />
@@ -250,7 +255,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
         supporting=${`For the mowing guide. 0 = ${mp.grass.toLowerCase()} guide (${mp.defaultMm} mm, range ${mowRangeText(mp)})${multiZone(data) ? '. Zones can have their own.' : ''}`}
         onSet=${v => setS(x => ({ ...x, mowHeightMm: v }))} />`; })()}
     </div><//>
-    <${Card} title="Spray windows" icon="wind">
+    <${Card} title="Spray windows" fold="set-spray" folded summary=${`${fmtMin(s.amStartMin)}–${fmtMin(s.amEndMin)} and ${fmtMin(s.pmStartMin)}–${fmtMin(s.pmEndMin)}, wind up to ${num(s.maxWindKmh)} km/h`} icon="wind">
       <p class="small muted">When you usually spray liquids. The traffic light on the home screen rates these times.</p>
       <div class="row top"><${Select} label="Morning from" options=${times} value=${s.amStartMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, amStartMin: v }))} />
         <${Select} label="to" options=${times} value=${s.amEndMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, amEndMin: v }))} /></div>
@@ -258,7 +263,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
         <${Select} label="to" options=${times} value=${s.pmEndMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, pmEndMin: v }))} /></div>
       <div class="mt"><${SettingNumber} label="Max wind speed" value=${s.maxWindKmh} suffix="km/h" supporting="Red above this; amber above 75% of it, or when gusty" min=${5} max=${60} onSet=${v => setS(x => ({ ...x, maxWindKmh: v }))} /></div>
     <//>
-    <${Card} title="Disease risk" icon="triangle-alert">
+    <${Card} title="Disease risk" fold="set-disease" folded summary=${s.diseaseAlerts ? `Alerts on, dollar spot at ${num(s.dollarSpotPct)}%` : 'Alerts off'} icon="triangle-alert">
       <p class="small muted">The Home card rates fungal disease risk from humidity and temperature. Brown patch shows for cool-season grass and large patch for warm-season grass.</p>
       ${DISEASES.map(dz => { const off = String(s.diseaseOff || '').split(',').filter(Boolean); return html`<${Switch} title=${dz.name} checked=${!off.includes(dz.id)}
         onChange=${v => setS(x => { const o = String(x.diseaseOff || '').split(',').filter(id => id && id !== dz.id); return { ...x, diseaseOff: (v ? o : [...o, dz.id]).join(',') }; })} />`; })}
@@ -266,17 +271,17 @@ export function SettingsScreen({ data, onLocationChanged }) {
         supporting=${`Smith-Kerns model. ${DEFAULT_DOLLAR_SPOT_PCT}% is the published threshold; lower warns earlier`} onSet=${v => setS(x => ({ ...x, dollarSpotPct: Math.round(v) }))} /></div>
       <${Switch} title="Disease risk alerts" sub="A notification when a disease turns high within the next 3 days" checked=${s.diseaseAlerts} onChange=${v => setS(x => ({ ...x, diseaseAlerts: v }))} />
     <//>
-    <${Card} title="Trends & appearance" icon="palette">
+    <${Card} title="Trends & appearance" fold="set-look" folded summary=${`Theme: ${['System', 'Light', 'Dark'][s.themeMode] || 'System'}`} icon="palette">
       <${Select} label="Default trend range" options=${TREND_RANGES.map(r => r[0])} value=${s.defaultTrendDays} display=${d => (TREND_RANGES.find(r => r[0] === d) || [0, `${d} d`])[1]} onChange=${v => setS(x => ({ ...x, defaultTrendDays: v }))} />
       <div class="mt label muted mb">Theme on this device</div>
       <${Segments} options=${[0, 1, 2]} value=${s.themeMode} labels=${v => ['System', 'Light', 'Dark'][v]} onChange=${v => setS(x => ({ ...x, themeMode: v }))} />
     <//>
-    <${Card} title="Backup" icon="hard-drive-download">
+    <${Card} title="Backup" fold="set-backup" folded summary=${'Export or restore your logs'} icon="hard-drive-download">
       <p class="small muted">Your data is kept in the cloud when signed in. You can also save a .json copy (the Android app can restore it too), or restore one here.</p>
       <div class="row wrap"><button class="btn" onClick=${exportJson}><${Icon} name="upload" />Export</button>
         <label class="btn outline"><${Icon} name="download" />Restore<input type="file" accept="application/json,.json" style="display:none" onChange=${importJson} /></label></div>
     <//>
-    <${Card} title="About the model" icon="info">
+    <${Card} title="About the model" fold="set-about" folded summary=${'Where the numbers come from'} icon="info">
       <p class="small">Turf Pilot tracks growing degree days (GDD) since each plant growth regulator (PGR) application, such as trinexapac-ethyl (Primo Maxx), and predicts when regulation wears off, using research from Auburn University and the University of Wisconsin (Kreuser & Soldat).</p>
       <p class="small">Published GDD models exist only for couch/bermuda and for cool-season greens grasses (bentgrass and Poa: base 0°C, 200 GDD). Buffalo, zoysia and kikuyu have no GDD study, so they use the couch model. Ryegrass and tall fescue use the cool-season model. Kentucky bluegrass has been studied but needs a different threshold, so 200 GDD is a starting point. Cool-season grasses also use a cool-season growth potential curve (best at 20°C).</p>
       <div class="col small"><a href="https://etd.auburn.edu/handle/10415/6777" target="_blank" rel="noopener">Auburn University GDD study</a>
@@ -292,7 +297,7 @@ export function SettingsScreen({ data, onLocationChanged }) {
     }} />`}
     ${delZone && html`<${Confirm} title=${`Delete ${delZone.name}?`} okText="Delete" text="Its logs stay in your history under All areas, but no longer count for your other zones. Anything planned just for this zone is deleted."
       onOk=${() => update(d => removeZone(d, delZone.id))} onClose=${() => setDelZone(null)} />`}
-    ${pending && html`<${Confirm} title="Restore backup?" text="This replaces all current logs and settings with the backup, and the change syncs to your other devices." okText="Restore"
+    ${pending && html`<${Confirm} title="Restore backup?" text=${restoreText(data, pending, !!state.session)} okText="Restore"
       onOk=${() => { update(() => normalise(pending)); toast('Backup restored'); }} onClose=${() => setPending(null)} />`}
   </div>`;
 }

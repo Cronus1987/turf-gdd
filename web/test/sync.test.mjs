@@ -19,11 +19,11 @@ let cloud = [], clock = Date.parse('2026-12-22T00:00:00Z'), onPull = null;
 const stamp = () => new Date(clock += 60000).toISOString();
 const put = (kind, id, data, deleted = false) => { cloud = cloud.filter(r => r.kind !== kind || r.id !== String(id)); cloud.push({ kind, id: String(id), data, deleted, updated_at: stamp() }); };
 const query = table => {
-  let since = '';
-  const q = { select: () => q, order: () => q, range: () => q, gt: (_, v) => { since = v; return q; },
+  let since = '', from = 0, to = 1e9, floor = '';
+  const q = { select: () => q, order: () => q, range: (a, b) => { from = a; to = b; return q; }, gte: (_, v) => { floor = v; return q; }, gt: (_, v) => { since = v; return q; },
     upsert: async rows => { rows.forEach(r => put(r.kind, r.id, structuredClone(r.data), r.deleted)); return {}; },
     then: (ok, no) => (async () => {
-      const data = table === 'records' ? structuredClone(cloud.filter(r => r.updated_at > since)) : [];
+      const data = table === 'records' ? structuredClone(cloud.filter(r => r.updated_at > since && r.updated_at >= floor).sort((a, b) => (a.updated_at < b.updated_at ? -1 : 1)).slice(from, to + 1)) : [];
       if (table === 'records' && onPull) { const f = onPull; onPull = null; await new Promise(r => setTimeout(r, 5)); f(); }
       return { data };
     })().then(ok, no) };
@@ -93,6 +93,16 @@ test('a log edited here since the last sync still wins after the update', async 
   store.update(d => ({ ...d, mows: [{ ...mow(1), heightMm: 25 }] }));
   await sync();
   assert.equal(cloud.find(r => r.kind === 'mow').data.heightMm, 25);
+});
+
+test('a record edited while a long download is running is not missed, and nor is any other', async () => {
+  await start();
+  for (let i = 1; i <= 2500; i++) put('mow', i, mow(i));
+  stores.kv.clear(); store.set({ session: { user: { id: `u${++user}` } }, data: E.emptyData() });
+  onPull = () => put('mow', 5, { ...mow(5), heightMm: 30 });
+  await sync();
+  assert.equal(new Set(store.state.data.mows.map(m => m.id)).size, 2500);
+  assert.equal(store.state.data.mows.find(m => m.id === 5).heightMm, 30);
 });
 
 test('a deletion made on the other device is applied', async () => {

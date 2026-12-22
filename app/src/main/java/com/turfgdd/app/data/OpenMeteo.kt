@@ -69,7 +69,7 @@ object OpenMeteo {
         val days = parseDaily(root)
         val soilByDay = HashMap<String, MutableList<Double>>()
         val hours = ArrayList<HourWx>()
-        val cutoff = java.time.LocalDate.now().minusDays(7).toString()
+        val cutoff = java.time.LocalDate.now().minusDays(com.turfgdd.app.gdd.Diseases.HOURLY_BACK.toLong()).toString()
         root["hourly"]?.jsonObject?.let { h ->
             val t = h.strArr("time"); val s = h.arr("soil_temperature_6cm")
             t.indices.forEach { i -> s.getOrNull(i)?.let { v -> soilByDay.getOrPut(t[i].take(10)) { mutableListOf() }.add(v) } }

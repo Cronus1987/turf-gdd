@@ -88,28 +88,25 @@ private fun WindyWebView(url: String, modifier: Modifier) {
 @Composable
 fun RadarCard(lat: Double, lon: Double, place: String) {
     var full by remember { mutableStateOf(false) }
+    val fold = Fold("radar", "Tap to open the live map")
+    var open by rememberFold(fold)
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // Not a SectionCard: a Card clips its content on a graphics layer, which hides the WebView's
     // map layers again. A shaped background looks the same without clipping.
     Column(
         Modifier.fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(24.dp))
-            .padding(16.dp),
+            .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(24.dp)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Radar, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Rain radar", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            IconButton(onClick = { full = true }) { Icon(Icons.Filled.Fullscreen, "Full screen") }
+        FoldHeading("Rain radar", Icons.Filled.Radar, { IconButton(onClick = { full = true }) { Icon(Icons.Filled.Fullscreen, "Full screen") } }, fold, open) { open = !open }
+        if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().height(300.dp)) {
+                val zoom = radarZoom(lat, minOf(maxWidth.value, maxHeight.value))
+                WindyWebView(windyRadarUrl(lat, lon, zoom), Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Live radar from Windy, centred on $place (about 250 km each way). Press play to see the last few hours.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(12.dp))
-        BoxWithConstraints(Modifier.fillMaxWidth().height(300.dp)) {
-            val zoom = radarZoom(lat, minOf(maxWidth.value, maxHeight.value))
-            WindyWebView(windyRadarUrl(lat, lon, zoom), Modifier.fillMaxSize())
-        }
-        Spacer(Modifier.height(6.dp))
-        Text("Live radar from Windy, centred on $place (about 250 km each way). Press play to see the last few hours.",
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (full) {
         Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {

@@ -334,17 +334,22 @@ object Cloud {
 
         // 1. pull. After an update that syncs new things, read everything again: the old version skipped those records.
         val since = st.cursor?.takeIf { !upgraded }?.let { java.time.Instant.parse(normaliseTs(it)).minusSeconds(5).toString() }
-        var offset = 0
+        // Each page starts at the time the last one ended (a row on the join comes twice, which is harmless). Counting rows
+        // instead would skip one whenever a record is saved while this runs, because it moves to the end.
+        var at = since
+        var skip = 0
         val pulled = ArrayList<JsonObject>()
         while (true) {
-            var q = "/rest/v1/records?select=kind,id,data,deleted,updated_at&order=updated_at.asc&offset=$offset&limit=1000"
-            if (since != null) q += "&updated_at=gt.${URLEncoder.encode(since, "UTF-8")}"
+            var q = "/rest/v1/records?select=kind,id,data,deleted,updated_at&order=updated_at.asc,kind.asc,id.asc&offset=$skip&limit=1000"
+            if (at != null) q += "&updated_at=gte.${URLEncoder.encode(at, "UTF-8")}"
             val r = http("GET", q, token = tok)
             if (r.code !in 200..299) error(errorText(r))
             val rows = json.parseToJsonElement(r.text) as JsonArray
             rows.forEach { pulled += it.jsonObject }
             if (rows.size < 1000) break
-            offset += 1000
+            val end = rows.last().jsonObject.getValue("updated_at").jsonPrimitive.content
+            skip = if (end == at) skip + 1000 else 0 // a whole page saved at the same moment
+            at = end
         }
         if (pulled.isNotEmpty()) {
             applying = true

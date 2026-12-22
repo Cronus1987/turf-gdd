@@ -47,6 +47,7 @@ fun PlannerView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLog
     var seasonStr by rememberSaveable { mutableStateOf(seasonStart(engine.today, lat).toString()) }
     val season = LocalDate.parse(seasonStr)
     val items = remember(data.plan, season) { itemsInSeason(data.plan, season) }
+    val dates = rememberJobDates(all)
     var editing by remember { mutableStateOf<PlanItem?>(null) }
     var adding by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<PlanItem?>(null) }
@@ -109,7 +110,7 @@ fun PlannerView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLog
                             modifier = Modifier.padding(start = 4.dp, top = 8.dp))
                     }
                     items(list, key = { it.id }) { p ->
-                        PlanCard(p, data, all, engine, onClick = { editing = p }, onDelete = { toDelete = p }, onLog = { onLog(p) })
+                        PlanCard(p, dates["plan-${p.id}"], data, all, engine, onClick = { editing = p }, onDelete = { toDelete = p }, onLog = { onLog(p) })
                     }
                 }
                 item(key = "clear") {
@@ -211,7 +212,7 @@ private fun PlanNCard(data: AppData, items: List<PlanItem>) {
 }
 
 @Composable
-private fun PlanCard(p: PlanItem, data: AppData, all: AppData, engine: Engine, onClick: () -> Unit, onDelete: () -> Unit, onLog: () -> Unit) {
+private fun PlanCard(p: PlanItem, on: com.turfgdd.app.gdd.JobDate?, data: AppData, all: AppData, engine: Engine, onClick: () -> Unit, onDelete: () -> Unit, onLog: () -> Unit) {
     val k = p.planKind
     val pd = engine.planDate(p)
     val done = matchEntry(p, data.inputs, pd.date)
@@ -221,10 +222,12 @@ private fun PlanCard(p: PlanItem, data: AppData, all: AppData, engine: Engine, o
         val sprays = data.primo.count { zonesOk(it.zoneId, p.zoneId) && !it.date.toDate().isBefore(p.start) && !it.date.toDate().isAfter(p.end) }
         lines += if (sprays > 0) "$sprays application${if (sprays == 1) "" else "s"} logged in the window" else "Spray dates come from your GDD model"
     } else {
-        lines += pd.date.pretty() + if (pd.date != p.start) " (planned ${p.start.format(shortFmt)})" else ""
+        val day = on?.date?.takeIf { done == null } ?: pd.date // the day it's on in the Today card
+        lines += day.pretty() + if (day != p.start) " (planned ${p.start.format(shortFmt)})" else ""
         val rate = if (p.rate > 0) "${num(p.rate, 3)} ${p.rateUnit}" else null
         val n = p.plannedN(all.areaFor(p.zoneId))?.let { "${num(it, 3)} kg N/100 m²" }
         listOfNotNull(rate, n, p.npk.ifBlank { null }?.let { "NPK $it" }).joinToString(" · ").ifBlank { null }?.let { lines += it }
+        if (done == null && on?.skipped == true) lines += "Removed from Today"
         pd.basis?.let { lines += it }
     }
     if (all.multiZone) lines += all.zoneName(p.zoneId)

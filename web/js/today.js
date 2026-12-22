@@ -13,7 +13,7 @@ const sentences = parts => { const p = parts.filter(Boolean); return p.length > 
 const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** Everything the job rules need to know about the lawn, worked out once. */
-function context(all, wx, nowLocal) {
+function context(all, wx, nowLocal, notified = []) {
   const s = all.settings, today = nowLocal.slice(0, 10), e = new Engine(wx, s, today);
   const zones = zoneList(all), ids = zones.map(z => z.id);
   const stress = new Map(zones.map(z => [z.id, s.stressAlerts ? Stress.forecast(e, forZone(all, z).settings) : []]));
@@ -21,14 +21,17 @@ function context(all, wx, nowLocal) {
   const covered = id => (id === ALL_ZONES || !ids.includes(id) ? ids : [id]);
   const clash = (h, zs, d) => { for (const z of zs) { const c = h && Stress.clash(h, d, stress.get(z)); if (c) return c; } return null; };
   const end = e.forecastEnd ? addDays(e.forecastEnd, -Stress.AFTER_DAYS) : null;
-  /** The stress day that holds a job due on `from`, and the first clear day (null = none in the forecast). */
-  const wait = (h, zs, from) => {
-    const c = clash(h, zs, from);
-    if (!c) return null;
-    for (let d = from; end && d <= end; d = addDays(d, 1)) if (!clash(h, zs, d)) return { day: c, date: d };
-    return { day: c, date: null };
+  /** Whether every spray window left on a day is poor (or today's have passed). Days without hourly weather count as fine. */
+  const noSpray = d => { const w = windows.filter(x => x.date === d); return w.length > 0 && !w.some(x => !x.passed && x.light !== Light.RED); };
+  /** Why a job due on `from` has to wait (a stress day or the spraying weather), and the first day that suits (null = none in the forecast). */
+  const wait = (h, spray, zs, from) => {
+    const c = clash(h, zs, from), wet = spray && noSpray(from);
+    if (!c && !wet) return null;
+    const why = c ? whyText(c) : windows.some(x => x.date === from && !x.passed) ? "it's not spraying weather" : "today's spray windows have passed";
+    for (let d = from; end && d <= end; d = addDays(d, 1)) if (!clash(h, zs, d) && !(spray && noSpray(d))) return { why, date: d };
+    return { why, date: null };
   };
-  return { all, wx, s, today, e, zones, ids, windows, covered, clash, wait, multi: multiZone(all) };
+  return { all, wx, s, today, e, zones, ids, windows, covered, clash, wait, notified, multi: multiZone(all) };
 }
 const whyText = d => (d.heat ? `${Math.round(d.tMax)}°C is forecast` : 'frost is forecast');
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -51,24 +54,24 @@ function stockNote(low) {
   return low.left <= 1e-9 ? 'None left in the shed' : `Only ${fmtAmount(low.left, unit)} left and this needs ${fmtAmount(low.need, unit)}`;
 }
 
-/** Works out the day a job belongs on from when it is due, a move and the heat and frost forecast. */
+/** Works out the day a job belongs on from when it is due, a move, the heat and frost forecast and the spraying weather. */
 function place(c, job) {
   const { today } = c, mark = markFor(c.all, job.keys[0]);
   const moved = !!(mark && mark.date) && job.kind !== 'water';
   const due = moved ? mark.date : job.due;
   const from = due < today ? today : due;
   const clash = job.hold ? (moved ? c.clash(job.hold, job.zones, from) : null) : null;
-  const w = job.hold && !moved ? c.wait(job.hold, job.zones, from) : null;
+  const w = (job.hold || job.spray) && !moved ? c.wait(job.hold, job.spray, job.zones, from) : null;
   const date = w && w.date ? w.date : from;
   const notes = [];
   if (moved) notes.push(`Moved from ${shortDay(mark.on)}`);
   if (clash) notes.push(capital(whyText(clash)));
-  if (w) notes.push(w.date ? `Due ${due <= today ? 'now' : shortDay(due)}, but ${whyText(w.day)}, so wait` : `Hold off: ${whyText(w.day)} and there's no clear day yet`);
+  if (w) notes.push(w.date ? `Due ${due <= today ? 'now' : shortDay(due)}, but ${w.why}, so wait` : `Hold off: ${w.why} and there's no clear day yet`);
   else if (!moved && due < today && job.showLate) notes.push(`Due since ${fmt.pretty(due)}`);
   const isToday = date === today;
   if (isToday && !w && job.spray) notes.push(sprayNote(c));
   notes.push(isToday ? job.todayNote : job.nextNote, job.stock);
-  const { stock, todayNote, nextNote, showLate, due: _, ...rest } = job;
+  const { stock, todayNote, nextNote, showLate, reminder, due: _, ...rest } = job;
   return { ...rest, date, detail: sentences(notes), moved, waitDue: w && w.date ? due : null, hold: job.hold || null, held: !!(w && !w.date), late: !!(w && w.date) && due <= addDays(today, AHEAD) };
 }
 
@@ -92,7 +95,7 @@ function inputJobs(c, pgr) {
   const stockFor = entry => stockNote(runningLow(all, [entry]).find(l => String(l.product.id) === String(entry.productId)));
   const dues = e.activeDues(forView(all, ALL_ZONES)).map(d => {
     const m = markFor(all, `input-${d.entry.id}`);
-    return m && !m.date ? { ...d, date: e.due({ ...d.entry, date: m.on }).date } : d;
+    return m && !m.date ? e.due({ ...d.entry, date: m.on }, d.entry) : d;
   });
   const planned = planDues(e, all, 14, 400).filter(p => {
     const m = markFor(all, `plan-${p.item.id}`);
@@ -103,7 +106,7 @@ function inputJobs(c, pgr) {
     if (!d.date) continue;
     const zone = d.entry.zoneId ?? 0, liquid = d.entry.form === InputForm.LIQUID;
     out.push({ kind: 'input', keys: [`input-${d.entry.id}`, ...(d.plan ? [`plan-${d.plan.item.id}`] : [])], due: d.date, zones: c.covered(zone), zoneId: zone,
-      hold: Stress.holdOf(d.entry.category, d.entry.form), spray: liquid, showLate: true, stock: stockFor(d.entry), name: d.entry.product,
+      hold: Stress.holdOf(d.entry.category, d.entry.form), spray: liquid, showLate: true, reminder: d, stock: stockFor(d.entry), name: d.entry.product,
       log: { entry: d.entry, item: d.plan ? d.plan.item : null } });
   }
   for (const p of up.planned) {
@@ -200,7 +203,7 @@ function warnings(c, jobs) {
     if (t.rain != null && t.rain >= 10 && jobs.some(j => j.kind === 'pgr' && j.date <= addDays(today, 3)))
       add(`rain-${t.date}`, 'Heavy rain tomorrow', `${Math.round(t.rain)} mm is forecast. PGR is due, so time it around the rain.`, 'rain');
   }
-  if (s.diseaseAlerts !== false) for (const a of diseaseAlerts(c.all, c.wx, today)) {
+  if (s.diseaseAlerts !== false) for (const a of diseaseAlerts(c.all, c.wx, today, c.notified)) {
     if (!markFor(c.all, a.key)) add(a.key, a.title, a.todo, 'disease', a.why);
   }
   return out;
@@ -212,6 +215,29 @@ function warnings(c, jobs) {
  * the season. Each job: { kind, keys (for setMarks), date, title, detail, zones, hold, held, log: { zoneId, zones, entry, item } }.
  */
 export function lawnJobs(all, wx, nowLocal) { return jobsFor(context(all, wx, nowLocal)); }
+
+/**
+ * The day each PGR, product and planner job is on, for the other screens: Map of the job's key to { date, moved, skipped,
+ * due }. date is null for a planner item that was removed; due = the product's reminder after a removal.
+ */
+export function jobDates(all, wx, nowLocal) {
+  const c = context(all, wx, nowLocal), pgr = pgrJobs(c).out, out = new Map();
+  for (const m of all.marks || []) if (!m.date && m.key.startsWith('plan-')) out.set(m.key, { date: null, moved: false, skipped: true, due: null });
+  for (const raw of [...pgr, ...inputJobs(c, pgr)]) {
+    const j = place(c, raw), mark = markFor(all, raw.keys[0]);
+    for (const k of raw.keys) out.set(k, { date: j.date, moved: j.moved, skipped: !!mark && !mark.date, due: raw.reminder || null });
+  }
+  return out;
+}
+/** A zone's PGR cycle with the next date the Today card gives it. */
+export function cycleOnCard(cycle, dates, zoneId) {
+  const j = cycle.last && dates.get(`pgr-${cycle.last.id}-z${zoneId}`);
+  return j ? { ...cycle, predicted: j.date, moved: j.moved, skipped: j.skipped } : cycle;
+}
+/** The open reminders with the dates the Today card gives them. `was` = the date before that. */
+export function duesOnCard(dues, dates) {
+  return dues.map(d => { const j = dates.get(`input-${d.entry.id}`); return j ? { ...(j.due || d), was: (j.due || d).date, date: j.date, moved: j.moved, skipped: j.skipped } : d; });
+}
 function jobsFor(c) {
   const pgr = pgrJobs(c);
   const raw = [...waterJobs(c), ...mowJobs(c), ...pgr.out, ...inputJobs(c, pgr.out)].map(j => place(c, j));
@@ -264,7 +290,7 @@ function news(c) {
  * stock alert that lasts several days doesn't send a summary by itself every morning. Returns { title, body, keys }.
  */
 export function morningSummary(all, wx, nowLocal, notified) {
-  const c = context(all, wx, nowLocal), { s } = c;
+  const c = context(all, wx, nowLocal, [...notified]), { s } = c;
   const { today, next } = jobsFor(c);
   const wanted = j => (j.kind === 'pgr' ? s.primoNotify : j.kind === 'water' ? s.waterNotify !== false : j.kind === 'mow' ? s.mowReminderSmart || s.mowReminderDays > 0
     : j.kind === 'warn' ? true : s.inputNotify);
