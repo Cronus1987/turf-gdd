@@ -2,7 +2,7 @@ import { html, useState, useEffect, useRef, Card, Icon, Badge, Bar, Modal } from
 import { StressCard } from './alerts.js';
 import { DiseaseCard } from './disease.js';
 import { TodayCard } from './todaycard.js';
-import { lawnJobs } from './today.js';
+import { lawnJobs, jobDates, cycleOnCard } from './today.js';
 import { Stress, ZONES, forZone, zoneList, multiZone, currentZone, Src, num, fmt, relDays, addDays, daysBetween, gpLabel, Light, sprayWindows, nextGood, fmtMin, localNow, clamp01, grassName } from './engine.js';
 import { waterPlan, planSummary, minLabel, WATER_DOW, MIN_RAIN } from './irrigation.js';
 
@@ -46,7 +46,8 @@ export function SprayCard({ wx, s }) {
       <span class="label strong nowrap" style=${{ color: w.light.color }}>${w.passed ? 'Passed' : w.light.label}</span>
       ${w.maxWind != null && html`<span class="wind small muted nowrap">${Math.trunc(w.maxWind)}${w.maxGust != null ? '–' + Math.trunc(w.maxGust) : ''} km/h</span>`}</button>`;
   };
-  return html`<${Card} title="Spray conditions for liquids" icon="wind">
+  return html`<${Card} title="Spray conditions for liquids" icon="wind" fold="spray"
+    summary=${next ? `Next good window: ${dayName(next.date, today)} ${next.label}` : 'No good window in the next 7 days'}>
     <div class="strong" style=${{ color: next ? Light.GREEN.color : Light.AMBER.color }}>
       ${next ? `Next good window: ${dayName(next.date, today)} ${next.label}` : 'No good window in the next 7 days'}</div>
     <div class="spray mt">
@@ -107,7 +108,8 @@ function ForecastCard({ engine, wx, s }) {
   ];
   if (s.stressAlerts) rows.push(['Stress', d => { const x = stress.get(d.date); return !x ? html`<span class="muted">–</span>` : html`<span class="row stress-mk" title=${`Hold ${Stress.list(x.holds)}`}>
     ${x.heat && html`<${Icon} name="sun" style=${{ color: COLORS.hot }} />`}${x.frost && html`<${Icon} name="snowflake" style=${{ color: COLORS.cold }} />`}</span>`; }]);
-  return html`<${Card} title=${`${days.length}-day forecast`} icon="calendar-days">
+  return html`<${Card} title=${`${days.length}-day forecast`} icon="calendar-days" fold="forecast"
+    summary=${days.slice(0, 2).filter(d => d.tMax != null && d.tMin != null).map((d, i) => `${i ? 'Tomorrow' : 'Today'} ${num(d.tMin, 0)}–${num(d.tMax, 0)}°C`).join(', ')}>
     <div class="fc-wrap"><div class="fc" style=${{ gridTemplateColumns: `auto repeat(${days.length}, minmax(50px, 1fr))` }}>
       ${rows.map(([label, cell, cls], ri) => html`<div class=${'fl ' + (cls || '')}>${label}</div>${days.map(d => html`<div class=${'fv ' + (cls || '') + (d.date === today ? ' now' : '') + (ri === rows.length - 1 ? ' end' : '')}>${cell(d)}</div>`)}`)}
     </div></div>
@@ -146,7 +148,7 @@ function RadarCard({ s }) {
     addEventListener('keydown', esc);
     return () => { document.body.style.overflow = ''; removeEventListener('keydown', esc); };
   }, [full]);
-  return html`<${Card} title="Rain radar" icon="radar" action=${html`<button class="btn text" aria-label="Full screen" onClick=${() => setFull(true)}><${Icon} name="maximize" /></button>`}>
+  return html`<${Card} title="Rain radar" icon="radar" fold="radar" folded summary="Tap to open the live map" action=${html`<button class="btn text" aria-label="Full screen" onClick=${() => setFull(true)}><${Icon} name="maximize" /></button>`}>
     <${WindyFrame} lat=${s.latitude} lon=${s.longitude} />
     <p class="tiny muted mt">Live radar from Windy, centred on ${s.locationName} (about ${RADAR_KM} km each way). Press play to see the last few hours.</p>
     ${full && html`<div class="radar-full" role="dialog" aria-label="Rain radar">
@@ -201,7 +203,7 @@ function Stat({ title, value, sub, icon, color }) {
 export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLogJob, onWatered }) {
   const s = data.settings;
   const today = engine.today;
-  const cycle = engine.cycle(data);
+  const cycle = cycleOnCard(engine.cycle(data), jobDates(all || data, wx, localNow('')), currentZone(all || data).id);
   const z = ZONES[cycle.zone];
   const multi = all && multiZone(all);
   const zones = multi ? zoneList(all).map((zn, i) => ({ zn, color: ZONE_COLORS[i % ZONE_COLORS.length], c: engine.cycle(forZone(all, zn)) })) : [];
@@ -212,7 +214,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
       onClick=${() => onSelectZone && onSelectZone(x.zn.id)}>
       <span class="dot" style=${{ background: x.color }}></span><span class="nm">${x.zn.name}</span>
       <span class="nowrap">${x.c.last ? `${Math.trunc(x.c.fraction * 100)}%` : 'No PGR'}</span></button>`)}</div>`;
-  const due = cycle.predicted ? (cycle.predicted <= today ? 'Due now.' : `Next due ${fmt.pretty(cycle.predicted)}.`) : cycle.paused ? 'Due when growth returns.' : '';
+  const due = cycle.predicted ? (cycle.predicted <= today ? 'Due now.' : cycle.moved ? `Moved to ${fmt.pretty(cycle.predicted)}.` : cycle.skipped ? `Skipped this time, next due ${fmt.pretty(cycle.predicted)}.` : `Next due ${fmt.pretty(cycle.predicted)}.`) : cycle.paused ? 'Due when growth returns.' : '';
   const hero = html`<${Card} cls="c">
     <div class="hero">
       <${Gauge} rings=${rings}><div class="big">${cycle.last ? Math.trunc(cycle.gddSince) : '–'}</div><//>
@@ -243,7 +245,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
         <${WaterTile} plan=${plan} today=${today} onDone=${mm => onWatered && onWatered(mm)} />
       </div>`;
     if (timing) W.timing = html`<${Card} title=${timing.title} icon="thermometer" cls=${timing.active ? 'ter' : ''}><p>${timing.body}</p><//>`;
-    W.nitrogen = html`<${Card} title="Nitrogen this season" icon="leaf">
+    W.nitrogen = html`<${Card} title="Nitrogen this season" icon="leaf" fold="nitrogen" summary=${`${num(nb.applied, 2)} of ${num(nb.target, 2)} kg N/100 m². ${nb.status}`}>
         <div class="row wrap"><span class="big">${num(nb.applied, 2)}</span><span class="muted grow">of ${num(nb.target, 2)} kg N/100 m²</span>
           <span class="label nowrap" style=${{ color: nb.status === 'On track' ? 'var(--primary)' : COLORS.warn }}>${nb.status}</span></div>
         <div class="mt"><${Bar} frac=${nb.fraction} mark=${nb.target > 0 ? nb.expectedByNow / nb.target : null} markColor=${COLORS.warn} /></div>

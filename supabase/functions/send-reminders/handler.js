@@ -16,6 +16,9 @@ async function loadWeather(s) {
   return wx;
 }
 
+/** How long a summary that couldn't be delivered is tried again. */
+const RETRY_HOURS = 3;
+
 // Only real push services are contacted, so a bad row in push_subs can't make the job call other servers.
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^(web\.push|[a-z0-9-]+\.push)\.apple\.com$/, /^updates\.push\.services\.mozilla\.com$/,
   /^[a-z0-9.-]+\.notify\.windows\.com$/, /^android\.googleapis\.com$/];
@@ -66,14 +69,16 @@ async function handle(body, req) {
     const requests = job.requests || [];
     const tests = requests.filter(r => r.kind === 'test');
     const checks = requests.filter(r => r.kind === 'check');
-    const dailyDue = job.last_daily !== nowDevice.slice(0, 10) && +nowDevice.slice(11, 13) >= settings.notifyHour;
+    // Tried on every tenth minute, so a summary that couldn't be sent goes out later without loading the weather every 2 minutes.
+    const hour = +nowDevice.slice(11, 13);
+    const dailyDue = job.last_daily !== nowDevice.slice(0, 10) && hour >= settings.notifyHour && +nowDevice.slice(14, 16) % 10 < 2;
     const keys = []; let err = null; let daily = null;
 
     const pushAll = async (payload) => {
       let ok = 0;
       for (const s of subs) {
-        if (!isPushEndpoint(s.endpoint)) { await rpc('cron_drop_sub', { ep: s.endpoint }); log.push('dropped non-push endpoint'); continue; }
         try {
+          if (!isPushEndpoint(s.endpoint)) { await rpc('cron_drop_sub', { ep: s.endpoint }); log.push('dropped non-push endpoint'); continue; }
           const st = await sendPush(s, payload, vapid, s.origin || 'mailto:turf-pilot@example.invalid');
           if (st === 404 || st === 410) await rpc('cron_drop_sub', { ep: s.endpoint });
           else if (st >= 200 && st < 300) ok++;
@@ -95,9 +100,11 @@ async function handle(body, req) {
         const sum = morningSummary(all, wx, localNow(wx.timezone || tz), done);
         // Once a day, but "Check now" always answers.
         const send = sum && (checks.length || !done.has(sum.keys[0]));
-        if (send && await pushAll({ title: sum.title, body: sum.body, tag: sum.keys[0] }) > 0) keys.push(...sum.keys.filter(k => !done.has(k)));
+        const sent = !!send && await pushAll({ title: sum.title, body: sum.body, tag: sum.keys[0] }) > 0;
+        if (sent) keys.push(...sum.keys.filter(k => !done.has(k)));
+        if (send && !sent) err = "The notification couldn't be delivered";
         log.push(`${job.user_id}: ${send ? 'summary' : 'nothing to send'}`);
-        if (dailyDue) daily = nowDevice.slice(0, 10);
+        if (dailyDue && (!send || sent || hour >= settings.notifyHour + RETRY_HOURS)) daily = nowDevice.slice(0, 10);
       } catch (e) { err = String(e.message || e); log.push(err); }
     }
     if (tests.length || checks.length || daily || err || keys.length) {

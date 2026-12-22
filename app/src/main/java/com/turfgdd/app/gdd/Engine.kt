@@ -249,13 +249,14 @@ class Engine(
         }
     }
 
-    fun due(e: InputEntry): Due? {
+    /** When a logged product is due again. [entry] = the log to report it for, when [e] is a copy with another start date. */
+    fun due(e: InputEntry, entry: InputEntry = e): Due? {
         val start = LocalDate.parse(e.date)
         val elapsed = ChronoUnit.DAYS.between(start, today).toDouble()
         return when (e.reminderMode) {
             ReminderMode.MANUAL -> {
                 if (e.intervalDays <= 0) null
-                else Due(e, start.plusDays(e.intervalDays.toLong()), elapsed / e.intervalDays, "Every ${e.intervalDays} days")
+                else Due(entry, start.plusDays(e.intervalDays.toLong()), elapsed / e.intervalDays, "Every ${e.intervalDays} days")
             }
             ReminderMode.AUTO -> {
                 val cat = InputCategory.of(e.category)
@@ -265,9 +266,9 @@ class Engine(
                     val since = gddBetween(start, today)
                     val gDate = dateReaching(start, cat.autoGdd)?.first
                     val date = if (gDate == null || gDate.isAfter(capDate)) capDate else gDate
-                    Due(e, date, max(since / cat.autoGdd, elapsed / cap),
+                    Due(entry, date, max(since / cat.autoGdd, elapsed / cap),
                         "Auto: ${since.toInt()} of ${cat.autoGdd.toInt()} GDD (max $cap days)")
-                } else Due(e, capDate, elapsed / cap, "Auto: every $cap days")
+                } else Due(entry, capDate, elapsed / cap, "Auto: every $cap days")
             }
             else -> null
         }

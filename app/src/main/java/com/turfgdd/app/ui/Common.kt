@@ -7,6 +7,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,6 +47,58 @@ fun relDays(d: LocalDate, today: LocalDate = LocalDate.now()): String {
     }
 }
 
+/**
+ * Makes a [SectionCard] fold to one line, [summary], with a tap on its heading. [key] = the name this phone remembers it
+ * by, [folded] = starts folded.
+ */
+class Fold(val key: String, val summary: String? = null, val folded: Boolean = true, val color: Color? = null)
+
+/** Whether a folding card is open, remembered on this phone. */
+@Composable
+fun rememberFold(fold: Fold): MutableState<Boolean> {
+    val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("folds", android.content.Context.MODE_PRIVATE)
+    val open = remember(fold.key) { mutableStateOf(prefs.getBoolean(fold.key, !fold.folded)) }
+    return remember(open) {
+        object : MutableState<Boolean> by open {
+            override var value: Boolean
+                get() = open.value
+                set(v) { open.value = v; prefs.edit().putBoolean(fold.key, v).apply() }
+        }
+    }
+}
+
+/** The heading of a folding card: the title, and the summary while it's folded. A tap opens or folds it. */
+@Composable
+fun FoldHeading(title: String, icon: ImageVector?, action: (@Composable () -> Unit)?, fold: Fold, open: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Fold" else "Open", role = androidx.compose.ui.semantics.Role.Button, onClick = onToggle)
+            .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (!open && !fold.summary.isNullOrEmpty()) Text(fold.summary, style = MaterialTheme.typography.bodySmall,
+                color = fold.color ?: MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (open) action?.invoke()
+        Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun FoldingCard(modifier: Modifier, title: String, icon: ImageVector?, action: (@Composable () -> Unit)?, container: Color, fold: Fold,
+                        content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberFold(fold)
+    Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = container)) {
+        FoldHeading(title, icon, action, fold, open) { open = !open }
+        if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { content() }
+    }
+}
+
 @Composable
 fun SectionCard(
     modifier: Modifier = Modifier,
@@ -52,8 +106,13 @@ fun SectionCard(
     icon: ImageVector? = null,
     action: (@Composable () -> Unit)? = null,
     container: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    fold: Fold? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (fold != null) {
+        FoldingCard(modifier, title.orEmpty(), icon, action, container, fold, content)
+        return
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),

@@ -227,7 +227,7 @@ console.log('ok place labels');
   assert.equal(lp.find(x => x.disease.id === 'largepatch').days.find(d => d.date === today).level, E.Risk.HIGH);
   // Turned off, and alerts once per run of high days
   assert.ok(!E.diseaseRisk({ ...base, settings: { ...base.settings, diseaseOff: 'pythium' } }, humid, today).some(x => x.disease.id === 'pythium'));
-  const a1 = E.diseaseAlerts(base, humid, today), a2 = E.diseaseAlerts(base, humid, E.addDays(today, 1));
+  const a1 = E.diseaseAlerts(base, humid, today), a2 = E.diseaseAlerts(base, humid, E.addDays(today, 1), a1.map(a => a.key));
   assert.ok(a1.some(a => a.key.startsWith('disease-pythium-')));
   assert.equal(a1.find(a => a.key.startsWith('disease-pythium')).key, a2.find(a => a.key.startsWith('disease-pythium')).key);
   console.log('ok disease risk');

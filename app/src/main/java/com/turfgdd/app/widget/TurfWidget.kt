@@ -13,6 +13,7 @@ import com.turfgdd.app.data.Repo
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.Light
 import com.turfgdd.app.gdd.Spray
+import com.turfgdd.app.gdd.cycle
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -49,7 +50,7 @@ class TurfWidget : AppWidgetProvider() {
                     val pct = (c.fraction * 100).toInt()
                     v.setTextViewText(R.id.w_pct, "$pct%")
                     v.setProgressBar(R.id.w_bar, 100, pct.coerceIn(0, 100), false)
-                    val p = c.predicted
+                    val p = com.turfgdd.app.gdd.Today.dates(all, wx).cycle(c, zone.id).predicted
                     v.setTextViewText(R.id.w_next, when {
                         c.paused -> if (p == null) "When growth returns" else "Next about ${p.format(DateTimeFormatter.ofPattern("d MMM"))}"
                         p == null -> "${c.gddSince.toInt()} of ${c.threshold.toInt()} GDD"

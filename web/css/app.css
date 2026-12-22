@@ -44,6 +44,11 @@ nav.bottom button.on .pill { background: var(--primary-c); color: var(--on-prima
 .card h3 { margin: 0 0 10px; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .card h3 .icon { color: var(--primary); width: 20px; height: 20px; }
 .card h3 .act { margin-left: auto; }
+.card.folded { padding-top: 6px; padding-bottom: 6px; } .home > div > .card.folded { height: auto; }
+.card.folded h3 { margin: 0; } .card.fold h3 .act { margin-left: 0; }
+.fold-hd { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fold-hd.up { flex: none; width: 44px; margin-right: -12px; justify-content: center; } .fold-hd > .icon { flex: none; }
+.fold-sum { display: block; font-size: 13px; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
 .row { display: flex; align-items: center; gap: 10px; }
 .row.wrap { flex-wrap: wrap; } .row.top { align-items: flex-start; } .grow { flex: 1; min-width: 0; }
 .muted { color: var(--muted); } .small { font-size: 13px; } .tiny { font-size: 12px; } .big { font-size: 28px; font-weight: 600; }

@@ -29,7 +29,7 @@ fun CloudCard() {
     val st by Cloud.state.collectAsStateWithLifecycle()
     val busy by Cloud.busy.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    SectionCard(title = "Account & sync", icon = Icons.Filled.Cloud) {
+    SectionCard(title = "Account & sync", icon = Icons.Filled.Cloud, fold = Fold("set-account", if (st.signedIn) st.email else "Not signed in", folded = false)) {
         if (st.signedIn) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -213,7 +213,7 @@ fun LibraryCard() {
     var working by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val mine = data.products.size
-    SectionCard(title = "Shared product library", icon = Icons.Filled.Groups) {
+    SectionCard(title = "Shared product library", icon = Icons.Filled.Groups, fold = Fold("set-library", "Products everyone using Turf Pilot can pick")) {
         Text(if (lib.items.isNotEmpty()) "${lib.items.size} products shared with everyone using Turf Pilot" else "The shared library is empty.",
             style = MaterialTheme.typography.bodyLarge)
         Text(

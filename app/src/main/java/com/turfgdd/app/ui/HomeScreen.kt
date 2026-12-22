@@ -23,6 +23,7 @@ import com.turfgdd.app.data.grassName
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.Zone
 import com.turfgdd.app.gdd.avgGp
+import com.turfgdd.app.gdd.cycle
 import com.turfgdd.app.gdd.gpLabel
 import com.turfgdd.app.gdd.nBudget
 import com.turfgdd.app.gdd.soilTiming
@@ -57,6 +58,7 @@ fun HomeScreen(
     val today = engine.today
     val hour = java.time.LocalTime.now().hour // spray windows pass during the day
     val cycle = remember(data, wx) { engine.cycle(data) }
+    val onCard = rememberJobDates(allData).cycle(cycle, allData.currentZone().id)
     val multi = allData.multiZone
     val zoneCycles = remember(allData, wx) {
         if (!multi) emptyList() else allData.zoneList().mapIndexed { i, z -> Triple(z, ZoneColors[i % ZoneColors.size], engine.cycle(allData.forZone(z))) }
@@ -90,7 +92,7 @@ fun HomeScreen(
                 Column(Modifier.weight(1f)) {
                     Text("PGR" + (if (multi) " · ${allData.currentZone().name}" else ""), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     Text(cycle.zone.label, style = MaterialTheme.typography.titleLarge, color = zc)
-                    val due = cycle.predicted?.let { if (!it.isAfter(today)) "Due now." else "Next due ${it.pretty()}." } ?: if (cycle.paused) "Due when growth returns." else ""
+                    val due = onCard.predicted?.let { if (!it.isAfter(today)) "Due now." else if (onCard.moved) "Moved to ${it.pretty()}." else if (onCard.skipped) "Skipped this time, next due ${it.pretty()}." else "Next due ${it.pretty()}." } ?: if (cycle.paused) "Due when growth returns." else ""
                     Text(cycle.last?.let { "${cycle.gddSince.toInt()} of ${cycle.threshold.toInt()} GDD since ${it.date.toDate().pretty()}. $due" } ?: cycle.zone.detail,
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FilledTonalButton(onClick = onLogPrimo, modifier = Modifier.padding(top = 4.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
@@ -165,7 +167,8 @@ fun HomeScreen(
         if (engine.hasWeather) {
             // ---------- nitrogen ----------
             val nb = engine.nBudget(data)
-            SectionCard(title = "Nitrogen this season", icon = Icons.Filled.Eco) {
+            SectionCard(title = "Nitrogen this season", icon = Icons.Filled.Eco,
+                fold = Fold("nitrogen", "${num(nb.applied, 2)} of ${num(nb.target, 2)} kg N/100 m². ${nb.status}", folded = false)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(num(nb.applied, 2), style = MaterialTheme.typography.headlineMedium)
                     Text(" of ${num(nb.target, 2)} kg N/100 m²", style = MaterialTheme.typography.bodyMedium,

@@ -337,12 +337,13 @@ export class Engine {
     const set = new Set(apps);
     return this.range(from, toIncl).map(v => { if (set.has(v.date)) cum = 0; if (cum != null) cum += v.gdd; return [v, cum]; });
   }
-  due(e) {
+  /** When a logged product is due again. entry = the log to report it for, when e is a copy with another start date. */
+  due(e, entry = e) {
     const start = e.date;
     const elapsed = daysBetween(start, this.today);
     if (e.reminderMode === ReminderMode.MANUAL) {
       if (!(e.intervalDays > 0)) return null;
-      return { entry: e, date: addDays(start, e.intervalDays), progress: elapsed / e.intervalDays, basis: `Every ${e.intervalDays} days` };
+      return { entry, date: addDays(start, e.intervalDays), progress: elapsed / e.intervalDays, basis: `Every ${e.intervalDays} days` };
     }
     if (e.reminderMode === ReminderMode.AUTO) {
       const cat = categoryOf(e.category);
@@ -352,9 +353,9 @@ export class Engine {
         const since = this.gddBetween(start, this.today);
         const g = this.dateReaching(start, cat.autoGdd);
         const date = !g || g.date > capDate ? capDate : g.date;
-        return { entry: e, date, progress: Math.max(since / cat.autoGdd, elapsed / cap), basis: `Auto: ${Math.trunc(since)} of ${cat.autoGdd} GDD (max ${cap} days)` };
+        return { entry, date, progress: Math.max(since / cat.autoGdd, elapsed / cap), basis: `Auto: ${Math.trunc(since)} of ${cat.autoGdd} GDD (max ${cap} days)` };
       }
-      return { entry: e, date: capDate, progress: elapsed / cap, basis: `Auto: every ${cap} days` };
+      return { entry, date: capDate, progress: elapsed / cap, basis: `Auto: every ${cap} days` };
     }
     return null;
   }
@@ -845,16 +846,24 @@ export function diseaseRisk(all, wx, today, ahead = 5, back = 3) {
     return { disease, days };
   });
 }
-/** Disease alerts: once per run of high-risk days, when one starts within the next 3 days. */
-export function diseaseAlerts(all, wx, today) {
+/** Days of hourly weather kept, so a long humid spell can be followed back to its start. */
+export const HOURLY_BACK = 30;
+const SPELL_GAP = 2;
+/**
+ * Disease alerts: once per spell of high-risk days, when one is on or starts within the next 3 days. A spell keeps the key
+ * it was first removed or sent under (`known` = keys already sent), however long it lasts.
+ */
+export function diseaseAlerts(all, wx, today, known = []) {
   const out = [];
-  for (const { disease, days } of diseaseRisk(all, wx, today, 3, 7)) {
+  for (const { disease, days } of diseaseRisk(all, wx, today, 3, HOURLY_BACK - 4)) {
     const i = days.findIndex(d => d.date >= today && d.level === Risk.HIGH);
     if (i < 0) continue;
-    let st = i; while (st > 0 && days[st - 1].level === Risk.HIGH) st--;
-    const d = days[i];
+    // Up to SPELL_GAP calmer days in between still count as the same spell.
+    let st = i; for (let k = i - 1; k >= 0 && st - k <= SPELL_GAP + 1; k--) if (days[k].level === Risk.HIGH) st = k;
+    const d = days[i], pre = `disease-${disease.id}-`, from = addDays(days[st].date, -SPELL_GAP - 1);
+    const key = [...(all.marks || []).map(m => m.key), ...known].find(k => k.startsWith(pre) && k.slice(pre.length) >= from) || pre + d.date;
     const when = d.date === today ? 'today' : d.date === addDays(today, 1) ? 'tomorrow' : `from ${fmt.pretty(d.date)}`;
-    out.push({ key: `disease-${disease.id}-${days[st].date}`, title: `${disease.name} risk high ${when}`, why: d.why, todo: disease.todo[0] });
+    out.push({ key, title: `${disease.name} risk high ${when}`, why: d.why, todo: disease.todo[0] });
   }
   return out;
 }
@@ -983,7 +992,7 @@ export async function fetchRecent(lat, lon) {
   const h = j.hourly || { time: [] };
   const nowLocal = j.current && j.current.time ? j.current.time : localNow(j.timezone);
   const today = nowLocal.slice(0, 10);
-  const lo = addDays(today, -7), hi = addDays(today, 15);
+  const lo = addDays(today, -HOURLY_BACK), hi = addDays(today, 15);
   h.time.forEach((t, i) => {
     const v = h.soil_temperature_6cm[i];
     if (v != null) { const k = t.slice(0, 10); if (!soil.has(k)) soil.set(k, []); soil.get(k).push(v); }

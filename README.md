@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.27** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.28** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -23,7 +23,9 @@ The icon is a grass tuft inside a growth ring on a dark green tile. Android uses
 Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge with Log PGR, the Log mow / input / irrigation buttons, today's tiles (min/max, soil temp, growth potential, next watering), spray conditions, Stress watch (heat and frost), disease risk, the 14-day forecast, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
 
 - **Today card**: every zone's jobs for today (watering, mowing, PGR, products, planner items) and any warnings, then the next 7 days. **Log it** opens the log already filled in. The **bin** removes a job this time only, and it comes back one normal interval later. **Reschedule** moves it to a suggested day or any date. Both have Undo and sync between devices.
-- Jobs that fall due in a hot or frosty spell move to the first clear day and say why.
+- Jobs that fall due in a hot or frosty spell move to the first clear day and say why. PGR and liquid products also wait for a day with a usable spray window.
+- A removed or rescheduled job shows its new date in the calendar, Logs, planner, lawn report, PGR gauge and widget too.
+- **Cards fold away**: tap a card's heading. A folded card keeps a one-line summary, and each device remembers its own. Stress watch, Disease risk, the radar and most Settings cards start folded.
 
 ## Features
 
@@ -52,7 +54,7 @@ Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge wi
 - **Dollar spot**: Smith-Kerns model (Smith et al. 2018), logit = −11.4041 + 0.0894 × RH + 0.1932 × T using 5-day averages of daily mean humidity and air temperature, used when that temperature is 10–35 °C. High at 20% (changeable), moderate from half of it. Built on bentgrass, so a guide on couch.
 - **Pythium blight**: Nutter, Cole & Schein (1983): high ≥ 30 °C, low ≥ 20 °C and ≥ 14 h above 90% humidity.
 - **Large patch** (warm-season grass): 3-day soil average at 6 cm of 10–21 °C plus wet days (10+ h above 90% humidity or 5+ mm rain). **Brown patch** (cool-season grass): low ≥ 20 °C with 10+ humid hours (moderate from 16 °C and 8 h).
-- A warning on the Today card and in the morning summary when a disease turns high within 3 days. Settings > Disease risk turns diseases and alerts on or off and sets the dollar spot level.
+- A warning on the Today card and in the morning summary when a disease turns high within 3 days, once per humid spell. Settings > Disease risk turns diseases and alerts on or off and sets the dollar spot level.
 
 ### Nutrition and inputs
 - **Fertiliser and amendment log** (granular or liquid, type, product, rate, NPK). Iron, seaweed/biostimulant, wetting agent, herbicides, fungicide/insecticide, amendments and topdressing are separate types.
@@ -84,7 +86,7 @@ Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge wi
 ### App
 - **One morning summary** at a time you choose, with the day's jobs and any warnings and nothing on a day with nothing to do, plus a **home-screen widget** (PGR %, next reapply, next spray light).
 - Light, dark or system theme, with optional Material You colour.
-- **Backup**: a .zip with photos (manual export/restore), plus optional weekly automatic backups to a folder (keeps the latest 4).
+- **Backup**: a .zip with photos (manual export/restore), plus optional weekly automatic backups to a folder (keeps the latest 4). Before a restore, the app says how many logs aren't in the backup and would be deleted.
 
 ## GDD model
 Daily GDD = max(0, (Tmax + Tmin) / 2 − base). The default is base **10 °C** with reapplication at **220 GDD**:

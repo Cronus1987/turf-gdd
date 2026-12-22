@@ -156,13 +156,18 @@ async function syncOnce() {
   const upgraded = !first && m.schema !== SCHEMA;
   const since = first || upgraded ? null : new Date(Date.parse(m.cursor) - 5000).toISOString();
   const pulled = [];
-  for (let from = 0; ; from += 1000) {
-    let q = sb.from('records').select('kind,id,data,deleted,updated_at').order('updated_at').range(from, from + 999);
-    if (since) q = q.gt('updated_at', since);
+  // Each page starts at the time the last one ended (a row on the join comes twice, which is harmless). Counting rows
+  // instead would skip one whenever a record is saved while this runs, because it moves to the end.
+  for (let at = since, skip = 0; ;) {
+    let q = sb.from('records').select('kind,id,data,deleted,updated_at').order('updated_at').order('kind').order('id').range(skip, skip + 999);
+    if (at) q = q.gte('updated_at', at);
     const { data: rows, error } = await q;
     if (error) throw error;
     pulled.push(...rows);
     if (rows.length < 1000) break;
+    const end = rows[rows.length - 1].updated_at;
+    skip = end === at ? skip + 1000 : 0; // a whole page saved at the same moment
+    at = end;
   }
   // Everything is downloaded, so apply it in one go to the data as it is now. Nothing may be awaited between reading
   // state.data and replaceData, or a log saved in between would be lost.

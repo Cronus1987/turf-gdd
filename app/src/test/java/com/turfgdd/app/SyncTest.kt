@@ -41,6 +41,16 @@ class SyncTest {
         assertEquals(lawn, Repo.readData(f).data) // the save was cut off before the rename
     }
 
+    @Test fun restoreSaysHowManyNewerLogsGo() {
+        val now = lawn.copy(mows = lawn.mows + MowEntry(3, "2026-12-15", 20.0))
+        val bytes = Repo.json.encodeToString(AppData.serializer(), lawn).toByteArray()
+        val backup = Storage.readData(bytes).getOrThrow()
+        assertEquals("This replaces all current logs and settings with the backup. 1 log that isn't in the backup will be deleted. The change syncs to your account and your iPad.",
+            com.turfgdd.app.ui.restoreText(now, backup, true))
+        assertEquals("This replaces all current logs and settings with the backup.", com.turfgdd.app.ui.restoreText(lawn, backup, false))
+        assertTrue(Storage.readData("nonsense".toByteArray()).isFailure)
+    }
+
     @Test fun localEditsWinAndOthersArrive() {
         val s = snap(lawn)
         val edited = lawn.copy(mows = listOf(lawn.mows[0].copy(heightMm = 25.0), lawn.mows[1]))

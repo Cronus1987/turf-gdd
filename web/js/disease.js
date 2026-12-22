@@ -5,6 +5,17 @@ import { diseaseRisk, Risk, addDays, fmt, localNow } from './engine.js';
 const dayName = (d, today) => d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : `${fmt.dowShort(d)} ${+d.slice(8)}`;
 const dot = (r, size = 12) => html`<span class="dot" title=${r.level.label} style=${{ background: r.level.color, width: size + 'px', height: size + 'px' }}></span>`;
 
+/** The folded card's line: what is high now, else what turns high next, else today's highest level. */
+export function diseaseLine(rows, today) {
+  const names = l => l.map((r, i) => (i ? r.disease.name.charAt(0).toLowerCase() + r.disease.name.slice(1) : r.disease.name)).join(' and ');
+  const now = rows.filter(r => r.days[0].level === Risk.HIGH);
+  if (now.length) return `${names(now)} high today`;
+  const next = rows.map(r => ({ r, d: r.days.find(d => d.level === Risk.HIGH) })).filter(x => x.d).sort((a, b) => a.d.date.localeCompare(b.d.date))[0];
+  if (next) return `${next.r.disease.name} high ${next.d.date === addDays(today, 1) ? 'tomorrow' : `from ${dayName(next.d.date, today)}`}`;
+  const mid = rows.filter(r => r.days[0].level === Risk.MODERATE);
+  return mid.length ? `${names(mid)} moderate today` : 'Low today';
+}
+
 export function DiseaseCard({ all, wx }) {
   const [open, setOpen] = useState(null);
   const today = localNow('').slice(0, 10);
@@ -13,7 +24,8 @@ export function DiseaseCard({ all, wx }) {
   const noData = rows.every(r => r.days[0].level === Risk.NONE);
   const worst = rows.reduce((a, r) => (r.days[0].level.rank > a.rank ? r.days[0].level : a), Risk.NONE);
   const ahead = rows[0].days.slice(1);
-  return html`<${Card} title="Disease risk" icon="triangle-alert">
+  return html`<${Card} title="Disease risk" icon="triangle-alert" fold="disease" folded summary=${noData ? 'Refresh the weather to load the humidity forecast' : diseaseLine(rows, today)}
+    summaryColor=${worst === Risk.HIGH ? worst.color : null}>
     ${noData ? html`<p class="small">Refresh the weather to load the humidity forecast.</p>` : html`
     <div class="disease">
       <div></div><div class="tiny muted">Today</div>

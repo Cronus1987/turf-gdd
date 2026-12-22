@@ -1,6 +1,7 @@
 import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip, Modal, toast } from './ui.js';
 import { readProductFile, mergeProducts } from './importer.js';
 import { showZoneNames, isRemovedZone, num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts, mowPlan, targetHeight, currentZone, mowFrequencyText, stockOf, shedList, StockStatus } from './engine.js';
+import { jobDates, cycleOnCard, duesOnCard } from './today.js';
 import { update, state } from './store.js';
 import { visibleLibrary, findProduct, copyOfLibrary } from './library.js';
 import { LibraryProductDialog } from './dialogs.js';
@@ -8,7 +9,7 @@ import { StockTag, stockLine, BoughtMoreDialog, StocktakeDialog } from './stock.
 import { COLORS, ZONE_COLORS } from './home.js';
 import { ReportButton } from './reportui.js';
 import { PlannerView } from './planner.js';
-import { planKind, planEnd, planDate, matchEntry } from './engine.js';
+import { planKind, planEnd, planDate, matchEntry, localNow } from './engine.js';
 
 export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [6, 'Planner', 'calendar-range'], [0, 'PGR', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
 const FAB = { 0: 'Log PGR', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 4: 'Add product' };
@@ -30,7 +31,10 @@ function zoneTag(all, id) {
   const i = zoneList(all).findIndex(z => z.id === id);
   return i < 0 ? null : { name: zoneList(all)[i].name, color: ZONE_COLORS[i % ZONE_COLORS.length] };
 }
+// The days jobs are on, the same as on the Today card.
+const cardDates = all => jobDates(all, state.wx, localNow(''));
 function events(data, engine, all, zoneId) {
+  const dates = cardDates(all);
   const m = new Map();
   const add = (d, e) => { if (!m.has(d)) m.set(d, []); m.get(d).push(e); };
   const zt = id => zoneTag(all, id ?? ALL_ZONES);
@@ -39,17 +43,19 @@ function events(data, engine, all, zoneId) {
   data.inputs.forEach(p => add(p.date, { color: CAL.input, text: `${p.product} ${num(p.rate, 3)} ${p.rateUnit}`, photos: p.photos, zone: zt(p.zoneId) }));
   data.water.forEach(p => add(p.date, { color: CAL.water, text: `Irrigation ${num(p.mm)} mm`, photos: p.photos, zone: zt(p.zoneId) }));
   // Predicted PGR reapply: one per zone in All areas, otherwise for the zone being viewed.
-  const pred = data.allAreas ? zoneList(all).map(z => [engine.cycle(forZone(all, z)), z.id]) : [[engine.cycle(data), zoneId]];
-  pred.forEach(([c, id]) => { if (c.predicted && c.predicted >= engine.today) add(c.predicted, { color: CAL.primo, text: 'PGR reapply due (predicted)', planned: true, zone: zt(id) }); });
-  engine.activeDues(data).forEach(d => { if (d.date) add(d.date, { color: CAL.input, text: `${d.entry.product} due`, planned: true, zone: zt(d.entry.zoneId) }); });
+  const pred = data.allAreas ? zoneList(all) : [zoneList(all).find(z => z.id === zoneId) || currentZone(all)];
+  pred.forEach(z => { const c = cycleOnCard(engine.cycle(forZone(all, z)), dates, z.id);
+    if (c.predicted && c.predicted >= engine.today) add(c.predicted, { color: CAL.primo, text: c.moved ? 'PGR reapply (moved here)' : 'PGR reapply due (predicted)', planned: true, zone: zt(z.id) }); });
+  duesOnCard(engine.activeDues(data), dates).forEach(d => { if (d.date) add(d.date, { color: CAL.input, text: `${d.entry.product} due`, planned: true, zone: zt(d.entry.zoneId) }); });
   // Season planner: items still to do (with Log it), and the PGR window opening and closing.
   (data.plan || []).forEach(p => {
     if (p.kind === 'PGR') {
       add(p.date, { color: CAL.primo, text: 'PGR window opens (planned)', planned: true, zone: zt(p.zoneId) });
       add(planEnd(p), { color: CAL.primo, text: 'PGR window closes (planned)', planned: true, zone: zt(p.zoneId) });
     } else {
-      const d = planDate(engine, p).date;
-      if (!matchEntry(p, data.inputs, d)) add(d, { color: CAL.input, text: `Planned: ${planKind(p).label.toLowerCase()}${p.product ? ` (${p.product})` : ''}`, planned: true, zone: zt(p.zoneId), plan: p });
+      const due = planDate(engine, p).date, on = dates.get(`plan-${p.id}`);
+      const d = on ? on.date : due; // no date = removed on the Today card
+      if (d && !matchEntry(p, data.inputs, due)) add(d, { color: CAL.input, text: `Planned: ${planKind(p).label.toLowerCase()}${p.product ? ` (${p.product})` : ''}`, planned: true, zone: zt(p.zoneId), plan: p });
     }
   });
   return m;
@@ -148,7 +154,7 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
         onClick=${() => edit(1, m.id)} onDelete=${() => remove('mows', m.id, 'this mow')} />`)}`;
   } else if (tab === 2) {
     const list = desc(data.inputs);
-    const active = new Map(engine.activeDues(data).map(d => [d.entry.id, d]));
+    const active = new Map(duesOnCard(engine.activeDues(data), cardDates(all)).map(d => [d.entry.id, d]));
     const nb = engine.nBudget(data);
     const yAgo = addDays(engine.today, -365);
     const spend = data.inputs.filter(e => e.date > yAgo).reduce((a, e) => a + (inputCost(e, productOf(e.productId), areaFor(all, e.zoneId ?? 0)) || 0), 0)
@@ -163,7 +169,7 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
         const n = nPer100(e, area); const cost = inputCost(e, productOf(e.productId), area);
         const over = due && due.date && due.date <= engine.today;
         const bottom = due ? html`<div class="row mt"><div class="grow"><${Bar} thin frac=${clamp01(due.progress)} color=${over ? COLORS.danger : null} />
-            <div class="tiny mt" style=${{ color: over ? COLORS.danger : 'var(--muted)' }}>${!due.date ? '' : over ? 'Due now · ' : `Next: ${fmt.pretty(due.date)} (${relDays(due.date, engine.today)}) · `}${due.basis}</div></div>
+            <div class="tiny mt" style=${{ color: over ? COLORS.danger : 'var(--muted)' }}>${!due.date ? '' : over ? 'Due now · ' : `${due.moved ? 'Moved to' : due.skipped ? 'Skipped this time, next' : 'Next:'} ${fmt.pretty(due.date)} (${relDays(due.date, engine.today)}) · `}${due.basis}</div></div>
             <button class="btn text" onClick=${() => toggle(e.id)}>Dismiss</button></div>`
           : e.reminderDone ? html`<div class="row"><span class="tiny muted grow">Reminder dismissed</span><button class="btn text" onClick=${() => toggle(e.id)}>Restore</button></div>` : null;
         return html`<${LogCard} key=${e.id} icon=${e.form === InputForm.LIQUID ? 'droplet' : 'wheat'} title=${e.product} photos=${e.photos} bottom=${bottom}

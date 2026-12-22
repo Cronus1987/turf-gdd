@@ -43,6 +43,16 @@ private fun dayLabel(d: LocalDate, today: LocalDate) = when (d) {
     else -> d.format(DateTimeFormatter.ofPattern("EEE d"))
 }
 
+/** The folded card's line: what is high now, else what turns high next, else today's highest level. */
+private fun diseaseLine(rows: List<DiseaseRisk>, today: LocalDate): String {
+    fun names(l: List<DiseaseRisk>) = l.mapIndexed { i, r -> if (i == 0) r.disease.name else r.disease.name.replaceFirstChar { it.lowercaseChar() } }.joinToString(" and ")
+    rows.filter { it.days.first().level == Risk.HIGH }.let { if (it.isNotEmpty()) return "${names(it)} high today" }
+    rows.mapNotNull { r -> r.days.firstOrNull { it.level == Risk.HIGH }?.let { r to it.date } }.minByOrNull { it.second }?.let { (r, d) ->
+        return "${r.disease.name} high " + if (d == today.plusDays(1)) "tomorrow" else "from ${dayLabel(d, today)}"
+    }
+    return rows.filter { it.days.first().level == Risk.MODERATE }.let { if (it.isNotEmpty()) "${names(it)} moderate today" else "Low today" }
+}
+
 /** Home "Disease risk": one line per disease with today's level and dots for the next 5 days. */
 @Composable
 fun DiseaseCard(all: AppData, wx: WeatherCache?) {
@@ -51,8 +61,11 @@ fun DiseaseCard(all: AppData, wx: WeatherCache?) {
     if (rows.isEmpty()) return
     var open by remember { mutableStateOf<DiseaseRisk?>(null) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    SectionCard(title = "Disease risk", icon = Icons.Filled.BugReport) {
-        if (rows.all { it.days.first().level == Risk.NONE }) {
+    val noData = rows.all { it.days.first().level == Risk.NONE }
+    SectionCard(title = "Disease risk", icon = Icons.Filled.BugReport,
+        fold = Fold("disease", if (noData) "Refresh the weather to load the humidity forecast" else diseaseLine(rows, today),
+            color = if (rows.any { it.days.first().level == Risk.HIGH }) riskColor(Risk.HIGH) else null)) {
+        if (noData) {
             Text("Refresh the weather to load the humidity forecast.", style = MaterialTheme.typography.bodySmall)
             return@SectionCard
         }

@@ -10,10 +10,30 @@ export function Icon({ name, style }) {
   return html`<span class="icon" style=${style} dangerouslySetInnerHTML=${{ __html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>` }}></span>`;
 }
 
-export function Card({ title, icon, action, cls = '', children, style }) {
-  return html`<section class=${'card ' + cls} style=${style}>
+// Which cards are open on this device: { key: true | false }. Cards not in it start the way they were made.
+const FOLDS = 'turfpilot-folds';
+let folds = null;
+const readFolds = () => { if (!folds) try { folds = JSON.parse(localStorage.getItem(FOLDS)) || {}; } catch (_) { folds = {}; } return folds; };
+function saveFold(key, open) { folds = { ...readFolds(), [key]: open }; try { localStorage.setItem(FOLDS, JSON.stringify(folds)); } catch (_) { /* private mode */ } }
+
+/**
+ * A card. With `fold` (a name to remember it by) a tap on the heading folds it to one line, `summary`, and opens it again;
+ * `folded` = starts folded.
+ */
+export function Card({ title, icon, action, cls = '', children, style, fold, folded, summary, summaryColor }) {
+  const [open, setOpen] = useState(() => !fold || (readFolds()[fold] ?? !folded));
+  if (!fold) return html`<section class=${'card ' + cls} style=${style}>
     ${title && html`<h3>${icon && html`<${Icon} name=${icon} />`}<span>${title}</span>${action && html`<span class="act">${action}</span>`}</h3>`}
     ${children}
+  </section>`;
+  const toggle = () => { saveFold(fold, !open); setOpen(!open); };
+  return html`<section class=${'card fold ' + cls + (open ? '' : ' folded')} style=${style}>
+    <h3><button class="fold-hd" aria-expanded=${open} onClick=${toggle}>${icon && html`<${Icon} name=${icon} />`}
+      <span class="grow"><span>${title}</span>${!open && summary && html`<span class="fold-sum" style=${{ color: summaryColor }}>${summary}</span>`}</span>
+      ${!open && html`<${Icon} name="chevron-down" />`}</button>
+      ${open && action && html`<span class="act">${action}</span>`}
+      ${open && html`<button class="fold-hd up" aria-label=${`Fold ${title}`} onClick=${toggle}><${Icon} name="chevron-up" /></button>`}</h3>
+    ${open && children}
   </section>`;
 }
 

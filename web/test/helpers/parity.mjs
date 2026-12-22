@@ -44,6 +44,8 @@ export function answers(data, wx, today, n) {
   p('paused', jobs.paused);
   for (const j of jobs.today.filter(x => x.kind !== 'warn').slice(0, 3)) p('move', T.moveOptions(data, wx, now, j).map(o => `${o.date}/${o.note}/${o.best}`).join(';'));
   for (const seen of [[], [`heat-${E.addDays(today, 1)}`]]) { const m = T.morningSummary(data, wx, now, new Set(seen)); p('summary', m ? `${m.title}|${m.body}|${m.keys.join('+')}` : 'none'); }
+  const on = T.jobDates(data, wx, now);
+  p('dates', [...on].map(([k, x]) => `${k}:${x.date}:${x.moved}:${x.skipped}:${x.due ? x.due.date : ''}`).sort());
   p('spray', E.sprayWindows(wx, data.settings, 7, `${today}T12:00`).map(x => x.date + x.morning + x.light.id + x.passed));
   return out;
 }

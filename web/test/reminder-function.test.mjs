@@ -27,10 +27,10 @@ test('one summary goes out at the chosen time, and Test and Check now each send 
   const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
   const sub = { endpoint: 'https://web.push.apple.com/x', tz: 'Australia/Sydney', p256dh: b64(await crypto.subtle.exportKey('raw', kp.publicKey)), auth: b64(crypto.getRandomValues(new Uint8Array(16))) };
   const db = { notified: [], last: '2026-12-21', requests: [], vapid: null };
-  let pushes = 0;
+  let pushes = 0, status = 201;
   globalThis.fetch = async (url, o) => {
     const u = String(url), json = x => new Response(JSON.stringify(x));
-    if (u.includes('push.apple')) { pushes++; return new Response('', { status: 201 }); }
+    if (u.includes('push.apple')) { pushes++; return new Response('', { status }); }
     if (u.includes('open-meteo')) {
       const r = u.includes('archive') ? wx.archive.slice(-900) : wx.recent;
       return json({ timezone: 'Australia/Sydney', current: { time: '2026-12-22T06:10', temperature_2m: 20 }, hourly: { time: [] }, daily: { time: r.map(d => d.date),
@@ -52,6 +52,16 @@ test('one summary goes out at the chosen time, and Test and Check now each send 
     now = Date.UTC(2026, 11, 21, 20, 0); // 7 am
     for (let i = 0; i < 20; i++) await tick();
     assert.equal(pushes, 1, 'one summary'); assert.equal(db.last, '2026-12-22'); assert.ok(db.notified.includes('today-2026-12-22'));
+    // The push service is down at 7 am: the summary goes out once it is back, and only once.
+    Object.assign(db, { last: '2026-12-21', notified: [] }); pushes = 0; status = 503; now = Date.UTC(2026, 11, 21, 20, 0);
+    for (let i = 0; i < 15; i++) await tick();
+    assert.equal(pushes, 3, 'tried every ten minutes'); assert.equal(db.last, '2026-12-21'); assert.deepEqual(db.notified, []);
+    pushes = 0; status = 201;
+    for (let i = 0; i < 20; i++) await tick();
+    assert.equal(pushes, 1); assert.equal(db.last, '2026-12-22');
+    // Still down hours later: it gives up for the day.
+    Object.assign(db, { last: '2026-12-21', notified: [] }); status = 503; now = Date.UTC(2026, 11, 21, 23, 0);
+    await tick(); assert.equal(db.last, '2026-12-22'); status = 201;
     for (const kind of ['test', 'check']) {
       pushes = 0; db.requests = [{ id: 1, kind }];
       for (let i = 0; i < 5; i++) await tick();

@@ -135,14 +135,26 @@ object Diseases {
 
     data class Alert(val key: String, val title: String, val why: String, val todo: String)
 
-    /** Disease alerts: once per run of high-risk days, when one starts within the next 3 days. */
-    fun alerts(all: AppData, wx: WeatherCache?, today: LocalDate): List<Alert> = risk(all, wx, today, 3, 7).mapNotNull { r ->
+    /** Days of hourly weather kept, so a long humid spell can be followed back to its start. */
+    const val HOURLY_BACK = 30
+    private const val SPELL_GAP = 2
+
+    /**
+     * Disease alerts: once per spell of high-risk days, when one is on or starts within the next 3 days. A spell keeps the
+     * key it was first removed or sent under ([known] = keys already sent), however long it lasts.
+     */
+    fun alerts(all: AppData, wx: WeatherCache?, today: LocalDate, known: Collection<String> = emptyList()): List<Alert> = risk(all, wx, today, 3, HOURLY_BACK - 4).mapNotNull { r ->
         val i = r.days.indexOfFirst { !it.date.isBefore(today) && it.level == Risk.HIGH }
         if (i < 0) return@mapNotNull null
+        // Up to SPELL_GAP calmer days in between still count as the same spell.
         var st = i
-        while (st > 0 && r.days[st - 1].level == Risk.HIGH) st--
+        var k = i - 1
+        while (k >= 0 && st - k <= SPELL_GAP + 1) { if (r.days[k].level == Risk.HIGH) st = k; k-- }
         val d = r.days[i]
         val whenTxt = when (d.date) { today -> "today"; today.plusDays(1) -> "tomorrow"; else -> "from ${d.date.format(DateTimeFormatter.ofPattern("EEE d MMM"))}" }
-        Alert("disease-${r.disease.id}-${r.days[st].date}", "${r.disease.name} risk high $whenTxt", d.why, r.disease.todo.first())
+        val pre = "disease-${r.disease.id}-"
+        val from = r.days[st].date.minusDays(SPELL_GAP + 1L).toString()
+        val key = (all.marks.map { it.key } + known).firstOrNull { it.startsWith(pre) && it.removePrefix(pre) >= from } ?: "$pre${d.date}"
+        Alert(key, "${r.disease.name} risk high $whenTxt", d.why, r.disease.todo.first())
     }
 }

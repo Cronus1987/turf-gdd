@@ -42,15 +42,15 @@ fun SprayCard(wx: WeatherCache?, s: Settings) {
     val windows = remember(wx, s) { Spray.windows(wx, s) }
     var open by remember { mutableStateOf<SprayWindow?>(null) }
     val today = LocalDate.now()
-    SectionCard(title = "Spray conditions for liquids", icon = Icons.Filled.Air) {
+    val next = Spray.nextGood(windows)
+    val line = if (next == null) "No good window in the next 7 days" else "Next good window: ${dayName(next.date, today)} ${next.label}"
+    SectionCard(title = "Spray conditions for liquids", icon = Icons.Filled.Air, fold = Fold("spray", line.takeIf { windows.isNotEmpty() }, folded = false)) {
         if (windows.isEmpty()) {
             Text("Refresh the weather to load hourly wind forecasts.", style = MaterialTheme.typography.bodySmall)
             return@SectionCard
         }
-        val next = Spray.nextGood(windows)
         Text(
-            if (next == null) "No good window in the next 7 days" else
-                "Next good window: ${dayName(next.date, today)} ${next.label}",
+            line,
             style = MaterialTheme.typography.titleSmall,
             color = if (next == null) lightColor(Light.AMBER) else lightColor(Light.GREEN),
         )

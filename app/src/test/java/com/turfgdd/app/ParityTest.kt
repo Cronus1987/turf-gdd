@@ -64,6 +64,7 @@ class ParityTest {
         p("paused", "${jobs.paused}")
         for (j in jobs.today.filter { it.kind != JobKind.WARN }.take(3)) p("move", Today.moveOptions(data, wx, j, now).joinToString(";") { "${it.date}/${it.note}/${it.best}" })
         for (seen in listOf(emptySet(), setOf("heat-${today.plusDays(1)}"))) p("summary", Today.summary(data, wx, seen, now)?.let { "${it.title}|${it.body}|${it.keys.joinToString("+")}" } ?: "none")
+        p("dates", Today.dates(data, wx, now).map { (k, x) -> "$k:${x.date}:${x.moved}:${x.skipped}:${x.due?.date ?: ""}" }.sorted())
         p("spray", Spray.windows(wx, data.settings, 7, LocalDateTime.parse("${today}T12:00")).map { "${it.date}${it.morning}${it.light.name}${it.passed}" })
         return out
     }
