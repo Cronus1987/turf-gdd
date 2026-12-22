@@ -5,13 +5,14 @@ import { addDays, daysBetween, regulationAt, gp, num, zoneList, forZone, multiZo
 const TRY = Array.from({ length: 43 }, (_, i) => 80 + i * 10);
 export const CLIP = {
   CYCLES: 3, // finished cycles needed before a suggestion
-  MOWS: 3, // mows with a catcher fill for a cycle to count
+  MOWS: 2, // mows with a catcher fill for a cycle to count
   STEP: 20, // the most a suggestion moves the interval (GDD)
   MAX_GAP: 21, // days since the last mow; longer gaps say little about the PGR
   HEIGHT: 2, // mm the cut height may change; a lower cut catches old growth too
   LOOKBACK: 6, // cycles used
   CUT: 0.5, // growth cut at peak regulation until there is enough to measure it (same as the mowing guide)
-  FIT: 0.75, // a new interval must leave at most this share of the error the current one leaves
+  FIT: 0.6, // a new interval must leave at most this share of the error the current one leaves
+  MANY: 3, MANY_FIT: 0.75, // the same when enough cycles have this many mows, which show the curve more clearly
 };
 export const FILLS = [[0, '0', 'Nothing caught'], [0.25, '¼', 'Quarter full'], [0.5, '½', 'Half full'], [0.75, '¾', 'Three quarters full'], [1, 'Full', 'Full']];
 /** "½ full", "2.5 catchers". */
@@ -68,8 +69,9 @@ export function clippings(engine, data, since = '') {
       rate: m.catcher * (m.catcherL || s.catcherL) / area * 100 / grow });
   });
   const lastApp = apps[apps.length - 1] || null;
-  const counted = apps.filter((a, i) => (i < apps.length - 1 || e.gddBetween(a, addDays(e.today, -1)) >= s.reapplyGdd)
-    && mows.filter(m => m.app === a).length >= CLIP.MOWS);
+  const cyclesWith = n => apps.filter((a, i) => (i < apps.length - 1 || e.gddBetween(a, addDays(e.today, -1)) >= s.reapplyGdd)
+    && mows.filter(m => m.app === a).length >= n);
+  const counted = cyclesWith(CLIP.MOWS), share = cyclesWith(CLIP.MANY).length >= CLIP.CYCLES ? CLIP.MANY_FIT : CLIP.FIT;
   const base = mows.length ? fit(mows, s.reapplyGdd, CLIP.CUT) : null;
   if (!base) return { mows: [], cycles: counted.length, interval0: s.reapplyGdd, interval: s.reapplyGdd, cut: CLIP.CUT, usual: null, measured: false, suggest: null };
   let best = null;
@@ -79,7 +81,7 @@ export function clippings(engine, data, since = '') {
   }
   const off = best ? best.interval - s.reapplyGdd : 0;
   const now = best && fit(mows, s.reapplyGdd, null);
-  const better = !!best && Math.abs(off) >= 15 && (!now || best.err <= CLIP.FIT * now.err);
+  const better = !!best && Math.abs(off) >= 15 && (!now || best.err <= share * now.err);
   // The drawn line: the zone's own interval once it clearly fits better, else the current one.
   const curve = better ? best : now && now.cut >= 0.15 && now.cut <= 0.95 ? now : base;
   const out = mows.map(m => ({ id: m.id, date: m.date, gdd: m.gdd, pct: m.rate / curve.usual * 100, current: m.app === lastApp }));

@@ -157,7 +157,7 @@ export function removeZone(d, id) {
   const all = d.zones.map(z => (z.id === id ? { ...z, removed: true } : z));
   const left = all.filter(z => !z.removed);
   if (!left.length || left.length === zoneList(d).length) return d;
-  return { ...d, zones: all, plan: (d.plan || []).filter(p => p.zoneId !== id),
+  return { ...stampAreas(d), zones: all, plan: (d.plan || []).filter(p => p.zoneId !== id),
     settings: { ...d.settings, selectedZoneId: d.settings.selectedZoneId === id ? left[0].id : d.settings.selectedZoneId } };
 }
 // Marks record what was done to a job on the Today card: { id, key, date, on }. date = the day it was moved to, or '' when it
@@ -174,6 +174,21 @@ export function multiZone(d) { return d.zones.filter(z => !z.removed).length > 1
 export function zoneName(d, id) { return id === ALL_ZONES ? 'All zones' : (zoneList(d).find(z => z.id === id)?.name ?? (isRemovedZone(d, id) ? `${d.zones.find(z => z.id === id).name} (removed)` : '?')); }
 export function totalArea(d) { return zoneList(d).reduce((a, z) => a + z.areaM2, 0); }
 export function areaFor(d, zoneId) { return zoneId === ALL_ZONES ? totalArea(d) : (([...zoneList(d), ...d.zones].find(z => z.id === zoneId) || {}).areaM2 ?? totalArea(d)); }
+/** The area an input or irrigation log covered: the one saved with it, or today's for logs from before 2.30. */
+export function entryArea(d, e) { return e.areaM2 > 0 ? e.areaM2 : areaFor(d, e.zoneId ?? ALL_ZONES); }
+/** Saves today's area with every log that has none, so a change to the zones doesn't change the amounts in old logs. */
+export function stampAreas(d) {
+  const f = e => (e.areaM2 > 0 ? e : { ...e, areaM2: areaFor(d, e.zoneId ?? ALL_ZONES) });
+  return { ...d, inputs: d.inputs.map(f), water: d.water.map(f) };
+}
+/** Changes a zone's area. past = the old area was wrong, so the logs are corrected too; otherwise they keep the area they had. */
+export function setZoneArea(d, id, area, past = false) {
+  const old = zoneList(d).find(z => z.id === id);
+  if (!old || old.areaM2 === area) return d;
+  const fix = e => (!(e.areaM2 > 0) ? e : e.zoneId === id ? { ...e, areaM2: area } : (e.zoneId ?? ALL_ZONES) === ALL_ZONES ? { ...e, areaM2: Math.max(area, e.areaM2 + area - old.areaM2) } : e);
+  const x = past ? { ...d, inputs: d.inputs.map(fix), water: d.water.map(fix) } : stampAreas(d);
+  return { ...x, zones: x.zones.map(z => (z.id === id ? { ...z, areaM2: area } : z)) };
+}
 export function forZone(d, z) {
   const multi = multiZone(d);
   const ok = id => id === ALL_ZONES || id === z.id || (!multi && !isRemovedZone(d, id));
@@ -243,7 +258,7 @@ export class Engine {
         if (c > 0) { this.nGdd[i] = g / c; this.nMax[i] = x / c; this.nMin[i] = n / c; this.nRain[i] = r / c; }
       }
     }
-    this._cache = new Map(); this._slow = new Map();
+    this._cache = new Map(); this._slow = new Map(); this._dormant = new Map();
   }
   /** Engine for another grass model (same weather). */
   forModel(base, cool) {
@@ -293,6 +308,16 @@ export class Engine {
     }
     return v;
   }
+  /** True when cold has stopped growth (two weeks of heat can stop a cool-season grass too, but it still needs water). */
+  dormant(d) {
+    let v = this._dormant.get(d);
+    if (v === undefined) {
+      const t = this.range(addDays(d, -13), d).filter(x => x.tMax != null && x.tMin != null).map(x => (x.tMax + x.tMin) / 2);
+      v = this.slowGrowth(d) && t.length > 0 && t.reduce((a, b) => a + b, 0) / t.length < GP_COOL_OPT;
+      this._dormant.set(d, v);
+    }
+    return v;
+  }
   cycle(data) {
     { const e = this.forSettings(data.settings); if (e !== this) return e.cycle(data); }
     const s = data.settings;
@@ -314,16 +339,18 @@ export class Engine {
     const zone = paused ? 'PAUSED' : f >= 1.15 ? 'OVERDUE' : f >= 1 ? 'DUE' : f >= warn ? 'SOON' : f >= 0.45 ? 'PEAK' : 'BUILDING';
     return { last, gddSince: since, threshold: s.reapplyGdd, predicted: pred && pred.date, predictedSrc: pred && pred.src, zone, fraction: f, paused };
   }
-  projection(data, days) {
-    { const e = this.forSettings(data.settings); if (e !== this) return e.projection(data, days); }
+  /** GDD since PGR for the next days, assuming you reapply each time the interval is reached. first = the date the Today card gives the next spray. */
+  projection(data, days, first = null) {
+    { const e = this.forSettings(data.settings); if (e !== this) return e.projection(data, days, first); }
     const s = data.settings;
     const last = latest(data.primo);
     let cum = last ? this.gddBetween(last.date, addDays(this.today, -1)) : 0;
-    const out = [];
+    const out = []; let wait = first && first < this.today ? this.today : first;
     for (const v of this.range(this.today, addDays(this.today, days))) {
-      if (cum >= s.reapplyGdd && out.length === 0 && !this.slowGrowth(v.date)) cum = 0;
+      if (!wait && cum >= s.reapplyGdd && out.length === 0 && !this.slowGrowth(v.date)) cum = 0;
       cum += v.gdd;
-      const re = s.reapplyGdd > 0 && cum >= s.reapplyGdd && !this.slowGrowth(v.date);
+      const re = wait ? v.date === wait : s.reapplyGdd > 0 && cum >= s.reapplyGdd && !this.slowGrowth(v.date);
+      if (re) wait = null;
       out.push({ date: v.date, cum, src: v.src, reapply: re });
       if (re) cum = 0;
     }
@@ -359,10 +386,14 @@ export class Engine {
     }
     return null;
   }
+  /** Latest entry per product that still has an open reminder. In All areas, every zone's own: zones = the ones it is still the latest for. */
   activeDues(data) {
     if (data.allAreas) { // every zone's own next due date
       const byId = new Map();
-      for (const z of zoneList(data)) for (const d of this.activeDues(forZone({ ...data, allAreas: false }, z))) byId.set(d.entry.id, d);
+      for (const z of zoneList(data)) for (const d of this.activeDues(forZone({ ...data, allAreas: false }, z))) {
+        const had = byId.get(d.entry.id);
+        if (had) had.zones.push(z.id); else byId.set(d.entry.id, { ...d, zones: [z.id] });
+      }
       return [...byId.values()].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
     }
     const groups = new Map();
@@ -370,17 +401,17 @@ export class Engine {
     return [...groups.values()].filter(e => e.reminderMode !== ReminderMode.NONE && !e.reminderDone)
       .map(e => this.due(e)).filter(Boolean).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
   }
-  regulationOutlook(data, days) {
-    { const e = this.forSettings(data.settings); if (e !== this) return e.regulationOutlook(data, days); }
+  regulationOutlook(data, days, first = null) {
+    { const e = this.forSettings(data.settings); if (e !== this) return e.regulationOutlook(data, days, first); }
     const s = data.settings;
-    const proj = this.projection(data, days);
+    const proj = this.projection(data, days, first);
     const last = latest(data.primo);
     const dayVals = this.range(this.today, addDays(this.today, days));
     const starts = [];
     if (last) {
       const before = this.gddBetween(last.date, addDays(this.today, -1));
       starts.push(-before);
-      if (before >= s.reapplyGdd && !this.slowGrowth(this.today)) starts.push(0);
+      if (!first && before >= s.reapplyGdd && !this.slowGrowth(this.today)) starts.push(0);
     }
     let cum = 0;
     return dayVals.map((v, i) => {
@@ -408,7 +439,7 @@ export class Engine {
     const season = data.inputs.filter(e => e.date >= start && e.date <= this.today && !isRemovedZone(data, e.zoneId ?? 0));
     // All areas: weight each entry by the share of the lawn it covered, so the figure is per 100 m² of the whole lawn.
     const share = e => (data.allAreas ? areaFor(data, e.zoneId ?? 0) / totalArea(data) : 1);
-    const applied = season.reduce((a, e) => { const area = areaFor(data, e.zoneId ?? 0); return a + (nPer100(e, area) || 0) * share(e); }, 0);
+    const applied = season.reduce((a, e) => { return a + (nPer100(e, entryArea(data, e)) || 0) * share(e); }, 0);
     const missing = season.filter(e => isFertiliser(e) && parseN(e.npk) == null).length;
     const target = s.nTargetKgPer100m2 > 0 ? s.nTargetKgPer100m2 : DEFAULT_N_TARGET;
     const gpSum = arr => arr.reduce((a, v) => a + (gp(v) || 0), 0);
@@ -533,7 +564,7 @@ export function countsLog(p, date, id) {
 const packUnitOf = p => p.packUnit || 'kg';
 /** Product an input log used, in the product's pack unit (kg or L), or null if the units don't match. */
 export function inputUse(e, p, d) {
-  const area = areaFor(d, e.zoneId ?? ALL_ZONES);
+  const area = entryArea(d, e);
   const per = productKgPer100(e.rate, e.rateUnit, area);
   if (per == null || rateMeasure(e.rateUnit) !== packUnitOf(p)) return null;
   return per * area / 100;
@@ -605,6 +636,54 @@ export function runningLow(d, dueEntries) {
     if (s && need != null && s.left < need - 1e-9) out.push({ product: pg, left: Math.max(0, s.left), need });
   }
   return out;
+}
+
+// ---------------- logging part of the lawn ----------------
+const isTotal = unit => unit === 'kg total' || unit === 'L total';
+const areaOf = (d, ids) => ids.reduce((a, id) => a + areaFor(d, id), 0);
+/** A log as it would be repeated today on some zones: their area, and the same amount per m² when the rate is a total. */
+export function reapply(d, e, ids) {
+  const areaM2 = areaOf(d, ids), was = entryArea(d, e);
+  return { ...e, areaM2, rate: isTotal(e.rateUnit) && was > 0 ? e.rate * areaM2 / was : e.rate };
+}
+/** One log per zone with its area. A total amount is shared out by area. */
+export function inputsFrom(d, e, ids) {
+  const all = areaOf(d, ids);
+  return ids.map((zoneId, i) => { const areaM2 = areaFor(d, zoneId);
+    return { ...e, id: e.id + i, zoneId, areaM2, rate: ids.length > 1 && isTotal(e.rateUnit) && all > 0 ? e.rate * areaM2 / all : e.rate }; });
+}
+
+// ---------------- figures in Logs ----------------
+const zoneViews = data => (data.allAreas ? zoneList(data).map(z => ({ name: z.name, d: forZone({ ...data, allAreas: false }, z) })) : [{ name: '', d: data }]);
+/** GDD between PGR applications, zone by zone: { by: Map of a log's id to [{ zone, gdd }], all: every interval, target: null when the zones differ }. */
+export function pgrIntervals(engine, data) {
+  const by = new Map(), all = [], views = zoneViews(data);
+  for (const { name, d } of views) {
+    const e = engine.forSettings(d.settings), dates = [...new Set(d.primo.map(p => p.date))].sort();
+    for (const p of d.primo) {
+      const i = dates.indexOf(p.date); if (i < 1) continue;
+      const gdd = e.gddBetween(dates[i - 1], addDays(p.date, -1));
+      by.set(p.id, [...(by.get(p.id) || []), { zone: name, gdd }]); all.push(gdd);
+    }
+  }
+  const targets = new Set(views.map(v => v.d.settings.reapplyGdd));
+  return { by, all, target: targets.size === 1 ? [...targets][0] : null };
+}
+/** "231 GDD after previous application", with the zones named when they differ. */
+export function intervalNote(list) {
+  if (!list || !list.length) return null;
+  const same = new Set(list.map(x => num(x.gdd, 0))).size === 1;
+  return `${same ? num(list[0].gdd, 0) : list.map(x => `${x.zone} ${num(x.gdd, 0)}`).join(', ')} GDD after previous application`;
+}
+/** Days between mows, zone by zone. sets = one list of mows per zone; max = how many of the latest gaps to use. */
+export function mowGaps(sets, max = Infinity) {
+  return sets.flatMap(l => { const t = [...new Set(l.map(m => m.date))].sort().reverse(); return t.slice(1).map((d, i) => daysBetween(d, t[i])).slice(0, max); });
+}
+/** Mowing over the last 30 days: { days mowed, height, gap = the usual days between mows of a zone }. */
+export function mowDays(data, today) {
+  const recent = data.mows.filter(m => m.date > addDays(today, -30)), gaps = mowGaps(zoneViews(data).map(v => v.d.mows), 10);
+  const mean = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+  return { days: new Set(recent.map(m => m.date)).size, height: mean(recent.map(m => m.heightMm)), gap: mean(gaps) };
 }
 
 // ---------------- spray conditions ----------------

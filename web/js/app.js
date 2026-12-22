@@ -2,7 +2,7 @@ import { html, useState, useEffect, Icon, Toaster, PhotoViewer, TextField, toast
 import { render } from '../vendor/preact-htm.mjs';
 import { state, subscribe, init, update, refreshWeather, today } from './store.js';
 import { loadLibraryCache } from './library.js';
-import { Engine, forZone, forView, currentZone, zoneList, multiZone, latest, num, newId, ALL_ZONES, targetHeight } from './engine.js';
+import { Engine, forZone, forView, currentZone, zoneList, multiZone, latest, num, newId, ALL_ZONES, targetHeight, areaFor, reapply } from './engine.js';
 import { configured, initAuth, signIn, signUp, signOut, sendPasswordReset, setNewPassword } from './sync.js';
 import { HomeScreen } from './home.js';
 import { TrendsScreen } from './trends.js';
@@ -139,7 +139,7 @@ function App() {
   const onLogPlan = p => { if (p.kind === 'PGR') setEdit({ tab: 0, id: null, zone: p.zoneId ?? ALL_ZONES }); else setPlanLog({ item: p, entry: planToEntry(p, today()) }); };
   const watered = (mm, zoneIds) => {
     const base = newId();
-    update(d => ({ ...d, water: [...d.water, ...zoneIds.map((zoneId, i) => ({ id: base + i, date: today(), mm, notes: 'Watering plan', zoneId, photos: [] }))] }));
+    update(d => ({ ...d, water: [...d.water, ...zoneIds.map((zoneId, i) => ({ id: base + i, date: today(), mm, notes: 'Watering plan', zoneId, photos: [], areaM2: areaFor(d, zoneId) }))] }));
     toast(`Logged ${mm} mm of irrigation`);
   };
   // "Log it" on the Today card: the usual log dialog, filled in for the job.
@@ -148,16 +148,16 @@ function App() {
     if (j.kind === 'water') watered(j.mm, zones);
     else if (j.kind === 'pgr') setEdit({ tab: 0, id: null, zone: zoneId });
     else if (j.kind === 'mow') setEdit({ tab: 1, id: null, zone: zoneId, zones, height: j.height });
-    else if (entry) setPlanLog({ item, entry: { ...entry, id: newId(), date: today(), notes: '', photos: [], reminderDone: false }, title: `Log ${entry.product}` });
+    else if (entry) setPlanLog({ item, zones, entry: { ...reapply(all, entry, zones), zoneId, id: newId(), date: today(), notes: '', photos: [], reminderDone: false }, title: `Log ${entry.product}` });
     else onLogPlan(item);
   };
   let dialog = null;
   if (planLog) {
-    const { item, entry, title } = planLog;
-    dialog = html`<${InputDialog} initial=${entry} all=${all} wx=${st.wx} zone=${entry.zoneId} library=${st.library} recent=${[]} title=${title || `Log planned ${planKind(item).label.toLowerCase()}`}
+    const { item, entry, title, zones } = planLog;
+    dialog = html`<${InputDialog} initial=${entry} all=${all} wx=${st.wx} zone=${entry.zoneId} zones=${zones} library=${st.library} recent=${[]} title=${title || `Log planned ${planKind(item).label.toLowerCase()}`}
       onClose=${() => setPlanLog(null)}
-      onSave=${(e, np) => { update(d => ({ ...d, inputs: [...d.inputs.filter(x => x.id !== e.id), e], products: np ? [...d.products, np] : d.products,
-        plan: (d.plan || []).map(x => (item && x.id === item.id ? { ...x, loggedId: e.id } : x)) })); setPlanLog(null); }} />`;
+      onSave=${(es, np) => { update(d => ({ ...d, inputs: [...d.inputs.filter(x => x.id !== es[0].id), ...es], products: np ? [...d.products, np] : d.products,
+        plan: (d.plan || []).map(x => (item && x.id === item.id ? { ...x, loggedId: es[0].id } : x)) })); setPlanLog(null); }} />`;
   } else if (edit) {
     const t = edit.tab;
     if (t === 0) dialog = html`<${PrimoDialog} initial=${all.primo.find(x => x.id === edit.id)} all=${all} wx=${st.wx} zone=${edit.zone} settings=${data.settings}
@@ -170,7 +170,7 @@ function App() {
       const seen = new Set();
       const recent = [...data.inputs].sort((a, b) => b.date.localeCompare(a.date)).filter(e => { const k = e.product.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
       dialog = html`<${InputDialog} initial=${all.inputs.find(x => x.id === edit.id)} all=${all} wx=${st.wx} zone=${edit.zone} library=${st.library} recent=${recent} onClose=${close}
-        onSave=${(e, np) => { update(d => ({ ...d, inputs: [...d.inputs.filter(x => x.id !== e.id), e], products: np ? [...d.products, np] : d.products })); close(); }} />`;
+        onSave=${(es, np) => { update(d => ({ ...d, inputs: [...d.inputs.filter(x => x.id !== es[0].id), ...es], products: np ? [...d.products, np] : d.products })); close(); }} />`;
     } else if (t === 4) dialog = html`<${ProductDialog} initial=${all.products.find(x => x.id === edit.id)} all=${all} onClose=${close}
       onSave=${(p, pgr) => { update(d => { const cur = d.settings.pgrProductId || 0;
         const pgrId = pgr ? p.id : String(cur) === String(p.id) ? 0 : cur;

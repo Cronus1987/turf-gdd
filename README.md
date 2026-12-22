@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.29** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.30** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -25,6 +25,7 @@ Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge wi
 - **Today card**: every zone's jobs for today (watering, mowing, PGR, products, planner items) and any warnings, then the next 7 days. **Log it** opens the log already filled in. The **bin** removes a job this time only, and it comes back one normal interval later. **Reschedule** moves it to a suggested day or any date. Both have Undo and sync between devices.
 - Jobs that fall due in a hot or frosty spell move to the first clear day and say why. PGR and liquid products also wait for a day with a usable spray window.
 - A removed or rescheduled job shows its new date in the calendar, Logs, planner, lawn report, PGR gauge and widget too.
+- **Job order**: when jobs share a day and a zone, the Today card says what to do first: 6 hours between mowing and PGR (Primo Maxx II label), water before spraying a leaf product, and water after spreading fertiliser.
 - **Cards fold away**: tap a card's heading. A folded card keeps a one-line summary, and each device remembers its own. The Today card can fold too, and still names today's jobs. Stress watch, Disease risk, the radar and most Settings cards start folded.
 
 ## Features
@@ -40,7 +41,7 @@ Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge wi
 ### Clipping tracking
 - **Catcher fill**: when you log a mow, tap how full the catcher was for each zone (optional). Settings > Lawn & product has the catcher size and an off switch.
 - **Clippings since PGR** (Trends > History): each mow's clippings against the zone's usual growth, plotted by GDD since PGR. Catches are turned into litres per 100 m² for each day of ideal growth (growth potential) since the last mow. Mows after a gap of over 21 days, or with a cut height more than 2 mm different, are left out.
-- **Suggested interval**: after three finished cycles with three recorded mows each, the app looks for the interval (1.3 × the peak, as in the GDD model) that best fits the zone's clippings. It only suggests a change when that fits clearly better (at least 25% less error), by 20 GDD at most, and never applies it by itself. In simulated seasons it made a wrong suggestion in about 2–3% of cases when the current interval was already right.
+- **Suggested interval**: after three finished cycles with two recorded mows each, so mowing once a week is enough, the app looks for the interval (1.3 × the peak, as in the GDD model) that best fits the zone's clippings. It only suggests a change when that fits clearly better (at least 25% less error), by 20 GDD at most, and never applies it by itself. In simulated seasons it made a wrong suggestion in about 2–3% of cases when the current interval was already right.
 
 ### Spray conditions
 - A **traffic light** covers your morning and evening spray windows for the next 7 days. Each window is rated on wind, gusts, Delta T, rain chance (during and in the 3 hours after) and heat. You can tap a window for hourly detail.
@@ -67,6 +68,7 @@ Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge wi
 - **Reminders**: none, manual (every X days) or **Auto**. Auto is weather-based: growth-driven products come due after a GDD target, capped at a number of days.
 - **Nitrogen budget**: kg N per 100 m² this season against your yearly target, paced to the season's growth. The year starts with the season planner's (September in the south) unless you pick a month in Settings. If you don't set a target, it uses 1.4 kg N/100 m²/yr, Lawn Solutions Australia's maximum for TifTuf.
 - **Product library**: save each product's NPK, rate, price and default reminder once, then pick it when logging. Shows N and cost per application and 12-month spend.
+- **Area saved with each log**: input and irrigation logs keep the area they covered, so resizing or deleting a zone doesn't change old amounts. When you change a zone's area, **Correct past logs too** fixes them if the old area was simply wrong.
 - **Product stock in the shed**: turn on stock for a product, enter how much you have, and each log that uses it takes off rate × area (PGR logs take mL off the product marked as your plant growth regulator). **Bought more** adds packs and **Stocktake** sets the amount you counted. Editing or deleting a log puts the stock back. Products get an amber Low or red Out tag, the Today card says when there isn't enough for a job, and the morning summary tells you once when a product runs low or out. Logs > Products has an "In the shed" filter with low products first.
 - **Shared product library**: one list of products (with the brands' website rates) that everyone signed in can see and pick from. Only the library owner can change it, using Settings > Shared product library > Publish. Anyone can copy a library product into their own list and change it. Whenever a library product, or an unchanged copy, is picked, a bright amber banner says to check the product label before applying.
 
@@ -74,7 +76,7 @@ Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge wi
 - **Mowing log** (date, height in mm, clippings) with an optional mow reminder: after a fixed number of days, or **Smart** (on the day the mowing guide predicts).
 - **Mowing guide**: the Today card shows the predicted mow day and cut height for each zone. Each grass has a home-lawn cut height guide (couch 20–30 mm, buffalo 35–50, zoysia 25–40, kikuyu 30–40, ryegrass 40–50, Kentucky bluegrass 45–65, tall fescue 50–75) and you can set your own cut height in Settings or per zone. The next mow follows the one-third rule (mow before the grass reaches 1.5× the last cut). Daily growth is estimated from growth potential and the PGR regulation % (about half the growth at peak suppression); the growth rates are estimates, so treat the day as a guide. Before heat runs (2+ days over 35°C, 30°C for cool-season grass), frost, or in slow cool-season growth, the guide suggests raising the cut by about 20%. The Log mow dialog shows the suggested height, and Logs > Mowing shows the guide's gap next to your typical gap.
 - **Irrigation log** (mm).
-- **Irrigation scheduler**: a daily soil-water bucket for each zone. It loses ET₀ × 0.6 (warm-season) or × 0.8 (cool-season) each day and gains rain (2 mm or more, and 60%+ chance for forecasts) and logged irrigation. When the root zone is half dry it says "Water X mm on <day>", enough to fill it back up, using the 16-day forecast. It waits when rain due in the next two days will do the job. Each zone has a soil type (sandy, loam or clay sets the bucket size), an optional sprinkler rate (shows minutes) and optional watering days. The Home tile shows the next watering, 7 day dots and a **Done** button that logs it; tap it for the 14-day plan. Trends > History shows the plan for the next 7 days. Watering days are in the Today card and the morning summary.
+- **Irrigation scheduler**: a daily soil-water bucket for each zone. It loses ET₀ × 0.6 (warm-season) or × 0.8 (cool-season) each day, or × 0.2 while cold has stopped growth, and gains rain (2 mm or more, and 60%+ chance for forecasts) and logged irrigation. When the root zone is half dry it says "Water X mm on <day>", enough to fill it back up, using the 16-day forecast. It waits when rain due in the next two days will do the job. Each zone has a soil type (sandy, loam or clay sets the bucket size), an optional sprinkler rate (shows minutes) and optional watering days. The Home tile shows the next watering, 7 day dots and a **Done** button that logs it; tap it for the 14-day plan. Trends > History shows the plan for the next 7 days. Watering days are in the Today card and the morning summary.
 - **Photos** on any entry, from the gallery or the camera.
 - **Calendar** of everything logged plus upcoming due dates. With more than one zone, each entry for the picked day has a small tag with the zone name and its Home gauge colour.
 - **Lawn report**: tap **Create report** at the top of Logs (or the report icon on Trends and Logs) to make a professional PDF to share. Pick the dates (last 30 days, this month, this season, last 90 days, year to date or custom), all areas or one zone, and tick the sections you want: summary tiles and highlights, PGR program, inputs, nitrogen budget, mowing, weather (vs the 10-year normal), irrigation and water balance (rain + irrigation vs ET₀), spray record (wind, temperature and rain on each spray day), costs, photos, what's coming up and your notes. Options: compare with the same dates last year, break down by area, Detailed / One page / Table only, and a title, "prepared by" and "prepared for". Preview it, then share it through the phone's share sheet or save it on the iPad.
@@ -91,7 +93,7 @@ Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge wi
 ### App
 - **One morning summary** at a time you choose, with the day's jobs and any warnings and nothing on a day with nothing to do, plus a **home-screen widget** (PGR %, next reapply, next spray light).
 - Light, dark or system theme, with optional Material You colour.
-- **Backup**: a .zip with photos (manual export/restore), plus optional weekly automatic backups to a folder (keeps the latest 4). Before a restore, the app says how many logs aren't in the backup and would be deleted.
+- **Backup**: a .zip with photos (manual export/restore), plus optional weekly automatic backups to a folder (keeps the latest 4). Home and Settings show a warning if the last one is over 10 days old. Before a restore, the app says how many logs aren't in the backup and would be deleted.
 
 ## GDD model
 Daily GDD = max(0, (Tmax + Tmin) / 2 − base). The default is base **10 °C** with reapplication at **220 GDD**:

@@ -123,7 +123,7 @@ private fun WaterPlanDialog(plan: WaterPlan, today: LocalDate, title: String, su
                 Text(
                     "Soil is how full the root zone is each morning. ${b.soil.label} soil and ${if (b.cool) "cool" else "warm"}-season grass hold " +
                         "about ${b.taw.roundToInt()} mm in the top ${(b.rootMm / 10).roundToInt()} cm; it says water when half is used " +
-                        "(${b.raw.roundToInt()} mm) and tops it back up. Water use is evaporation (ET0) × ${b.kc}. Rain under " +
+                        "(${b.raw.roundToInt()} mm) and tops it back up. Water use is evaporation (ET0) × ${if (plan.dormant) "${Irrigation.DORMANT_KC} while the grass is dormant" else b.kc}. Rain under " +
                         "${Irrigation.MIN_RAIN.roundToInt()} mm, or forecast with under 60% chance, isn't counted." +
                         (if (plan.allowed.isNotEmpty()) " Watering days: ${plan.allowed.joinToString(", ") { WATER_DOW[it] }}." else "") +
                         " Set soil, sprinkler rate and watering days for each zone in Settings › Lawn zones.",

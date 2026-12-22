@@ -3,7 +3,7 @@ import { html, useState, Card, Icon, Bar, Confirm, EntryDialog, NumberField, Tex
 import { num, fmt, newId, addDays, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, forZone, InputForm, RATE_UNITS, categoryOf,
   parseN, productKgPer100, clamp01, grassName, zoneModel, PLAN_KINDS, planKind, planEnd, addMonths, seasonStartOf, seasonLabel, starterPlan,
   plannedN, rateForN, planTotals, itemsInSeason, matchEntry, planDate, coolFor, localNow } from './engine.js';
-import { jobDates } from './today.js';
+import { jobDates, nextSpray } from './today.js';
 import { update, state } from './store.js';
 import { visibleLibrary, findProduct } from './library.js';
 import { ProductSearch } from './dialogs.js';
@@ -52,7 +52,7 @@ export function PlannerView({ data, all, engine, zoneId, onLog }) {
         <div class="row wrap mt"><button class="btn" onClick=${useStarter}>Use starter program</button>
           ${prev.length > 0 && html`<button class="btn tonal" onClick=${copyLast}>Copy last season</button>`}</div>
       <//>`
-    : html`<${PlanGrid} data=${data} all=${all} items=${items} season=${season} engine=${engine} />
+    : html`<${PlanGrid} data=${data} all=${all} items=${items} season=${season} engine=${engine} zoneId=${zoneId} />
       <${PlanN} data=${data} items=${items} />
       ${[...months.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([m, list]) => html`
         <div class="brand-head" key=${'m' + m}>${fmt.monthYear(m)}</div>
@@ -69,10 +69,11 @@ export function PlannerView({ data, all, engine, zoneId, onLog }) {
   </div>`;
 }
 
-function PlanGrid({ data, all, items, season, engine }) {
+function PlanGrid({ data, all, items, season, engine, zoneId }) {
   const months = Array.from({ length: 12 }, (_, i) => addMonths(season, i));
-  const views = data.allAreas ? zoneList(all).map(z => forZone(all, z)) : [data];
-  const predicted = views.flatMap(v => engine.projection(v, 400).filter(p => p.reapply).map(p => p.date));
+  const shown = data.allAreas ? zoneList(all) : [zoneList(all).find(z => z.id === zoneId) || currentZone(all)];
+  const dates = jobDates(all, state.wx, localNow(''));
+  const predicted = shown.flatMap(z => engine.projection(forZone(all, z), 400, nextSpray(engine, all, z, dates)).filter(p => p.reapply).map(p => p.date));
   const windows = items.filter(p => p.kind === 'PGR');
   const inWin = d => windows.some(w => d >= w.date && d <= planEnd(w));
   const dueDates = new Map(items.map(p => [p.id, planDate(engine, p).date]));

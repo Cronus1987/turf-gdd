@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
         fun watered(mm: Int, zones: List<Long>) {
             val base = com.turfgdd.app.data.newId()
             Repo.update { it.copy(water = it.water + zones.mapIndexed { i, z ->
-                com.turfgdd.app.data.WaterEntry(base + i, java.time.LocalDate.now().toString(), mm.toDouble(), "Watering plan", z) }) }
+                com.turfgdd.app.data.WaterEntry(base + i, java.time.LocalDate.now().toString(), mm.toDouble(), "Watering plan", z, areaM2 = it.areaFor(z)) }) }
             scope.launch { snackbar.showSnackbar("Logged $mm mm of irrigation") }
         }
         // "Log it" on the Today card: the usual log dialog, filled in for the job.
@@ -186,9 +186,9 @@ class MainActivity : ComponentActivity() {
             InputDialog(
                 p.toEntry(engine.today),
                 allData, p.zoneId, library.items, emptyList(),
-                onSave = { e, np ->
-                    Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != e.id } + e, products = d.products + listOfNotNull(np),
-                        plan = d.plan.map { if (it.id == p.id) it.copy(loggedId = e.id) else it }) }
+                onSave = { es, np ->
+                    Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != es[0].id } + es, products = d.products + listOfNotNull(np),
+                        plan = d.plan.map { if (it.id == p.id) it.copy(loggedId = es[0].id) else it }) }
                     close()
                 },
                 onDismiss = close,
@@ -200,15 +200,16 @@ class MainActivity : ComponentActivity() {
             val last = l.entry ?: return@let
             val close = { repeatLog = null }
             InputDialog(
-                last.copy(id = remember(last.id) { com.turfgdd.app.data.newId() }, date = engine.today.toString(), notes = "", photos = emptyList(), reminderDone = false),
-                allData, last.zoneId, library.items, emptyList(),
-                onSave = { e, np ->
-                    Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != e.id } + e, products = d.products + listOfNotNull(np),
-                        plan = d.plan.map { if (it.id == l.item?.id) it.copy(loggedId = e.id) else it }) }
+                com.turfgdd.app.gdd.reapply(allData, last, l.zones).copy(zoneId = l.zoneId, id = remember(last.id) { com.turfgdd.app.data.newId() }, date = engine.today.toString(), notes = "", photos = emptyList(), reminderDone = false),
+                allData, l.zoneId, library.items, emptyList(),
+                onSave = { es, np -> // one log per zone
+                    Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != es[0].id } + es, products = d.products + listOfNotNull(np),
+                        plan = d.plan.map { if (it.id == l.item?.id) it.copy(loggedId = es[0].id) else it }) }
                     close()
                 },
                 onDismiss = close,
                 title = "Log ${last.product}",
+                zones = l.zones,
             )
         }
 
@@ -234,7 +235,7 @@ class MainActivity : ComponentActivity() {
                 2 -> InputDialog(
                     allData.inputs.firstOrNull { it.id == t.id }, allData, t.zone, library.items,
                     data.inputs.sortedByDescending { it.date }.distinctBy { it.product.trim().lowercase() },
-                    onSave = { e, np -> Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != e.id } + e, products = d.products + listOfNotNull(np)) }; close() },
+                    onSave = { es, np -> Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != es[0].id } + es, products = d.products + listOfNotNull(np)) }; close() },
                     onDismiss = close,
                 )
                 4 -> ProductDialog(

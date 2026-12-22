@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.30
+**Fixes**
+- **A reminder for the whole lawn no longer covers zones you've already treated.** If you put iron on every zone and then again on the front, the next reminder is for the other zones only, and Log it saves just those.
+- **Watering drops right back in winter.** While cold has stopped the grass growing, the plan uses 0.2 of evaporation instead of 0.6, so it asks for much less water.
+- **PGR interval suggestions work if you mow once a week.** A cycle now counts with two recorded mows instead of three, with a stricter check before anything is suggested.
+- **Logs > PGR and Logs > Mowing in All areas** measure each zone on its own. Before, a spray on the back counted as the previous spray for the front, and mowing three zones in a day counted as three mows. The lawn report counts mows the same way.
+- **Trends shows the same next PGR date as the Today card**, and leaves out zones that have never had PGR. The planner's predicted sprays follow the same date.
+- **Changing or deleting a zone no longer changes old logs.** Each input and irrigation log now keeps the area it covered, so stock, cost and report figures stay put. If you're fixing a wrong area, turn on **Correct past logs too**.
+- **Phone: a warning when the weekly backup stops working**, on Home and in Settings, with a Back up now button. Before, it failed silently.
+
+**Improvements**
+- **What to do first**: when jobs share a day, the Today card says so, for example "Spray first, then wait 6 hours before you mow" or "Water before you spray".
+- **iPad: blank cells in a spreadsheet import keep what a product already has.** Before, they wiped its price, rate and notes.
+
+The iPad's morning summary needs the send-reminders function pasted into Supabase again (docs/IPAD-SETUP.md).
+
 ## 2.29
 **Clipping tracking**
 - **Catcher fill in Log mow**: tap how full the catcher was (0, ¼, ½, ¾, Full or More) for each zone. It's optional. If you leave it blank, the mow still saves and isn't counted as zero. When you log all zones at once with fills, each zone gets its own log.

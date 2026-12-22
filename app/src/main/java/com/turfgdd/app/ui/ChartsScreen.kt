@@ -22,6 +22,7 @@ import com.turfgdd.app.data.coolSeason
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.Src
 import com.turfgdd.app.gdd.gp
+import com.turfgdd.app.gdd.nextSpray
 
 @Composable
 fun ChartsScreen(data: AppData, wx: WeatherCache?, homeEngine: Engine, zone: com.turfgdd.app.data.Zone? = null,
@@ -43,7 +44,7 @@ fun ChartsScreen(data: AppData, wx: WeatherCache?, homeEngine: Engine, zone: com
         }
         if (!engine.hasWeather) {
             EmptyState(Icons.Filled.CloudOff, "No weather data yet", "Connect to the internet and refresh to load forecasts and history.")
-        } else if (mode == 0) OutlookCharts(data, wx, engine) else HistoryCharts(data, wx, engine, zone, all, onDone)
+        } else if (mode == 0) OutlookCharts(data, wx, engine, zone ?: all.currentZone(), all) else HistoryCharts(data, wx, engine, zone, all, onDone)
         Spacer(Modifier.height(96.dp))
     }
 }
@@ -67,10 +68,10 @@ private fun split(values: List<Double?>, srcs: List<Src>): Pair<List<Double?>, L
 }
 
 /** All areas: one PGR cycle per zone, in the same colours as the Home gauge. */
-private class ZoneSet(val name: String, val color: Color, val data: AppData)
+private class ZoneSet(val name: String, val color: Color, val data: AppData, val zone: com.turfgdd.app.data.Zone)
 
 private fun zoneSets(data: AppData): List<ZoneSet>? =
-    if (!data.allAreas) null else data.zoneList().mapIndexed { i, z -> ZoneSet(z.name, ZoneColors[i % ZoneColors.size], data.forZone(z)) }
+    if (!data.allAreas) null else data.zoneList().mapIndexed { i, z -> ZoneSet(z.name, ZoneColors[i % ZoneColors.size], data.forZone(z), z) }
 
 /** Reapply lines: one red line when every zone shares an interval, otherwise one per zone in its colour. */
 private fun reapplyLines(zs: List<ZoneSet>): List<HLine> {
@@ -101,23 +102,30 @@ private fun zoneLines(zs: List<ZoneSet>, values: (ZoneSet) -> List<Double?>, src
 private fun ZoneDot(color: Color) = Box(Modifier.size(10.dp).clip(CircleShape).background(color))
 
 @Composable
-private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
+private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine, zone: com.turfgdd.app.data.Zone, all: AppData) {
     val s = data.settings
     var horizon by rememberSaveable { mutableIntStateOf(s.defaultTrendDays) }
     RangeChips(trendRanges, horizon) { horizon = it }
-    val proj = remember(data, wx, horizon) { engine.projection(data, horizon) }
+    // The first spray is on the day the Today card gives it. Zones that never had PGR are left out.
+    val cards = rememberJobDates(all)
+    val first = if (data.allAreas) null else cards.nextSpray(engine, all, zone)
+    val proj = remember(data, wx, horizon, first) { engine.projection(data, horizon, first) }
     val dates = proj.map { it.date }
     val srcs = proj.map { it.src }
     val (fc, nm) = split(proj.map { it.cum }, srcs)
     val reIdx = proj.indices.filter { proj[it].reapply }
     val fEnd = proj.indexOfLast { it.src != Src.NORMAL }
-    val zs = remember(data) { zoneSets(data) }
-    val zProj = remember(data, wx, horizon) { zs?.map { engine.projection(it.data, horizon) } }
-    val zReg = remember(data, wx, horizon) { zs?.map { engine.regulationOutlook(it.data, horizon) } }
+    val zs = remember(data) { zoneSets(data)?.filter { it.data.primo.isNotEmpty() } }
+    val none = zs?.isEmpty() ?: data.primo.isEmpty()
+    val zProj = remember(data, wx, horizon, cards) { zs?.map { engine.projection(it.data, horizon, cards.nextSpray(engine, all, it.zone)) } }
+    val zReg = remember(data, wx, horizon, cards) { zs?.map { engine.regulationOutlook(it.data, horizon, cards.nextSpray(engine, all, it.zone)) } }
     val zApps = zs?.indices?.flatMap { k -> zProj!![k].indices.filter { zProj[k][it].reapply }.map { it to zs[k] } }?.sortedBy { it.first }
     val zMarkers = zApps?.associate { (i, z) -> i to z.color } ?: emptyMap()
 
-    if (zs != null) SectionCard(title = "Growth regulation outlook", icon = Icons.Filled.Spa) {
+    if (none) SectionCard(title = "Growth regulation outlook", icon = Icons.Filled.Spa) {
+        Text("Log a PGR application to see when it wears off and when to spray next.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else if (zs != null) SectionCard(title = "Growth regulation outlook", icon = Icons.Filled.Spa) {
         Text(
             "GDD since each zone's last PGR application, assuming you reapply ${intervalText(zs)}. One line per zone.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -180,11 +188,10 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
         )
     }
 
-    SectionCard(title = "Growth regulation %", icon = Icons.Filled.Speed) {
+    if (!none) SectionCard(title = "Growth regulation %", icon = Icons.Filled.Speed) {
         if (zs != null) {
             Text(
-                if (data.primo.isEmpty()) "Log an application to see the regulation estimate." else
-                    "About " + zs.indices.joinToString(", ") { k -> "${zs[k].name} ${num(zReg!![k].firstOrNull()?.second ?: 0.0, 0)}%" } +
+                "About " + zs.indices.joinToString(", ") { k -> "${zs[k].name} ${num(zReg!![k].firstOrNull()?.second ?: 0.0, 0)}%" } +
                         " of peak regulation today. Assumes you reapply ${intervalText(zs)}.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -193,12 +200,11 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine) {
                 hLines = listOf(HLine(100.0, MaterialTheme.colorScheme.outline, "Peak")),
                 markers = zApps!!.map { it.first }, markerColors = zMarkers, height = 200.dp)
         } else {
-        val reg = remember(data, wx, horizon) { engine.regulationOutlook(data, horizon) }
+        val reg = remember(data, wx, horizon, first) { engine.regulationOutlook(data, horizon, first) }
         val (rf, rn) = split(reg.map { it.second }, srcs)
         val now = reg.firstOrNull()?.second ?: 0.0
         Text(
-            if (data.primo.isEmpty()) "Log an application to see the regulation estimate." else
-                "About ${num(now, 0)}% of peak regulation today. Assumes you reapply at ${num(s.reapplyGdd)} GDD each time.",
+            "About ${num(now, 0)}% of peak regulation today. Assumes you reapply at ${num(s.reapplyGdd)} GDD each time.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))

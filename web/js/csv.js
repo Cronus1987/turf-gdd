@@ -1,6 +1,6 @@
 // CSV export from the Create report screen: logs, daily weather and GDD, and products, for spreadsheets or a contractor.
 // Uses the report's date range and area. The Android app has the same export in report/CsvExport.kt; keep them in step.
-import { ALL_ZONES, areaFor, zoneName, zoneList, showZoneNames, categoryOf, productKgPer100, rateMeasure, nPer100 } from './engine.js';
+import { ALL_ZONES, areaFor, entryArea, zoneName, zoneList, showZoneNames, categoryOf, productKgPer100, rateMeasure, nPer100 } from './engine.js';
 import { reportModel } from './report.js';
 
 export const CSV_FILES = [
@@ -48,7 +48,7 @@ export function logRows(R, library = []) {
       '', '', '', '', prevDays ?? '', prevGdd != null ? n(prevGdd, 0) : '', price > 0 ? n(ml / 1000 * price, 2) : '', p.notes || '', '']);
   });
   R.inputs.forEach(e => {
-    const a = area(e.zoneId), [q, qu] = amount(e.rate, e.rateUnit, a);
+    const a = entryArea(all, e), [q, qu] = amount(e.rate, e.rateUnit, a);
     const prod = e.productId ? (all.products.find(x => x.id === e.productId) || library.find(x => String(x.id) === String(e.productId))) : null;
     const c = R.inputCostOf(e);
     rows.push([e.date, 'Input', name(e.zoneId), n(a, 1), e.product || '', (prod && prod.brand) || '', categoryOf(e.category).label,
@@ -56,7 +56,7 @@ export function logRows(R, library = []) {
   });
   R.mows.forEach(m => rows.push([m.date, 'Mowing', name(m.zoneId), n(area(m.zoneId), 1), '', '', '', '', '', '', '', '',
     n(m.heightMm, 1), m.clippingsCollected ? 'Yes' : 'No', '', '', '', '', m.notes || '', n(m.catcher)]));
-  R.water.forEach(w => rows.push([w.date, 'Irrigation', name(w.zoneId), n(area(w.zoneId), 1), '', '', '', '', '', '', '', '', '', '',
+  R.water.forEach(w => rows.push([w.date, 'Irrigation', name(w.zoneId), n(entryArea(all, w), 1), '', '', '', '', '', '', '', '', '', '',
     n(w.mm, 1), '', '', '', w.notes || '', '']));
   rows.sort((a, b) => a[0].localeCompare(b[0]) || TYPE_ORDER[a[1]] - TYPE_ORDER[b[1]]);
   return rows;

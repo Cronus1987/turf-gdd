@@ -1,5 +1,5 @@
 import { html, useState, useEffect, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, Modal, toast } from './ui.js';
-import { removeZone, nSeasonMonth, plannerMonth, num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel, mowProfile, mowRangeText, DISEASES, DEFAULT_DOLLAR_SPOT_PCT } from './engine.js';
+import { removeZone, setZoneArea, stampAreas, nSeasonMonth, plannerMonth, num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel, mowProfile, mowRangeText, DISEASES, DEFAULT_DOLLAR_SPOT_PCT } from './engine.js';
 import { state, update, replaceData } from './store.js';
 import { signOut, syncNow, changeEmail, setNewPassword, confirmPassword, deleteAccount, sb, reloadLibrary } from './sync.js';
 import { publishLibrary } from './library.js';
@@ -290,11 +290,11 @@ export function SettingsScreen({ data, onLocationChanged }) {
         <a href="https://issuu.com/leadingedgepubs/docs/ms-turfgrass-2019-winter/s/10319291" target="_blank" rel="noopener">Parkes & Reasor article</a>
         <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com (CC BY 4.0)</a></div>
     <//>
-    ${zone && html`<${ZoneDialog} zone=${zone} lawn=${s} showGrass=${multiZone(data) || !zone.id} onClose=${() => setZone(null)} onSave=${z => {
+    ${zone && html`<${ZoneDialog} zone=${zone} lawn=${s} showGrass=${multiZone(data) || !zone.id} onClose=${() => setZone(null)} onSave=${(z, past) => {
       update(d => {
         const list = zoneList(d).length && d.zones.some(x => !x.removed) ? d.zones : [...d.zones, ...zoneList(d)];
-        if (z.id) return { ...d, zones: list.map(x => (x.id === z.id ? z : x)) };
-        return { ...d, zones: [...list, { ...z, id: newId() }] };
+        if (z.id) { const n = setZoneArea({ ...d, zones: list }, z.id, z.areaM2, past); return { ...n, zones: n.zones.map(x => (x.id === z.id ? z : x)) }; }
+        return { ...stampAreas(d), zones: [...list, { ...z, id: newId() }] };
       }); setZone(null);
     }} />`}
     ${delZone && html`<${Confirm} title=${`Delete ${delZone.name}?`} okText="Delete" text="Its logs stay in your history under All areas, but no longer count for your other zones. Anything planned just for this zone is deleted."

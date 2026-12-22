@@ -1,7 +1,7 @@
 import { fillText } from './clippings.js';
 import { html, useState, Card, Icon, Empty, Bar, Confirm, PhotoStrip, Modal, toast } from './ui.js';
 import { readProductFile, mergeProducts } from './importer.js';
-import { showZoneNames, isRemovedZone, num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, areaFor, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts, mowPlan, targetHeight, currentZone, mowFrequencyText, stockOf, shedList, StockStatus } from './engine.js';
+import { showZoneNames, isRemovedZone, num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, entryArea, pgrIntervals, intervalNote, mowDays, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts, mowPlan, targetHeight, currentZone, mowFrequencyText, stockOf, shedList, StockStatus } from './engine.js';
 import { jobDates, cycleOnCard, duesOnCard } from './today.js';
 import { update, state } from './store.js';
 import { visibleLibrary, findProduct, copyOfLibrary } from './library.js';
@@ -128,26 +128,22 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
   else if (tab === 0) {
     const list = desc(data.primo);
     const yr = list.filter(p => p.date > addDays(engine.today, -365));
-    const asc = [...list].reverse();
-    const ze = engine.forSettings(data.settings); // this zone's grass model
-    const ints = asc.slice(1).map((p, i) => ze.gddBetween(asc[i].date, addDays(p.date, -1)));
+    const ints = pgrIntervals(engine, data);
     body = !list.length ? html`<${Empty} icon="flower-2" title="No applications yet" text="Tap + to log your PGR application and rate." />` : html`
       <${Card} cls="sec"><div class="label">Last 12 months</div><div class="title" style="font-size:17px">${yr.length} applications · ${num(yr.reduce((a, p) => a + p.rateMlPer100m2 * p.areaM2 / 100, 0), 0)} mL product used</div>
-        ${ints.length > 0 && html`<div class="small">Average interval ${num(ints.reduce((a, b) => a + b, 0) / ints.length, 0)} GDD (target ${num(data.settings.reapplyGdd)})</div>`}<//>
-      ${list.map((p, i) => { const prev = list[i + 1]; const iv = prev ? ze.gddBetween(prev.date, addDays(p.date, -1)) : null;
-        return html`<${LogCard} key=${p.id} icon="flower-2" title=${fmt.pretty(p.date)} photos=${p.photos}
+        ${ints.all.length > 0 && html`<div class="small">Average interval ${num(ints.all.reduce((a, b) => a + b, 0) / ints.all.length, 0)} GDD${ints.target ? ` (target ${num(ints.target)})` : ''}</div>`}<//>
+      ${list.map(p => html`<${LogCard} key=${p.id} icon="flower-2" title=${fmt.pretty(p.date)} photos=${p.photos}
           line=${`${num(p.rateMlPer100m2)} mL/100 m² over ${num(p.areaM2)} m² · ${num(p.rateMlPer100m2 * p.areaM2 / 100, 1)} mL product`}
-          extra=${[zl(p.zoneId), iv != null ? `${num(iv, 0)} GDD after previous application` : null, p.notes || null].filter(Boolean).join('\n') || null}
-          onClick=${() => edit(0, p.id)} onDelete=${() => remove('primo', p.id, 'this application')} />`; })}`;
+          extra=${[zl(p.zoneId), intervalNote(ints.by.get(p.id)), p.notes || null].filter(Boolean).join('\n') || null}
+          onClick=${() => edit(0, p.id)} onDelete=${() => remove('primo', p.id, 'this application')} />`)}`;
   } else if (tab === 1) {
     const list = desc(data.mows);
-    const l30 = list.filter(m => m.date > addDays(engine.today, -30));
-    const gaps = list.slice(0, 11).slice(1).map((m, i) => daysBetween(m.date, list[i].date));
+    const mown = mowDays(data, engine.today);
     const guide = data.allAreas || !engine.hasWeather ? null
       : mowPlan(engine, data, targetHeight(all, zoneList(all).find(z => z.id === zoneId) || currentZone(all)));
     body = !list.length ? html`<${Empty} icon="scissors" title="No mows logged" text="Tap + to record when you mowed and the height of cut." />` : html`
-      <${Card} cls="sec"><div class="label">Last 30 days</div><div class="title" style="font-size:17px">${l30.length} mows${l30.length ? ` · avg height ${num(l30.reduce((a, m) => a + m.heightMm, 0) / l30.length, 1)} mm` : ''}</div>
-        ${gaps.length > 0 && html`<div class="small">Typical gap ${num(gaps.reduce((a, b) => a + b, 0) / gaps.length, 1)} days between mows</div>`}
+      <${Card} cls="sec"><div class="label">Last 30 days</div><div class="title" style="font-size:17px">${mown.days ? `Mowed on ${mown.days} day${mown.days === 1 ? '' : 's'} · avg height ${num(mown.height, 1)} mm` : 'No mows'}</div>
+        ${mown.gap != null && html`<div class="small">Typical gap ${num(mown.gap, 1)} days between mows${data.allAreas ? ' of a zone' : ''}</div>`}
         ${guide && html`<div class="small">Guide right now: ${mowFrequencyText(guide.intervalDays)} at ${num(guide.targetMm, 0)} mm${guide.intervalDays != null && guide.intervalDays <= 21 ? ` (a gap of about ${num(guide.intervalDays, 0)} days)` : ''}</div>`}<//>
       ${list.map(m => html`<${LogCard} key=${m.id} icon="scissors" title=${fmt.pretty(m.date)} photos=${m.photos}
         line=${`${num(m.heightMm)} mm · ${m.catcher != null ? fillText(m.catcher) : `clippings ${m.clippingsCollected ? 'collected' : 'returned'}`}`}
@@ -158,7 +154,7 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
     const active = new Map(duesOnCard(engine.activeDues(data), cardDates(all)).map(d => [d.entry.id, d]));
     const nb = engine.nBudget(data);
     const yAgo = addDays(engine.today, -365);
-    const spend = data.inputs.filter(e => e.date > yAgo).reduce((a, e) => a + (inputCost(e, productOf(e.productId), areaFor(all, e.zoneId ?? 0)) || 0), 0)
+    const spend = data.inputs.filter(e => e.date > yAgo).reduce((a, e) => a + (inputCost(e, productOf(e.productId), entryArea(all, e)) || 0), 0)
       + (data.settings.primoPricePerL > 0 ? data.primo.filter(p => p.date > yAgo).reduce((a, p) => a + p.rateMlPer100m2 * p.areaM2 / 100 / 1000 * data.settings.primoPricePerL, 0) : 0);
     const toggle = id => update(d => ({ ...d, inputs: d.inputs.map(e => (e.id === id ? { ...e, reminderDone: !e.reminderDone } : e)) }));
     body = !list.length ? html`<${Empty} icon="flask-conical" title="No inputs logged" text="Tap + to log fertiliser, wetting agents, herbicides and amendments, with optional reminders." />` : html`
@@ -166,7 +162,7 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
         ${spend > 0 && html`<div class="small">Spend in the last 12 months: $${num(spend, 2)}</div>`}
         ${nb.missingNpk > 0 && html`<div class="small">${nb.missingNpk} fertiliser entr${nb.missingNpk === 1 ? 'y has' : 'ies have'} no NPK, so ${nb.missingNpk === 1 ? "it isn't" : "they aren't"} counted</div>`}<//>
       ${list.map(e => {
-        const due = active.get(e.id); const area = areaFor(all, e.zoneId ?? 0);
+        const due = active.get(e.id); const area = entryArea(all, e);
         const n = nPer100(e, area); const cost = inputCost(e, productOf(e.productId), area);
         const over = due && due.date && due.date <= engine.today;
         const bottom = due ? html`<div class="row mt"><div class="grow"><${Bar} thin frac=${clamp01(due.progress)} color=${over ? COLORS.danger : null} />
@@ -242,7 +238,7 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onRep
       const brands = new Set(imp.products.map(p => p.brand).filter(Boolean)).size;
       return html`<${Modal} title="Import products" onClose=${() => setImp(null)} actions=${html`
         <button class="btn text" onClick=${() => setImp(null)}>Cancel</button><button class="btn text" onClick=${runImport}>Import</button>`}>
-        <p><b>${imp.products.length}</b> products from <b>${brands}</b> brand${brands === 1 ? '' : 's'}: ${imp.products.length - upd} new, ${upd} will update products you already have (matched by name).</p>
+        <p><b>${imp.products.length}</b> products from <b>${brands}</b> brand${brands === 1 ? '' : 's'}: ${imp.products.length - upd} new, ${upd} will update products you already have (matched by name). Blank cells keep what the product already has.</p>
         ${imp.skipped > 0 && html`<p class="small muted">${imp.skipped} example row${imp.skipped === 1 ? '' : 's'} skipped.</p>`}
         ${imp.warnings.length > 0 && html`<div class="small muted"><div class="strong">Notes</div>${imp.warnings.slice(0, 12).map(w => html`<div>${w}</div>`)}${imp.warnings.length > 12 && html`<div>…and ${imp.warnings.length - 12} more</div>`}</div>`}
         <p class="small muted">Products sync to your other devices after import.</p>

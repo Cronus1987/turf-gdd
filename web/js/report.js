@@ -2,7 +2,7 @@
 // The same layout draws an SVG preview. The Android app has the same report in report/Report.kt; keep them in step.
 import { jobDates, cycleOnCard, duesOnCard } from './today.js';
 import {
-  Engine, localNow, ALL_ZONES, isRemovedZone, currentZone, addDays, daysBetween, fmt, num, zoneList, multiZone, forZone, forView, zoneName, areaFor, totalArea,
+  Engine, localNow, ALL_ZONES, isRemovedZone, currentZone, addDays, daysBetween, fmt, num, zoneList, multiZone, forZone, forView, zoneName, areaFor, entryArea, mowGaps, totalArea,
   categoryOf, nPer100, inputCost, latest, InputForm, DEFAULT_N_TARGET, grassName,
 } from './engine.js';
 
@@ -281,7 +281,7 @@ export function reportModel(all, wx, opts, today, library = []) {
     const ld = eng.range(lastYear(from), lastYear(wxTo)).filter(v => v.src !== 'NORMAL' && v.tMax != null);
     const lf = lastYear(from), lt = lastYear(to), inL = e => e.date >= lf && e.date <= lt;
     if (ld.length >= actual.length * 0.9) LY = { gdd: sum(ld, v => v.gdd), rain: sum(ld, v => v.rain), avgMax: avg(ld, v => v.tMax),
-      primo: d.primo.filter(inL).length, mows: d.mows.filter(inL).length };
+      primo: d.primo.filter(inL).length, mows: new Set(d.mows.filter(inL).map(m => m.date)).size };
   }
 
   // PGR intervals: the previous application on the same zone (or a whole-lawn one)
@@ -295,35 +295,35 @@ export function reportModel(all, wx, opts, today, library = []) {
   const gaps = pgrRows.map(r => r.prevGdd).filter(x => x != null);
 
   // nitrogen (kg N / 100 m² of the area in the report)
-  const nOf = (list, sh) => sum(list, e => (nPer100(e, areaFor(all, e.zoneId ?? 0)) || 0) * sh(e));
+  const nOf = (list, sh) => sum(list, e => (nPer100(e, entryArea(all, e)) || 0) * sh(e));
   const nApplied = nOf(inputs, share);
   const nTarget = d.settings.nTargetKgPer100m2 > 0 ? d.settings.nTargetKgPer100m2 : DEFAULT_N_TARGET;
   const nMissing = inputs.filter(e => ['FERT_GRANULAR', 'FERT_LIQUID'].includes(categoryOf(e.category).name) && nPer100(e, 100) == null).length;
 
   // mowing
-  const mowStats = list => {
-    const byZone = new Map(); list.forEach(m => { const k = m.zoneId ?? ALL_ZONES; if (!byZone.has(k)) byZone.set(k, []); byZone.get(k).push(m); });
-    const gapsM = []; byZone.forEach(l => l.forEach((m, i) => { if (i) gapsM.push(daysBetween(l[i - 1].date, m.date)); }));
-    return { n: list.length, height: avg(list, m => m.heightMm), gap: gapsM.length ? gapsM.reduce((a, b) => a + b, 0) / gapsM.length : null,
+  // Several zones mowed on one day are one mow; the days between are counted for each zone.
+  const mowStats = (list, sets = [list]) => {
+    const gapsM = mowGaps(sets);
+    return { n: new Set(list.map(m => m.date)).size, height: avg(list, m => m.heightMm), gap: gapsM.length ? gapsM.reduce((a, b) => a + b, 0) / gapsM.length : null,
       clip: list.length ? list.filter(m => m.clippingsCollected).length / list.length : null };
   };
-  const M_ = mowStats(mows);
+  const M_ = mowStats(mows, zoneSets ? zoneSets.map(s => s.d.mows.filter(inR)) : undefined);
 
   // irrigation
   const irrMm = sum(water, e => e.mm * share(e));
-  const irrKl = sum(water, e => e.mm * areaFor(all, e.zoneId ?? 0)) / 1000;
+  const irrKl = sum(water, e => e.mm * entryArea(all, e)) / 1000;
 
   // costs
   const costRows = []; let unpriced = 0;
   inputs.forEach(e => {
     const p = e.productId ? (all.products.find(x => x.id === e.productId) || library.find(x => String(x.id) === String(e.productId))) : null;
-    const c = inputCost(e, p, areaFor(all, e.zoneId ?? 0));
+    const c = inputCost(e, p, entryArea(all, e));
     if (c == null) unpriced++; else costRows.push({ group: COST_GROUP[categoryOf(e.category).name] || 'Other', cost: c });
   });
   if (d.settings.primoPricePerL > 0) primo.forEach(p => costRows.push({ group: 'PGR', cost: p.rateMlPer100m2 * p.areaM2 / 100 / 1000 * d.settings.primoPricePerL }));
   else if (primo.length) unpriced += primo.length;
   const costTotal = sum(costRows, r => r.cost);
-  const inputCostOf = e => { const p = e.productId ? (all.products.find(x => x.id === e.productId) || library.find(x => String(x.id) === String(e.productId))) : null; return inputCost(e, p, areaFor(all, e.zoneId ?? 0)); };
+  const inputCostOf = e => { const p = e.productId ? (all.products.find(x => x.id === e.productId) || library.find(x => String(x.id) === String(e.productId))) : null; return inputCost(e, p, entryArea(all, e)); };
 
   // per-zone breakdown
   const perZone = split && opts.breakdown ? zoneSets.map(s => {
@@ -423,7 +423,7 @@ function inputsSection(doc, R) {
     { h: 'kg N/100 m²', w: 50, right: true }, { h: 'Cost', w: 42, right: true }];
   let nT = 0, cT = 0;
   const rows = R.inputs.map(e => {
-    const n = nPer100(e, areaFor(R.all, e.zoneId ?? 0)), c = R.inputCostOf(e);
+    const n = nPer100(e, entryArea(R.all, e)), c = R.inputCostOf(e);
     nT += (n || 0) * R.share(e); cT += c || 0;
     return [fmt.dmy(e.date), ...(ac ? [R.areaCell(e.zoneId ?? 0)] : []), { s: e.product || '–', bold: true }, SHORT_CAT[categoryOf(e.category).name] || categoryOf(e.category).label,
       `${num(e.rate, 3)} ${e.rateUnit}`, n != null ? kg(n) : '–', c != null ? money(c) : '–'];

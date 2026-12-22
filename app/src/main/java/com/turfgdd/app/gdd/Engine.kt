@@ -54,7 +54,8 @@ data class Cycle(
 
 data class ProjPoint(val date: LocalDate, val cum: Double, val src: Src, val reapply: Boolean)
 
-data class Due(val entry: InputEntry, val date: LocalDate?, val progress: Double, val basis: String)
+/** [zones] = in All areas, the zones the entry is still the latest log for (empty in a zone's own view). */
+data class Due(val entry: InputEntry, val date: LocalDate?, val progress: Double, val basis: String, val zones: List<Long> = emptyList())
 
 /** PGR is paused while the 14-day average growth potential is below this (%), the app's "Dormant" level. */
 const val PGR_MIN_GP = 10.0
@@ -185,6 +186,14 @@ class Engine(
         g.isNotEmpty() && g.average() < PGR_MIN_GP
     }
 
+    private val dormant = HashMap<LocalDate, Boolean>()
+
+    /** True when cold has stopped growth (two weeks of heat can stop a cool-season grass too, but it still needs water). */
+    fun dormant(d: LocalDate): Boolean = dormant.getOrPut(d) {
+        val t = range(d.minusDays(13), d).mapNotNull { v -> if (v.tMax != null && v.tMin != null) (v.tMax + v.tMin) / 2 else null }
+        slowGrowth(d) && t.isNotEmpty() && t.average() < GP_COOL_OPT
+    }
+
     fun cycle(data: AppData): Cycle {
         forSettings(data.settings).let { if (it !== this) return it.cycle(data) }
         val s = data.settings
@@ -218,17 +227,19 @@ class Engine(
         return Cycle(last, since, s.reapplyGdd, pred?.first, pred?.second, zone, paused)
     }
 
-    /** Projection of "GDD since application" for the next [days], assuming you reapply each time the interval is reached. */
-    fun projection(data: AppData, days: Int): List<ProjPoint> {
-        forSettings(data.settings).let { if (it !== this) return it.projection(data, days) }
+    /** Projection of "GDD since application" for the next [days], assuming you reapply each time the interval is reached. [first] = the date the Today card gives the next spray. */
+    fun projection(data: AppData, days: Int, first: LocalDate? = null): List<ProjPoint> {
+        forSettings(data.settings).let { if (it !== this) return it.projection(data, days, first) }
         val s = data.settings
         val last = data.primo.maxByOrNull { it.date }
         var cum = if (last == null) 0.0 else gddBetween(LocalDate.parse(last.date), today.minusDays(1))
         val out = ArrayList<ProjPoint>()
+        var wait = first?.let { maxOf(it, today) }
         for (v in range(today, today.plusDays(days.toLong()))) {
-            if (cum >= s.reapplyGdd && out.isEmpty() && !slowGrowth(v.date)) cum = 0.0 // already overdue: assume applied today
+            if (wait == null && cum >= s.reapplyGdd && out.isEmpty() && !slowGrowth(v.date)) cum = 0.0 // already overdue: assume applied today
             cum += v.gdd
-            val re = s.reapplyGdd > 0 && cum >= s.reapplyGdd && !slowGrowth(v.date)
+            val re = if (wait != null) v.date == wait else s.reapplyGdd > 0 && cum >= s.reapplyGdd && !slowGrowth(v.date)
+            if (re) wait = null
             out += ProjPoint(v.date, cum, v.src, re)
             if (re) cum = 0.0
         }
@@ -276,7 +287,8 @@ class Engine(
 
     /** Latest entry per product that still has an open reminder. In All areas, every zone's own. */
     fun activeDues(data: AppData): List<Due> =
-        if (data.allAreas) data.zoneList().flatMap { activeDues(data.copy(allAreas = false).forZone(it)) }.distinctBy { it.entry.id }.sortedBy { it.date }
+        if (data.allAreas) data.zoneList().flatMap { z -> activeDues(data.copy(allAreas = false).forZone(z)).map { it.copy(zones = listOf(z.id)) } }
+            .groupBy { it.entry.id }.values.map { l -> l.first().copy(zones = l.flatMap { it.zones }) }.sortedBy { it.date }
         else data.inputs.groupBy { it.product.trim().lowercase() }
             .mapNotNull { (_, list) -> list.maxByOrNull { it.date } }
             .filter { it.reminderMode != ReminderMode.NONE && !it.reminderDone }
@@ -287,17 +299,17 @@ class Engine(
      * Estimated growth regulation (0–100% of peak) for each of the next [days] days, assuming you reapply at the
      * interval. Overlapping applications: the stronger effect wins.
      */
-    fun regulationOutlook(data: AppData, days: Int): List<Pair<DayVal, Double>> {
-        forSettings(data.settings).let { if (it !== this) return it.regulationOutlook(data, days) }
+    fun regulationOutlook(data: AppData, days: Int, first: LocalDate? = null): List<Pair<DayVal, Double>> {
+        forSettings(data.settings).let { if (it !== this) return it.regulationOutlook(data, days, first) }
         val s = data.settings
-        val proj = projection(data, days)
+        val proj = projection(data, days, first)
         val last = data.primo.maxByOrNull { it.date }?.let { LocalDate.parse(it.date) }
         val dayVals = range(today, today.plusDays(days.toLong()))
         val starts = ArrayList<Double>() // cumulative GDD (from today) at the start of each application
         if (last != null) {
             val before = gddBetween(last, today.minusDays(1))
             starts += -before
-            if (before >= s.reapplyGdd && !slowGrowth(today)) starts += 0.0 // already overdue: projection assumes you apply today
+            if (first == null && before >= s.reapplyGdd && !slowGrowth(today)) starts += 0.0 // already overdue: projection assumes you apply today
         }
         var cum = 0.0
         val out = ArrayList<Pair<DayVal, Double>>()

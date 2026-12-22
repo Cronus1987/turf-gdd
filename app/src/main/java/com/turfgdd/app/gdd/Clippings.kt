@@ -22,7 +22,7 @@ data class Clippings(val mows: List<ClipMow>, val cycles: Int, val interval0: Do
 object Clip {
     /** Finished cycles needed before a suggestion, and mows with a catcher fill for a cycle to count. */
     const val CYCLES = 3
-    const val MOWS = 3
+    const val MOWS = 2
     /** The most a suggestion moves the interval (GDD). */
     const val STEP = 20.0
     /** Days since the last mow; longer gaps say little about the PGR. */
@@ -34,7 +34,10 @@ object Clip {
     /** Growth cut at peak regulation until there is enough to measure it (same as the mowing guide). */
     const val CUT = 0.5
     /** A new interval must leave at most this share of the error the current one leaves. */
-    const val FIT = 0.75
+    const val FIT = 0.6
+    /** The same when enough cycles have this many mows, which show the curve more clearly. */
+    const val MANY = 3
+    const val MANY_FIT = 0.75
     val FILLS = listOf(Triple(0.0, "0", "Nothing caught"), Triple(0.25, "¼", "Quarter full"), Triple(0.5, "½", "Half full"),
         Triple(0.75, "¾", "Three quarters full"), Triple(1.0, "Full", "Full"))
 
@@ -96,7 +99,9 @@ object Clip {
                 catcher * ((m.catcherL ?: 0.0).takeIf { it > 0 } ?: s.catcherL) / area * 100 / grow)
         }
         val lastApp = apps.lastOrNull()
-        val counted = apps.filterIndexed { i, a -> (i < apps.size - 1 || e.gddBetween(a, e.today.minusDays(1)) >= s.reapplyGdd) && mows.count { it.app == a } >= MOWS }
+        fun cyclesWith(n: Int) = apps.filterIndexed { i, a -> (i < apps.size - 1 || e.gddBetween(a, e.today.minusDays(1)) >= s.reapplyGdd) && mows.count { it.app == a } >= n }
+        val counted = cyclesWith(MOWS)
+        val share = if (cyclesWith(MANY).size >= CYCLES) MANY_FIT else FIT
         val base = (if (mows.isEmpty()) null else fit(mows, s.reapplyGdd, CUT))
             ?: return Clippings(emptyList(), counted.size, s.reapplyGdd, s.reapplyGdd, CUT, null, false, null)
         var best: Fit? = null
@@ -108,7 +113,7 @@ object Clip {
         }
         val off = if (best != null) best.interval - s.reapplyGdd else 0.0
         val now = if (best != null) fit(mows, s.reapplyGdd, null) else null
-        val better = best != null && abs(off) >= 15 && (now == null || best.err <= FIT * now.err)
+        val better = best != null && abs(off) >= 15 && (now == null || best.err <= share * now.err)
         // The drawn line: the zone's own interval once it clearly fits better, else the current one.
         val curve = if (better) best!! else if (now != null && now.cut in 0.15..0.95) now else base
         val out = mows.map { ClipMow(it.id, it.date, it.gdd, it.rate / curve.usual * 100, it.app == lastApp) }

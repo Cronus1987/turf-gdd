@@ -75,15 +75,13 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                         val list = data.primo.sortedByDescending { it.date }
                         if (list.isEmpty()) item { EmptyState(Icons.Filled.Spa, "No applications yet", "Tap + to log your PGR application and rate.") }
                         else {
-                            item { PrimoSummary(data, engine) }
+                            val gaps = com.turfgdd.app.gdd.pgrIntervals(engine, data)
+                            item { PrimoSummary(data, engine, gaps) }
                             items(list, key = { it.id }) { p ->
-                                val idx = list.indexOf(p)
-                                val prev = list.getOrNull(idx + 1)
-                                val interval = prev?.let { engine.forSettings(data.settings).gddBetween(it.date.toDate(), p.date.toDate().minusDays(1)) }
                                 LogCard(
                                     Icons.Filled.Spa, p.date.toDate().pretty(),
                                     "${num(p.rateMlPer100m2)} mL/100 m² over ${num(p.areaM2)} m² · ${num(p.rateMlPer100m2 * p.areaM2 / 100, 1)} mL product",
-                                    listOfNotNull(zl(p.zoneId), interval?.let { "${num(it, 0)} GDD after previous application" }, p.notes.ifBlank { null }).joinToString("\n").ifBlank { null },
+                                    listOfNotNull(zl(p.zoneId), com.turfgdd.app.gdd.intervalNote(gaps.by[p.id]), p.notes.ifBlank { null }).joinToString("\n").ifBlank { null },
                                     photos = p.photos,
                                     onClick = { onEdit(EditTarget(0, p.id)) },
                                     onDelete = { toDelete = "this application" to { Repo.update { d -> d.copy(primo = d.primo.filter { it.id != p.id }) } } },
@@ -100,7 +98,7 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                                     val z = all.zoneList().firstOrNull { it.id == zoneId } ?: all.currentZone()
                                     engine.mowPlan(data, targetHeight(all, z))
                                 }
-                                MowSummary(list, guide)
+                                MowSummary(com.turfgdd.app.gdd.mowDays(data, engine.today), data.allAreas, guide)
                             }
                             items(list, key = { it.id }) { m ->
                                 LogCard(
@@ -253,17 +251,15 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
 }
 
 @Composable
-private fun PrimoSummary(data: AppData, engine: Engine) {
+private fun PrimoSummary(data: AppData, engine: Engine, gaps: com.turfgdd.app.gdd.PgrIntervals) {
     val list = data.primo.sortedBy { it.date }
     val year = engine.today.year
     val thisSeason = list.filter { it.date.toDate().isAfter(engine.today.minusDays(365)) }
     val totalMl = thisSeason.sumOf { it.rateMlPer100m2 * it.areaM2 / 100 }
-    val ze = engine.forSettings(data.settings)
-    val intervals = list.zipWithNext { a, b -> ze.gddBetween(a.date.toDate(), b.date.toDate().minusDays(1)) }
     SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
         Text("Last 12 months", style = MaterialTheme.typography.labelLarge)
         Text("${thisSeason.size} applications · ${num(totalMl, 0)} mL product used", style = MaterialTheme.typography.titleMedium)
-        if (intervals.isNotEmpty()) Text("Average interval ${num(intervals.average(), 0)} GDD (target ${num(data.settings.reapplyGdd)})",
+        if (gaps.all.isNotEmpty()) Text("Average interval ${num(gaps.all.average(), 0)} GDD" + (gaps.target?.let { " (target ${num(it)})" } ?: ""),
             style = MaterialTheme.typography.bodySmall)
         @Suppress("UNUSED_VARIABLE") val y = year
     }
@@ -274,7 +270,7 @@ private fun InputSummary(data: AppData, all: AppData, library: List<Product>, en
     val nb = engine.nBudget(data)
     val yearAgo = engine.today.minusDays(365)
     val spend = data.inputs.filter { it.date.toDate().isAfter(yearAgo) }.sumOf { e ->
-        com.turfgdd.app.gdd.inputCost(e, findProduct(all.products, library, e.productId), all.areaFor(e.zoneId)) ?: 0.0
+        com.turfgdd.app.gdd.inputCost(e, findProduct(all.products, library, e.productId), all.entryArea(e)) ?: 0.0
     } + if (data.settings.primoPricePerL > 0) data.primo.filter { it.date.toDate().isAfter(yearAgo) }
         .sumOf { it.rateMlPer100m2 * it.areaM2 / 100 / 1000 * data.settings.primoPricePerL } else 0.0
     SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
@@ -287,16 +283,12 @@ private fun InputSummary(data: AppData, all: AppData, library: List<Product>, en
 }
 
 @Composable
-private fun MowSummary(list: List<MowEntry>, guide: com.turfgdd.app.gdd.MowPlan?) {
-    val last30 = list.filter { it.date.toDate().isAfter(java.time.LocalDate.now().minusDays(30)) }
+private fun MowSummary(m: com.turfgdd.app.gdd.MowDays, allAreas: Boolean, guide: com.turfgdd.app.gdd.MowPlan?) {
     SectionCard(container = MaterialTheme.colorScheme.secondaryContainer) {
         Text("Last 30 days", style = MaterialTheme.typography.labelLarge)
-        Text("${last30.size} mows" + (last30.takeIf { it.isNotEmpty() }?.let { " · avg height ${num(it.map { m -> m.heightMm }.average(), 1)} mm" } ?: ""),
+        Text(if (m.height == null) "No mows" else "Mowed on ${m.days} day${if (m.days == 1) "" else "s"} · avg height ${num(m.height, 1)} mm",
             style = MaterialTheme.typography.titleMedium)
-        if (list.size >= 2) {
-            val gaps = list.zipWithNext { a, b -> java.time.temporal.ChronoUnit.DAYS.between(b.date.toDate(), a.date.toDate()) }.take(10)
-            Text("Typical gap ${num(gaps.average(), 1)} days between mows", style = MaterialTheme.typography.bodySmall)
-        }
+        if (m.gap != null) Text("Typical gap ${num(m.gap, 1)} days between mows" + if (allAreas) " of a zone" else "", style = MaterialTheme.typography.bodySmall)
         if (guide != null) {
             val freq = com.turfgdd.app.gdd.mowFrequencyText(guide.intervalDays)
             Text("Guide right now: $freq at ${num(guide.targetMm, 0)} mm" +
@@ -345,8 +337,8 @@ private fun LogCard(icon: ImageVector, title: String, line: String, extra: Strin
 private fun InputCard(e: InputEntry, onCard: com.turfgdd.app.gdd.CardDue?, engine: Engine, zoneLabel: String?, all: AppData, library: List<Product>,
                       onClick: () -> Unit, onDelete: () -> Unit, onToggleDone: () -> Unit) {
     val cat = InputCategory.of(e.category)
-    val n = com.turfgdd.app.gdd.nPer100(e, all.areaFor(e.zoneId))
-    val cost = com.turfgdd.app.gdd.inputCost(e, findProduct(all.products, library, e.productId), all.areaFor(e.zoneId))
+    val n = com.turfgdd.app.gdd.nPer100(e, all.entryArea(e))
+    val cost = com.turfgdd.app.gdd.inputCost(e, findProduct(all.products, library, e.productId), all.entryArea(e))
     LogCard(
         if (e.form == InputForm.LIQUID) Icons.Filled.Opacity else Icons.Filled.Grain,
         e.product,

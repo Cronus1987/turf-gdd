@@ -1,12 +1,14 @@
 import { html, useState, Card, Icon, Empty } from './ui.js';
 import { TimeChart } from './charts.js';
 import { COLORS, SourceBadge, ZONE_COLORS } from './home.js';
-import { Src, num, fmt, addDays, gp, zoneList, forZone, coolSeason, GP_WARM_OPT, GP_COOL_OPT } from './engine.js';
+import { Src, num, fmt, addDays, localNow, gp, zoneList, forZone, coolSeason, GP_WARM_OPT, GP_COOL_OPT } from './engine.js';
+import { jobDates, nextSpray } from './today.js';
+import { state } from './store.js';
 import { ClippingsCard, ClipSuggestions } from './clipui.js';
 import { waterPlan, planSummary } from './irrigation.js';
 
 // All areas: one PGR cycle per zone, in the same colours as the Home gauge.
-const zoneSets = data => (data.allAreas ? zoneList(data).map((z, i) => ({ name: z.name, color: ZONE_COLORS[i % ZONE_COLORS.length], d: forZone(data, z) })) : null);
+const zoneSets = data => (data.allAreas ? zoneList(data).map((z, i) => ({ name: z.name, color: ZONE_COLORS[i % ZONE_COLORS.length], z, d: forZone(data, z) })) : null);
 // Forecast part solid, climate-average part dashed, one legend entry per zone.
 const zoneLines = (zs, valuesOf, srcs, unit) => zs.flatMap(z => { const [f, n] = split(valuesOf(z), srcs);
   return [{ name: z.name, values: f, color: z.color, unit }, { name: `${z.name} (avg)`, values: n, color: z.color, dashed: true, unit, legend: false }]; });
@@ -38,15 +40,17 @@ function split(values, srcs) {
 }
 const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
 
-function Outlook({ data, engine }) {
+function Outlook({ data, all, engine, zone }) {
   const s = data.settings;
   const [h, setH] = useState(s.defaultTrendDays);
-  const proj = engine.projection(data, h);
+  // The first spray is on the day the Today card gives it. Zones that never had PGR are left out.
+  const cards = jobDates(all, state.wx, localNow('')), first = data.allAreas ? null : nextSpray(engine, all, zone, cards);
+  const proj = engine.projection(data, h, first);
   const dates = proj.map(p => p.date), srcs = proj.map(p => p.src);
   const [fc, nm] = split(proj.map(p => p.cum), srcs);
   const reIdx = proj.map((p, i) => (p.reapply ? i : -1)).filter(i => i >= 0);
   let fEnd = -1; srcs.forEach((x, i) => { if (x !== Src.NORMAL) fEnd = i; });
-  const reg = engine.regulationOutlook(data, h);
+  const reg = engine.regulationOutlook(data, h, first);
   const [rf, rn] = split(reg.map(r => r[1]), srcs);
   const days = dates.map(d => engine.day(d));
   const [pf, pn] = split(days.map(gp), srcs);
@@ -55,13 +59,15 @@ function Outlook({ data, engine }) {
   const [xf, xn] = split(days.map(d => d.tMax), srcs);
   const [mf, mn] = split(days.map(d => d.tMin), srcs);
   const total = g.reduce((a, b) => a + b, 0);
-  const zs = zoneSets(data);
+  const zs = data.allAreas ? zoneSets(data).filter(z => z.d.primo.length) : null;
+  const none = zs ? !zs.length : !data.primo.length;
   if (zs) for (const z of zs) {
-    z.proj = engine.projection(z.d, h); z.reg = engine.regulationOutlook(z.d, h);
+    const on = nextSpray(engine, all, z.z, cards);
+    z.proj = engine.projection(z.d, h, on); z.reg = engine.regulationOutlook(z.d, h, on);
     z.re = z.proj.map((p, i) => (p.reapply ? i : -1)).filter(i => i >= 0);
   }
   const zApps = zs ? zs.flatMap(z => z.re.map(i => ({ i, z }))).sort((a, b) => a.i - b.i) : [];
-  const regCard = zs ? html`
+  const regCard = none ? html`<p class="small muted">Log a PGR application to see when it wears off and when to spray next.</p>` : zs ? html`
       <p class="small muted">GDD since each zone's last PGR application, assuming you reapply ${intervalText(zs)}. One line per zone.</p>
       <${TimeChart} dates=${dates} height=${240} markers=${zApps.map(a => ({ i: a.i, color: a.z.color }))} series=${zoneLines(zs, z => z.proj.map(p => p.cum), srcs, ' GDD')}
         hLines=${reapplyLines(zs)} />
@@ -70,8 +76,8 @@ function Outlook({ data, engine }) {
         <span class="grow">${z.name} · ${fmt.pretty(dates[i])}</span><${SourceBadge} src=${srcs[i] === Src.NORMAL ? Src.NORMAL : Src.FORECAST} /></div>`)}
       ${zApps.length > 12 && html`<div class="tiny">…and ${zApps.length - 12} more</div>`}
       <p class="tiny muted">Solid = Open-Meteo forecast (up to ${fEnd + 1} days). Dashed = 10-year climate average for each day of the year. The further ahead, the less certain.</p>` : null;
-  const pctCard = zs ? html`
-      <p class="small muted">${data.primo.length ? `About ${zs.map(z => `${z.name} ${num(z.reg[0] ? z.reg[0][1] : 0, 0)}%`).join(', ')} of peak regulation today. Assumes you reapply ${intervalText(zs)}.` : 'Log an application to see the regulation estimate.'}</p>
+  const pctCard = none ? html`<p class="small muted">Log an application to see the regulation estimate.</p>` : zs ? html`
+      <p class="small muted">${`About ${zs.map(z => `${z.name} ${num(z.reg[0] ? z.reg[0][1] : 0, 0)}%`).join(', ')} of peak regulation today. Assumes you reapply ${intervalText(zs)}.`}</p>
       <${TimeChart} dates=${dates} markers=${zApps.map(a => ({ i: a.i, color: a.z.color }))} series=${zoneLines(zs, z => z.reg.map(r => r[1]), srcs, '%')}
         hLines=${[{ y: 100, color: 'var(--outline)', label: 'Peak' }]} />` : null;
   return html`<${Chips} value=${h} onChange=${setH} />
@@ -89,12 +95,12 @@ function Outlook({ data, engine }) {
       <p class="tiny muted">Solid = Open-Meteo forecast (up to ${fEnd + 1} days). Dashed = 10-year climate average for each day of the year. The further ahead, the less certain.</p>`}
     <//>
     <${Card} title="Growth regulation %" icon="gauge">${pctCard || html`
-      <p class="small muted">${data.primo.length ? `About ${num(reg[0] ? reg[0][1] : 0, 0)}% of peak regulation today. Assumes you reapply at ${num(s.reapplyGdd)} GDD each time.` : 'Log an application to see the regulation estimate.'}</p>
+      <p class="small muted">${`About ${num(reg[0] ? reg[0][1] : 0, 0)}% of peak regulation today. Assumes you reapply at ${num(s.reapplyGdd)} GDD each time.`}</p>
       <${TimeChart} dates=${dates} markers=${reIdx} series=${[
         { name: 'Forecast', values: rf, color: COLORS.forecast, fill: true, unit: '%' },
         { name: 'Climate average', values: rn, color: COLORS.normal, dashed: true, fill: true, unit: '%' }]}
         hLines=${[{ y: 100, color: 'var(--outline)', label: 'Peak' }]} />`}
-      <p class="tiny muted">Estimated from GDD since each application. Regulation peaks at about ${zs && !sameInterval(zs) ? 'your interval ÷ 1.3' : `${num((zs ? zs[0].d.settings : s).reapplyGdd / 1.3, 0)} GDD (your interval ÷ 1.3)`}, fades after that, and can turn negative (rebound growth) if you don't reapply. It shows the pattern, not a measured % cut in clippings.</p>
+      ${!none && html`<p class="tiny muted">Estimated from GDD since each application. Regulation peaks at about ${zs && !sameInterval(zs) ? 'your interval ÷ 1.3' : `${num((zs ? zs[0].d.settings : s).reapplyGdd / 1.3, 0)} GDD (your interval ÷ 1.3)`}, fades after that, and can turn negative (rebound growth) if you don't reapply. It shows the pattern, not a measured % cut in clippings.</p>`}
     <//>
     <${Card} title="Growth potential outlook" icon="sprout">
       <${TimeChart} dates=${dates} height=${180} series=${[
@@ -200,6 +206,6 @@ export function TrendsScreen({ data, all, engine: homeEngine, zone }) {
   return html`<div class="col">
     <div class="seg">${['Outlook', 'History'].map((l, i) => html`<button class=${mode === i ? 'on' : ''} onClick=${() => setMode(i)}>${l}</button>`)}</div>
     ${!engine.hasWeather ? html`<${Empty} icon="cloud-off" title="No weather data yet" text="Connect to the internet and refresh to load forecasts and history." />`
-      : mode === 0 ? html`<${Outlook} data=${data} engine=${engine} />` : html`<${History} data=${data} all=${all} engine=${engine} zone=${zone} />`}
+      : mode === 0 ? html`<${Outlook} data=${data} all=${all} engine=${engine} zone=${zone} />` : html`<${History} data=${data} all=${all} engine=${engine} zone=${zone} />`}
   </div>`;
 }
