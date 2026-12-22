@@ -80,7 +80,28 @@ class ParityTest {
             p("resized", listOf(f(x.totalAreaM2)) + x.inputs.map { f(x.entryArea(it)) } + x.water.map { f(x.entryArea(it)) } + shedList(x).map { (q, i) -> "${q.id}${f(i.left)}" })
         }
         p("spray", Spray.windows(wx, data.settings, 7, LocalDateTime.parse("${today}T12:00")).map { "${it.date}${it.morning}${it.light.name}${it.passed}" })
+        out += setupLines(data, today, n)
+        if (n < 5) out += setupLines(AppData(mows = data.mows, settings = Settings(mowHeightMm = 18.0)), today, n)
         return out
+    }
+
+    /** The guided setup run again on lawn n with a few answers changed, and what the lawn looks like after. */
+    private fun setupLines(data: AppData, today: LocalDate, n: Int): List<String> {
+        var x = Setup.draft(data)
+        val a = x.areas[0]
+        when (n % 5) {
+            1 -> x = x.copy(areas = listOf(a.copy(g = listOf("cool", "kikuyu_220", "warm")[n % 3], h = 0.0, m = "77.5")) + x.areas.drop(1))
+            2 -> x = x.copy(areas = x.areas + Setup.newArea(x.areas.size, a).copy(m = "33") + Setup.newArea(x.areas.size + 1).copy(m = "12", g = "fescue_200", h = 55.0))
+            3 -> x = x.copy(days = listOf(1), soil = "clay", rate = "9", pgr = "no", size = "35", mow = true, hour = 9)
+            4 -> x = x.copy(areas = x.areas.dropLast(1) + x.areas.last().copy(h = 31.0, name = " Renamed "))
+        }
+        val r = Setup.apply(data, x)
+        val c = r.settings
+        val ids = data.zones.map { it.id }.toSet()
+        return listOf("setup=${Setup.needed(data)}|" + listOf(2, 3, 4).joinToString("/") { Setup.needs(it, x, today.toString()) },
+            "setupSettings=" + listOf(c.locationName, c.modelPreset, f(c.baseTempC), f(c.reapplyGdd), f(c.nTargetKgPer100m2), f(c.mowHeightMm), f(c.lawnAreaM2), c.askCatcher, f(c.catcherL), c.mowReminderSmart, c.notifyHour, c.primoNotify).joinToString("|")) +
+            r.zones.map { z -> "setupZone=" + listOf(if (z.id in ids || z.id == 1L) z.id else "new", z.name, f(z.areaM2), z.modelPreset, f(z.baseTempC), f(z.reapplyGdd), z.soil, z.waterDays.joinToString("+"), f(z.sprinklerMmHr), f(z.mowHeightMm), f(targetHeight(r, z)), z.removed).joinToString("|") } +
+            ("setupLogs=" + (listOf<Any>(r.primo.size) + r.inputs.map { f(r.entryArea(it)) }).joinToString("|"))
     }
 
     @Test fun phoneMatchesIpad() {

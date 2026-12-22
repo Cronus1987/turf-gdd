@@ -35,6 +35,9 @@ object Repo {
     /** The app opened without any saved logs: a new install, or a file that was missing or couldn't be read. */
     var startedBlank = false
         private set
+    /** The saved logs couldn't be read, so this isn't a new lawn even though it looks like one. */
+    var unreadable = false
+        private set
 
     class Saved(val data: AppData?, val unreadable: Boolean)
 
@@ -59,6 +62,7 @@ object Repo {
         val saved = readData(dataFile)
         saved.data?.let { _data.value = it }
         startedBlank = saved.data == null
+        unreadable = saved.unreadable
         if (saved.unreadable) _error.value = "The logs saved on this phone couldn't be read. A copy was kept. " +
             "If you sync, they download again from your account. If not, restore a backup in Settings."
         runCatching { if (wxFile.exists()) _weather.value = compact.decodeFromString<WeatherCache>(wxFile.readText()) }

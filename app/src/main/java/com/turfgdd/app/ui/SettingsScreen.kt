@@ -60,7 +60,7 @@ private fun SettingNumber(label: String, value: Double, suffix: String? = null, 
 }
 
 @Composable
-private fun SwitchRow(title: String, sub: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SettingSwitch(title: String, sub: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
@@ -70,9 +70,9 @@ private fun SwitchRow(title: String, sub: String?, checked: Boolean, onChange: (
     }
 }
 
-/** Location: town search, "Use my location" (GPS), and the name / coordinates by hand. */
+/** Town search and "Use my location" (GPS). */
 @Composable
-private fun LocationCard(s: Settings, onLocationChanged: () -> Unit) {
+fun PlaceSearch(onChoose: (name: String, latitude: Double, longitude: Double) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -82,9 +82,8 @@ private fun LocationCard(s: Settings, onLocationChanged: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
 
     fun choose(name: String, lat: Double, lon: Double) {
-        set { it.copy(locationName = name, latitude = lat, longitude = lon) }; onLocationChanged()
+        onChoose(name, lat, lon)
         results = null; query = ""; error = null
-        toast(ctx, "Location set to $name")
     }
     fun search() {
         if (query.trim().length < 2 || busy != null) return
@@ -115,8 +114,7 @@ private fun LocationCard(s: Settings, onLocationChanged: () -> Unit) {
         else error = "Location permission is off. Allow it for Turf Pilot in the phone's Settings > Apps > Turf Pilot > Permissions, or search for your town instead."
     }
 
-    SectionCard(title = "Location", icon = Icons.Filled.Place,
-            fold = Fold("set-location", s.locationName)) {
+    Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(query, { query = it }, label = { Text("Search for your town or suburb") },
                 placeholder = { Text("e.g. Dubbo or 2830") }, singleLine = true, modifier = Modifier.weight(1f),
@@ -152,6 +150,20 @@ private fun LocationCard(s: Settings, onLocationChanged: () -> Unit) {
             Spacer(Modifier.width(8.dp)); Text("Use my location")
         }
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
+    }
+}
+
+/** Location: search or GPS, and the name / coordinates by hand. */
+@Composable
+private fun LocationCard(s: Settings, onLocationChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    fun choose(name: String, lat: Double, lon: Double) {
+        set { it.copy(locationName = name, latitude = lat, longitude = lon) }; onLocationChanged()
+        toast(ctx, "Location set to $name")
+    }
+    SectionCard(title = "Location", icon = Icons.Filled.Place,
+            fold = Fold("set-location", s.locationName)) {
+        PlaceSearch(::choose)
         Spacer(Modifier.height(8.dp))
         var name by remember(s.locationName) { mutableStateOf(s.locationName) }
         OutlinedTextField(name, { name = it; set { st -> st.copy(locationName = it) } }, label = { Text("Name") },
@@ -172,7 +184,7 @@ private fun LocationCard(s: Settings, onLocationChanged: () -> Unit) {
 }
 
 @Composable
-fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
+fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> Unit = {}) {
     val s = data.settings
     val ctx = LocalContext.current
     val uri = LocalUriHandler.current
@@ -207,6 +219,17 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
 
         CloudCard()
         LibraryCard()
+        Card(onClick = onSetup, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Filled.Spa, null)
+                Column(Modifier.weight(1f)) {
+                    Text("Guided setup", style = MaterialTheme.typography.titleMedium)
+                    Text("Go through location, grass, soil and reminders again", style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(Icons.Filled.ChevronRight, null)
+            }
+        }
 
         LocationCard(s, onLocationChanged)
 
@@ -262,7 +285,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         SectionCard(title = "Nitrogen budget", icon = Icons.Filled.Eco,
             fold = Fold("set-nitrogen", "${num(if (s.nTargetKgPer100m2 > 0) s.nTargetKgPer100m2 else DEFAULT_N_TARGET)} kg N/100 m² a year")) {
             SettingNumber("Yearly target", s.nTargetKgPer100m2, "kg N / 100 m²",
-                supporting = "0 = default ${num(DEFAULT_N_TARGET)} kg (Lawn Solutions Australia's maximum for TifTuf)", min = 0.0, max = 10.0) { v ->
+                supporting = "0 = default ${num(DEFAULT_N_TARGET)} kg (Lawn Solutions Australia's maximum for TifTuf). Guided setup fills in a university figure for other grasses.", min = 0.0, max = 10.0) { v ->
                 set { it.copy(nTargetKgPer100m2 = v) }
             }
             Spacer(Modifier.height(8.dp))
@@ -281,7 +304,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
 
         SectionCard(title = "Heat and frost stress", icon = Icons.Filled.Thermostat,
             fold = Fold("set-stress", if (s.stressAlerts) "Hold PGR from ${num(s.pgrHeatC)}°C, frost at ${num(s.frostC)}°C" else "Off")) {
-            SwitchRow("Stress watch", "Home card, forecast markers, log warnings and notifications", s.stressAlerts) { v -> set { it.copy(stressAlerts = v) } }
+            SettingSwitch("Stress watch", "Home card, forecast markers, log warnings and notifications", s.stressAlerts) { v -> set { it.copy(stressAlerts = v) } }
             if (s.stressAlerts) {
                 Spacer(Modifier.height(8.dp))
                 SettingNumber("Hold herbicide from", s.herbHeatC, "°C high", min = 20.0, max = 50.0) { v -> set { it.copy(herbHeatC = v) } }
@@ -315,7 +338,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             SettingNumber("Cut height", s.mowHeightMm, "mm", min = 0.0, max = 200.0,
                 supporting = "For the mowing guide. 0 = ${mp.grass.lowercase()} guide (${num(mp.defaultMm)} mm, range ${mp.rangeText})" +
                     if (data.multiZone) ". Zones can have their own." else "") { v -> set { it.copy(mowHeightMm = v) } }
-            SwitchRow("Ask for catcher fill", "When you log a mow, to track how much the PGR slows growth", s.askCatcher) { v -> set { it.copy(askCatcher = v) } }
+            SettingSwitch("Ask for catcher fill", "When you log a mow, to track how much the PGR slows growth", s.askCatcher) { v -> set { it.copy(askCatcher = v) } }
             if (s.askCatcher) SettingNumber("Catcher size", s.catcherL, "L", supporting = "Used from the next mow you log", min = 1.0, max = 1000.0) { v -> set { it.copy(catcherL = v) } }
         }
 
@@ -325,7 +348,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val off = s.diseaseOff.split(',').filter { it.isNotBlank() }
             com.turfgdd.app.gdd.Diseases.ALL.forEach { dz ->
-                SwitchRow(dz.name, null, dz.id !in off) { v ->
+                SettingSwitch(dz.name, null, dz.id !in off) { v ->
                     set { st -> val o = st.diseaseOff.split(',').filter { it.isNotBlank() && it != dz.id }; st.copy(diseaseOff = (if (v) o else o + dz.id).joinToString(",")) }
                 }
             }
@@ -334,7 +357,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 supporting = "Smith-Kerns model. ${com.turfgdd.app.gdd.Diseases.DEFAULT_DOLLAR_SPOT_PCT}% is the published threshold; lower warns earlier", min = 5.0, max = 60.0) { v ->
                 set { it.copy(dollarSpotPct = v.toInt()) }
             }
-            SwitchRow("Disease risk alerts", "A notification when a disease turns high within the next 3 days", s.diseaseAlerts) { v -> set { it.copy(diseaseAlerts = v) } }
+            SettingSwitch("Disease risk alerts", "A notification when a disease turns high within the next 3 days", s.diseaseAlerts) { v -> set { it.copy(diseaseAlerts = v) } }
         }
 
         SectionCard(title = "Notifications", icon = Icons.Filled.Notifications,
@@ -342,13 +365,13 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             Text("One summary each morning at the time below, with the day's jobs and any warnings. Nothing is sent on a day with nothing to do.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            SwitchRow("PGR reapply", "When the growing degree day interval is reached", s.primoNotify) { v -> set { it.copy(primoNotify = v) } }
-            SwitchRow("Fertiliser & amendments", "When an input with a reminder or a planned item is due, and when stock runs low", s.inputNotify) { v -> set { it.copy(inputNotify = v) } }
-            SwitchRow("Weather alerts", "Frost and heat the day before (with what to hold off on), heavy rain near a PGR due date", s.weatherAlerts) { v -> set { it.copy(weatherAlerts = v) } }
-            SwitchRow("Seasonal timing alerts", "Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window", s.soilAlerts) { v -> set { it.copy(soilAlerts = v) } }
-            SwitchRow("Watering days", "When the watering plan says to water", s.waterNotify) { v -> set { it.copy(waterNotify = v) } }
+            SettingSwitch("PGR reapply", "When the growing degree day interval is reached", s.primoNotify) { v -> set { it.copy(primoNotify = v) } }
+            SettingSwitch("Fertiliser & amendments", "When an input with a reminder or a planned item is due, and when stock runs low", s.inputNotify) { v -> set { it.copy(inputNotify = v) } }
+            SettingSwitch("Weather alerts", "Frost and heat the day before (with what to hold off on), heavy rain near a PGR due date", s.weatherAlerts) { v -> set { it.copy(weatherAlerts = v) } }
+            SettingSwitch("Seasonal timing alerts", "Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window", s.soilAlerts) { v -> set { it.copy(soilAlerts = v) } }
+            SettingSwitch("Watering days", "When the watering plan says to water", s.waterNotify) { v -> set { it.copy(waterNotify = v) } }
             Spacer(Modifier.height(8.dp))
-            SwitchRow("Smart mow reminder", "On the day the mowing guide says the grass needs a cut (one-third rule)", s.mowReminderSmart) { v -> set { it.copy(mowReminderSmart = v) } }
+            SettingSwitch("Smart mow reminder", "On the day the mowing guide says the grass needs a cut (one-third rule)", s.mowReminderSmart) { v -> set { it.copy(mowReminderSmart = v) } }
             if (!s.mowReminderSmart) SettingNumber("Mow reminder after", s.mowReminderDays.toDouble(), "days", supporting = "0 = off", min = 0.0, max = 60.0) { v ->
                 set { it.copy(mowReminderDays = v.toInt()) }
             }
@@ -401,7 +424,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                 when (it) { "1" -> "Light"; "2" -> "Dark"; else -> "System" }
             }
             if (android.os.Build.VERSION.SDK_INT >= 31)
-                SwitchRow("Match wallpaper colours", "Material You dynamic colour", s.dynamicColor) { v -> set { it.copy(dynamicColor = v) } }
+                SettingSwitch("Match wallpaper colours", "Material You dynamic colour", s.dynamicColor) { v -> set { it.copy(dynamicColor = v) } }
         }
 
         SectionCard(title = "Backup", icon = Icons.Filled.Backup,
@@ -423,7 +446,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             HorizontalDivider()
-            SwitchRow("Weekly automatic backup", if (s.backupTreeUri.isBlank()) "Choose a folder first" else
+            SettingSwitch("Weekly automatic backup", if (s.backupTreeUri.isBlank()) "Choose a folder first" else
                 "Keeps the latest 4" + (s.lastAutoBackup.takeIf { it > 0 }?.let {
                     " · last " + java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(it))
                 } ?: ""), s.autoBackup && s.backupTreeUri.isNotBlank()) { v ->
@@ -494,7 +517,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                     OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     NumberField("Area", area, { area = it }, suffix = "m²")
                     if (z.id != 0L && a != null && a > 0 && a != z.areaM2)
-                        SwitchRow("Correct past logs too", "On if the old area was wrong. Off if the zone changed size, so old logs keep the area and amounts they had.", past) { past = it }
+                        SettingSwitch("Correct past logs too", "On if the old area was wrong. Off if the zone changed size, so old logs keep the area and amounts they had.", past) { past = it }
                     // Grass per zone only matters once there are 2+ zones (a single lawn uses the GDD model card).
                     if (data.multiZone || z.id == 0L) Dropdown("Grass type", listOf<ModelPreset?>(null) + ModelPreset.entries, grass,
                         { it?.label ?: "Lawn default (${ModelPreset.of(s.modelPreset).short})" }, { grass = it })

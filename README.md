@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.30** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.31** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -18,6 +18,14 @@ Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`),
 
 ## App icon
 The icon is a grass tuft inside a growth ring on a dark green tile. Android uses an adaptive icon (`app/src/main/res/mipmap-*/ic_launcher_foreground.png` and `ic_launcher_monochrome.png` for themed icons, background colour `ic_launcher_background`). The web app uses `web/icons/` (`icon-192.png` and `icon-512.png` with rounded corners, full-square `icon-512-maskable.png` and `apple-touch-icon.png`).
+
+## Guided setup
+A new lawn starts with five short steps: location, areas (name, size, grass), soil and watering days, cut height and PGR, and the morning summary. A last page lists the answers and what the app worked out from them, such as the PGR interval, watering amount and yearly nitrogen. Nothing is saved until you tap Finish.
+
+- It only opens when there are no logs, zones or changed settings. On an account, it waits for the first sync, so a saved lawn comes down instead.
+- Skip it at any step. Home then keeps a small **Finish setting up** card until you set the lawn up or hide it.
+- **Settings > Guided setup** runs it again, filled in with your current settings. It only changes the answers you change, and never your logs.
+- Yearly nitrogen: couch keeps the TifTuf maximum (1.4 kg/100 m²). Other grasses get the lower of the published figures from [UC IPM](https://ipm.ucanr.edu/TOOLS/TURF/MAINTAIN/fertrate.html), [NC State](https://content.ces.ncsu.edu/caring-for-your-lawn-and-the-environment) and the [University of Maryland](https://extension.umd.edu/node/3112): buffalo, kikuyu and zoysia 1.0, tall fescue and Kentucky bluegrass 1.3, ryegrass 1.5.
 
 ## Home screen
 Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge with Log PGR, the Log mow / input / irrigation buttons, today's tiles (min/max, soil temp, growth potential, next watering), spray conditions, Stress watch (heat and frost), disease risk, the 14-day forecast, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.

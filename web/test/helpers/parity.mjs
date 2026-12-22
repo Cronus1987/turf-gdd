@@ -5,6 +5,7 @@ import * as E from '../../js/engine.js';
 import * as I from '../../js/irrigation.js';
 import * as T from '../../js/today.js';
 import * as C from '../../js/clippings.js';
+import * as S from '../../js/setupplan.js';
 import { clipLogs } from './clipseason.mjs';
 import { climate, weather, lawn } from './lawns.mjs';
 
@@ -13,6 +14,20 @@ if (!dir) throw new Error('Give a folder to write to');
 fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
 const days = climate('2014-01-01', '2028-12-31');
 const f = v => (v == null ? 'null' : v.toFixed(3));
+
+/** The guided setup run again on lawn n with a few answers changed, and what the lawn looks like after. */
+export function setupLines(data, today, n) {
+  const x = S.setupDraft(data), a = x.areas[0], k = n % 5;
+  if (k === 1) x.areas[0] = { ...a, g: ['cool', 'kikuyu_220', 'warm'][n % 3], h: 0, m: '77.5' };
+  if (k === 2) x.areas.push({ ...S.newArea(x.areas.length, a), m: '33' }, { ...S.newArea(x.areas.length + 1), m: '12', g: 'fescue_200', h: 55 });
+  if (k === 3) Object.assign(x, { days: [1], soil: 'clay', rate: '9', pgr: 'no', size: '35', mow: true, hour: 9 });
+  if (k === 4) x.areas[x.areas.length - 1] = { ...x.areas[x.areas.length - 1], h: 31, name: ' Renamed ' };
+  const r = S.applySetup(data, x), s = r.settings, ids = new Set(data.zones.map(z => z.id));
+  return [`setup=${S.needsSetup(data)}|${[2, 3, 4].map(i => S.setupNeeds(i, x, today)).join('/')}`,
+    `setupSettings=${[s.locationName, s.modelPreset, f(s.baseTempC), f(s.reapplyGdd), f(s.nTargetKgPer100m2), f(s.mowHeightMm), f(s.lawnAreaM2), s.askCatcher, f(s.catcherL), s.mowReminderSmart, s.notifyHour, s.primoNotify].join('|')}`,
+    ...r.zones.map(z => `setupZone=${[ids.has(z.id) || z.id === 1 ? z.id : 'new', z.name, f(z.areaM2), z.modelPreset || '', f(z.baseTempC), f(z.reapplyGdd), z.soil || '', (z.waterDays || []).join('+'), f(z.sprinklerMmHr || 0), f(z.mowHeightMm), f(E.targetHeight(r, z)), !!z.removed].join('|')}`),
+    `setupLogs=${[r.primo.length, ...r.inputs.map(e => f(E.entryArea(r, e)))].join('|')}`];
+}
 
 export function answers(data, wx, today, n) {
   const out = []; const p = (k, v) => out.push(`${k}=${v}`);
@@ -60,6 +75,8 @@ export function answers(data, wx, today, n) {
   for (const past of [false, true]) { const x = E.setZoneArea(data, zs[0].id, zs[0].areaM2 + 40, past);
     p('resized', [f(E.totalArea(x)), ...x.inputs.map(y => f(E.entryArea(x, y))), ...x.water.map(y => f(E.entryArea(x, y))), ...E.shedList(x).map(([q, s]) => q.id + f(s.left))]); }
   p('spray', E.sprayWindows(wx, data.settings, 7, `${today}T12:00`).map(x => x.date + x.morning + x.light.id + x.passed));
+  out.push(...setupLines(data, today, n));
+  if (n < 5) out.push(...setupLines({ ...E.emptyData(), mows: data.mows, settings: { ...E.DEFAULT_SETTINGS, mowHeightMm: 18 } }, today, n));
   return out;
 }
 
