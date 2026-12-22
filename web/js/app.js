@@ -137,19 +137,36 @@ function App() {
   const onLocationChanged = () => { clearTimeout(locTimer); locTimer = setTimeout(() => refreshWeather(true), 1500); };
 
   const onLogPlan = p => { if (p.kind === 'PGR') setEdit({ tab: 0, id: null, zone: p.zoneId ?? ALL_ZONES }); else setPlanLog({ item: p, entry: planToEntry(p, today()) }); };
+  const watered = (mm, zoneIds) => {
+    const base = newId();
+    update(d => ({ ...d, water: [...d.water, ...zoneIds.map((zoneId, i) => ({ id: base + i, date: today(), mm, notes: 'Watering plan', zoneId, photos: [] }))] }));
+    toast(`Logged ${mm} mm of irrigation`);
+  };
+  // "Log it" on the Today card: the usual log dialog, filled in for the job.
+  const onLogJob = j => {
+    const { zoneId, zones, item, entry } = j.log;
+    if (j.kind === 'water') watered(j.mm, zones);
+    else if (j.kind === 'pgr') setEdit({ tab: 0, id: null, zone: zoneId });
+    else if (j.kind === 'mow') setEdit({ tab: 1, id: null, zone: zoneId, zones, height: j.height });
+    else if (entry) setPlanLog({ item, entry: { ...entry, id: newId(), date: today(), notes: '', photos: [], reminderDone: false }, title: `Log ${entry.product}` });
+    else onLogPlan(item);
+  };
   let dialog = null;
   if (planLog) {
-    const { item, entry } = planLog;
-    dialog = html`<${InputDialog} initial=${entry} all=${all} zone=${item.zoneId} library=${st.library} recent=${[]} title=${`Log planned ${planKind(item).label.toLowerCase()}`}
+    const { item, entry, title } = planLog;
+    dialog = html`<${InputDialog} initial=${entry} all=${all} wx=${st.wx} zone=${entry.zoneId} library=${st.library} recent=${[]} title=${title || `Log planned ${planKind(item).label.toLowerCase()}`}
       onClose=${() => setPlanLog(null)}
       onSave=${(e, np) => { update(d => ({ ...d, inputs: [...d.inputs.filter(x => x.id !== e.id), e], products: np ? [...d.products, np] : d.products,
-        plan: (d.plan || []).map(x => (x.id === item.id ? { ...x, loggedId: e.id } : x)) })); setPlanLog(null); }} />`;
+        plan: (d.plan || []).map(x => (item && x.id === item.id ? { ...x, loggedId: e.id } : x)) })); setPlanLog(null); }} />`;
   } else if (edit) {
     const t = edit.tab;
     if (t === 0) dialog = html`<${PrimoDialog} initial=${all.primo.find(x => x.id === edit.id)} all=${all} wx=${st.wx} zone=${edit.zone} settings=${data.settings}
       lastRate=${(latest(data.primo) || {}).rateMlPer100m2} onSave=${p => put('primo', p)} onClose=${close} />`;
     else if (t === 1) dialog = html`<${MowDialog} initial=${all.mows.find(x => x.id === edit.id)} all=${all} zone=${edit.zone}
-      defaultHeight=${(latest(data.mows) || {}).heightMm ?? targetHeight(all, currentZone(all))} onSave=${m => put('mows', m)} onClose=${close} />`;
+      defaultHeight=${edit.height ?? (latest(data.mows) || {}).heightMm ?? targetHeight(all, currentZone(all))} onSave=${m => { // a job for several zones logs one mow each, unless the zone was changed
+        const ids = edit.zones && edit.zones.length > 1 && m.zoneId === edit.zone ? edit.zones : [m.zoneId];
+        update(d => ({ ...d, mows: [...d.mows.filter(x => x.id !== m.id), ...ids.map((zoneId, i) => ({ ...m, id: m.id + i, zoneId }))] })); close(); }}
+      zones=${edit.zones} onClose=${close} />`;
     else if (t === 2) {
       const seen = new Set();
       const recent = [...data.inputs].sort((a, b) => b.date.localeCompare(a.date)).filter(e => { const k = e.product.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
@@ -174,9 +191,9 @@ function App() {
       ${st.loading ? html`<div class="spin" style="margin:9px"></div>` : html`<button class="iconbtn" aria-label="Refresh" onClick=${() => refreshWeather(true)}><${Icon} name="refresh-cw" /></button>`}
     </header>
     <main>
-      ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit} onLogPlan=${onLogPlan}
+      ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit} onLogJob=${onLogJob}
         onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))}
-        onWatered=${mm => { put('water', { id: newId(), date: today(), mm, notes: 'Watering plan', zoneId: multiZone(all) ? zone.id : ALL_ZONES, photos: [] }); toast(`Logged ${mm} mm of irrigation`); }} />`}
+onWatered=${mm => watered(mm, [multiZone(all) ? zone.id : ALL_ZONES])} />`}
       ${screen === 'trends' && html`<${TrendsScreen} data=${view} engine=${engine} zone=${zoneList(all).find(z => z.id === vzId) || currentZone(all)} />`}
       ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} onReport=${() => setReport(true)} onLogPlan=${onLogPlan} />`}
       ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} />`}

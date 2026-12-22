@@ -49,18 +49,6 @@ class StressTest {
         assertEquals(today.plusDays(7), Stress.nextClear(Hold.PGR, today.plusDays(1), days, today.plusDays(11)))
     }
 
-    @Test fun dueApplicationClashes() {
-        val e = Engine(wx(), s, today)
-        val days = Stress.forecast(e, s)
-        val herb = InputEntry(1, today.minusDays(40).toString(), product = "Spearhead", rate = 1.0,
-            category = InputCategory.POST_EM.name, reminderMode = ReminderMode.AUTO) // due after 42 days = today + 2
-        val c = Stress.clashes(e, AppData(inputs = listOf(herb)), days)
-        assertEquals(1, c.size)
-        assertEquals("Spearhead", c[0].what)
-        assertEquals(today.plusDays(3), c[0].day.date)
-        assertEquals(today.plusDays(7), c[0].nextClear)
-    }
-
     @Test fun holdOfCategory() {
         assertEquals(Hold.HERBICIDE, Stress.holdOf(InputCategory.POST_EM.name, InputForm.LIQUID))
         assertEquals(Hold.LIQUID, Stress.holdOf(InputCategory.FERT_GRANULAR.name, InputForm.LIQUID))

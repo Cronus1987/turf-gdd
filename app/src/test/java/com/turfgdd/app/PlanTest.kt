@@ -61,7 +61,6 @@ class PlanTest {
         val fert = PlanItem(1, PlanKind.FERT.name, "2026-09-22", category = InputCategory.FERT_GRANULAR.name, nKg = 0.35)
         val data = AppData(plan = listOf(fert))
         assertEquals(1, e.planDues(data).size)
-        assertEquals(1, e.planReminders(data).size) // 2 days ahead
         val logged = data.copy(inputs = listOf(InputEntry(9, "2026-09-18", product = "Fert", rate = 10.0)))
         assertNotNull(matchEntry(fert, logged.inputs))
         assertTrue(e.planDues(logged).isEmpty())

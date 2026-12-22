@@ -329,23 +329,21 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
         }
 
         SectionCard(title = "Notifications", icon = Icons.Filled.Notifications) {
-            SwitchRow("PGR reapply", "Early warning and when the interval is reached", s.primoNotify) { v -> set { it.copy(primoNotify = v) } }
-            SwitchRow("Fertiliser & amendments", "When an input with a reminder is due", s.inputNotify) { v -> set { it.copy(inputNotify = v) } }
+            Text("One summary each morning at the time below, with the day's jobs and any warnings. Nothing is sent on a day with nothing to do.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            SwitchRow("PGR reapply", "When the growing degree day interval is reached", s.primoNotify) { v -> set { it.copy(primoNotify = v) } }
+            SwitchRow("Fertiliser & amendments", "When an input with a reminder or a planned item is due, and when stock runs low", s.inputNotify) { v -> set { it.copy(inputNotify = v) } }
             SwitchRow("Weather alerts", "Frost and heat the day before (with what to hold off on), heavy rain near a PGR due date", s.weatherAlerts) { v -> set { it.copy(weatherAlerts = v) } }
             SwitchRow("Seasonal timing alerts", "Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window", s.soilAlerts) { v -> set { it.copy(soilAlerts = v) } }
-            SwitchRow("Watering days", "Morning reminder when the watering plan says to water", s.waterNotify) { v ->
-                set { it.copy(waterNotify = v) }; Scheduler.scheduleWater(ctx, replace = true)
-            }
-            if (s.waterNotify) Dropdown("Watering reminder time", (4..12).toList(), s.waterHour, { h -> "%d:00 %s".format(if (h % 12 == 0) 12 else h % 12, if (h < 12) "am" else "pm") }, { h ->
-                set { it.copy(waterHour = h) }; Scheduler.scheduleWater(ctx, replace = true)
-            })
+            SwitchRow("Watering days", "When the watering plan says to water", s.waterNotify) { v -> set { it.copy(waterNotify = v) } }
             Spacer(Modifier.height(8.dp))
             SwitchRow("Smart mow reminder", "On the day the mowing guide says the grass needs a cut (one-third rule)", s.mowReminderSmart) { v -> set { it.copy(mowReminderSmart = v) } }
             if (!s.mowReminderSmart) SettingNumber("Mow reminder after", s.mowReminderDays.toDouble(), "days", supporting = "0 = off", min = 0.0, max = 60.0) { v ->
                 set { it.copy(mowReminderDays = v.toInt()) }
             }
             Spacer(Modifier.height(8.dp))
-            Dropdown("Daily check time", (5..21).toList(), s.notifyHour, { h -> "%d:00 %s".format(if (h % 12 == 0) 12 else h % 12, if (h < 12) "am" else "pm") }, { h ->
+            Dropdown("Morning summary time", (5..21).toList(), s.notifyHour, { h -> "%d:00 %s".format(if (h % 12 == 0) 12 else h % 12, if (h < 12) "am" else "pm") }, { h ->
                 set { it.copy(notifyHour = h) }; Scheduler.schedule(ctx, replace = true)
             })
             Spacer(Modifier.height(8.dp))
@@ -354,7 +352,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
                     if (!Notifier.canNotify(ctx)) toast(ctx, "Notifications are blocked. Allow them in Android settings.")
                     Notifier.show(ctx, "test-${System.currentTimeMillis()}", "Turf Pilot", "Notifications are working.")
                 }) { Text("Test") }
-                OutlinedButton(onClick = { Scheduler.runNow(ctx); toast(ctx, "Checking reminders now") }) { Text("Check now") }
+                OutlinedButton(onClick = { Scheduler.runNow(ctx); toast(ctx, "Checking. You'll get the summary if there is anything to do today.") }) { Text("Check now") }
             }
         }
 
@@ -376,9 +374,6 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             SettingNumber("Max wind speed", s.maxWindKmh, "km/h", supporting = "Red above this; amber above 75% of it, or when gusty", min = 5.0, max = 60.0) { v ->
                 set { it.copy(maxWindKmh = v) }
-            }
-            SwitchRow("Good spray window alerts", "When PGR or a liquid input is due within 3 days and a green window is coming up", s.sprayAlerts) { v ->
-                set { it.copy(sprayAlerts = v) }
             }
         }
 

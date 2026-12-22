@@ -307,9 +307,22 @@ data class AppData(
     val products: List<Product> = emptyList(),
     /** Season planner items (Logs > Planner). */
     val plan: List<PlanItem> = emptyList(),
+    /** Jobs moved or removed on the Today card. */
+    val marks: List<Mark> = emptyList(),
     /** True for the Trends/Logs "All areas" view (never saved). */
     @Transient val allAreas: Boolean = false,
 ) {
+    fun markFor(key: String): Mark? = marks.filter { it.key == key }.maxByOrNull { it.id }
+    fun clearMarks(keys: List<String>): AppData = copy(marks = marks.filter { it.key !in keys })
+
+    /** Moves jobs to [date], or removes them for this time when it is null. Marks over a year old are dropped. */
+    fun setMarks(keys: List<String>, date: java.time.LocalDate?, on: java.time.LocalDate): AppData {
+        val base = newId()
+        val oldest = on.minusDays(400).toString()
+        return copy(marks = clearMarks(keys).marks.filter { it.on >= oldest } +
+            keys.mapIndexed { i, k -> Mark(base + i, k, date?.toString() ?: "", on.toString()) })
+    }
+
     /** Zones in use (not the deleted ones). */
     fun zoneList(): List<Zone> = zones.filter { !it.removed }.ifEmpty { listOf(Zone(DEFAULT_ZONE_ID, "Lawn", settings.lawnAreaM2)) }
     fun currentZone(): Zone = zoneList().let { z -> z.firstOrNull { it.id == settings.selectedZoneId } ?: z.first() }
@@ -348,6 +361,13 @@ data class AppData(
         )
     }
 }
+
+/**
+ * What was done to a job on the Today card. [date] = the day it was moved to, or blank when it was removed for this time;
+ * [on] = the day that was done. A job's [key] names the log it follows, so a new log starts clean.
+ */
+@Serializable
+data class Mark(val id: Long, val key: String, val date: String = "", val on: String)
 
 /**
  * One item in the season planner. [kind] is a PlanKind name (PGR, FERT, PRE_EM, WETTING).

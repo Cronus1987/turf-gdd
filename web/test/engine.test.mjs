@@ -1,5 +1,6 @@
 // Port of the Android EngineTest, plus reminder checks. Run: node web/test/engine.test.mjs
 import assert from 'node:assert/strict';
+import { lawnJobs, morningSummary } from '../js/today.js';
 import * as E from '../js/engine.js';
 import { toRecords, fromRecords, applyRecord, isDefaultSettings, sharedSettings } from '../js/records.js';
 const today = '2026-12-05';
@@ -56,9 +57,8 @@ t('zones', () => {
 t('reminders', () => {
   const d = data({ primo: [{ id: 7, date: E.addDays(today, -25), rateMlPer100m2: 1, areaM2: 100 }],
     inputs: [{ id: 9, date: E.addDays(today, -40), product: 'Iron', rate: 1, rateUnit: 'mL/100 m²', category: 'IRON', reminderMode: 'AUTO', intervalDays: 0, form: 'Liquid' }] });
-  const r = E.checkReminders(d, wx(20), `${today}T07:00`);
-  const keys = r.map(x => x.key);
-  assert.ok(keys.includes('primo-due-7'), keys); assert.ok(keys.includes('input-9'), keys);
+  const keys = lawnJobs(d, wx(20), `${today}T07:00`).today.flatMap(x => x.keys);
+  assert.ok(keys.includes('pgr-7-z1'), keys); assert.ok(keys.includes('input-9'), keys);
 });
 t('records roundtrip', () => {
   const d = data({ primo: [{ id: 1733380000000123, date: today }], zones: [{ id: 1, name: 'Lawn', areaM2: 100 }] });
@@ -95,10 +95,10 @@ t('zone grass models', () => {
   for (const id of ['buffalo_220', 'zoysia_220', 'kikuyu_220']) { const p = E.presetOf(id); assert.equal(p.base, 10); assert.equal(p.threshold, 220); assert.ok(!p.cool); }
   for (const id of ['rye_200', 'kbg_200', 'fescue_200']) { const p = E.presetOf(id); assert.equal(p.base, 0); assert.equal(p.threshold, 200); assert.ok(p.cool); }
   assert.equal(E.presetOf('nope').id, 'custom');
-  // reminders use each zone's own model
-  const r = E.checkReminders({ ...all, primo: [{ id: 7, date: E.addDays(today, -10), rateMlPer100m2: 1, areaM2: 100, zoneId: 0 }] }, wx(20), `${today}T07:00`);
-  const due = r.filter(x => x.key.startsWith('primo-due-7')); // entry logged to All zones: only Back (ryegrass) is due
-  assert.equal(due.length, 1); assert.ok(due[0].title.startsWith('Back:'));
+  // jobs use each zone's own model
+  const r = lawnJobs({ ...all, primo: [{ id: 7, date: E.addDays(today, -10), rateMlPer100m2: 1, areaM2: 100, zoneId: 0 }] }, wx(20), `${today}T07:00`);
+  const due = r.today.filter(x => x.kind === 'pgr'); // entry logged to All zones: only Back (ryegrass) is due
+  assert.deepEqual(due.map(x => x.title), ['PGR on Back']);
 });
 t('product stock', () => {
   // 300 m² lawn in two zones; stocktake of 20 kg on 1 Dec at 10:00.
@@ -142,8 +142,8 @@ t('PGR stock and alert', () => {
   const s = E.stockOf(pgr, d); near(s.left, 0.988); near(s.warnAt, 0.006);
   const empty = data({ settings: { ...E.DEFAULT_SETTINGS, pgrProductId: 9, lawnAreaM2: 300 }, products: [{ ...pgr, stockQty: 0.015 }], primo: apps });
   const st = E.stockOf(empty.products[0], empty); assert.equal(st.status, E.StockStatus.LOW);
-  const due = E.checkReminders(empty, wx(20), `${today}T08:00`).filter(r => r.key.startsWith('stock-'));
-  assert.equal(due.length, 1); assert.equal(due[0].title, 'Running low: PGR'); assert.equal(due[0].key, 'stock-9-low-2026-11-01-0.015');
+  const sum = morningSummary(empty, wx(20), `${today}T08:00`, new Set());
+  assert.ok(sum.keys.includes('stock-9-low-2026-11-01-0.015'), sum.keys); assert.match(`${sum.title} ${sum.body}`, /Running low: PGR/);
   assert.equal(E.runningLow(empty, []).length, 1); // 3 mL left, next application needs 6 mL
 });
 t('mowing guide', () => {
@@ -164,10 +164,14 @@ t('mowing guide', () => {
   assert.equal(E.targetHeight(multi, a), 30); assert.equal(E.targetHeight(multi, b), 40);
   const cold = E.mowPlan(new E.Engine(wx(8), 10, today), lawn, 25);
   assert.equal(cold.stress, 'COLD'); assert.equal(cold.raiseToMm, 30); assert.equal(cold.intervalDays, null);
-  // Smart reminder fires when due, and replaces the fixed-days one
-  const r = E.checkReminders({ ...old, settings: { ...old.settings, mowReminderSmart: true, mowReminderDays: 3 } }, wx(31), `${today}T07:00`);
-  assert.equal(r.filter(x => x.key.startsWith('mow-smart-2')).length, 1);
-  assert.equal(r.filter(x => x.key.startsWith('mow-2')).length, 0);
+  // The summary only mentions mowing when a mow reminder is on; the card always does.
+  const sum = o => morningSummary({ ...old, settings: { ...old.settings, waterNotify: false, weatherAlerts: false, ...o } }, wx(31), `${today}T07:00`, new Set());
+  assert.equal(sum({ mowReminderSmart: true }).title, 'Today: Mow the lawn');
+  assert.ok(!/Mow/.test(JSON.stringify(sum({}))));
+  assert.ok(lawnJobs(old, wx(31), `${today}T07:00`).today.some(j => j.kind === 'mow'));
+  // A fixed interval decides the day when the smart reminder is off.
+  const fixed = lawnJobs({ ...old, settings: { ...old.settings, mowReminderDays: 14 } }, wx(31), `${today}T07:00`);
+  assert.equal(fixed.next.find(j => j.kind === 'mow').date, E.addDays(today, 4));
 });
 console.log(`${n} tests passed`);
 // Settings > Location labels (geo.js)
@@ -194,17 +198,11 @@ console.log('ok place labels');
   assert.equal(E.Stress.clash(H.PGR, E.addDays(td, 1), days).date, E.addDays(td, 3));
   assert.equal(E.Stress.clash(H.PGR, td, days), null);
   assert.equal(E.Stress.nextClear(H.PGR, E.addDays(td, 1), days, E.addDays(td, 11)), E.addDays(td, 7));
-  const herb = { id: 1, date: E.addDays(td, -40), product: 'Spearhead', rate: 1, category: 'POST_EM', reminderMode: 'AUTO', intervalDays: 0 };
-  const c = E.Stress.clashes(e, data({ inputs: [herb] }), days);
-  assert.equal(c.length, 1); assert.equal(c[0].nextClear, E.addDays(td, 7));
   assert.equal(E.Stress.holdOf('FERT_GRANULAR', 'Liquid'), H.LIQUID);
   assert.equal(E.Stress.list([H.PGR, H.HERBICIDE, H.LIQUID]), 'PGR, herbicide and liquid fertiliser');
-  // Notification: PGR due tomorrow, heat the day after, and the alert says when to wait until.
-  const w2 = { archive: [], recent: recent.map(d => d.date === E.addDays(td, 1) ? { ...d, tMax: 36 } : d), hourly: [] };
-  const pgr = data({ primo: [{ id: 9, date: E.addDays(td, -20), rateMlPer100m2: 1, areaM2: 100 }] });
-  const out = E.checkReminders(pgr, w2, `${td}T07:00`);
-  const heat = out.find(r => r.key.startsWith('heat-'));
-  assert.ok(heat && /PGR is due/.test(heat.body), JSON.stringify(out));
+  // A herbicide due while a hot day is close waits for the first clear day.
+  const herb = { id: 1, date: E.addDays(td, -41), product: 'Spearhead', rate: 1, category: 'POST_EM', reminderMode: 'AUTO', intervalDays: 0 };
+  assert.equal(lawnJobs(data({ inputs: [herb] }), w, `${td}T07:00`).next.find(j => j.kind === 'input').date, E.addDays(td, 7));
   console.log('ok stress');
 }
 // Disease risk
@@ -286,14 +284,12 @@ console.log('ok place labels');
   const fert = { id: 2, kind: 'FERT', date: '2026-09-22', category: 'FERT_GRANULAR', nKg: 0.35, zoneId: 0 };
   const d0 = data({ plan: [fert] });
   assert.equal(E.planDues(e, d0).length, 1);
-  assert.equal(E.planReminders(e, d0).length, 1);
   const d1 = data({ plan: [fert], inputs: [{ id: 9, date: '2026-09-18', product: 'Fert', rate: 10, category: 'FERT_GRANULAR', zoneId: 0 }] });
   assert.ok(E.matchEntry(fert, d1.inputs)); assert.equal(E.planDues(e, d1).length, 0);
   const en = E.planToEntry(fert, td); assert.equal(en.reminderMode, 'NONE'); assert.equal(en.category, 'FERT_GRANULAR');
   // Reminder job picks plan items up from cloud records.
   const recs = [...toRecords(d0).entries()].map(([k, v]) => ({ kind: k.split('/')[0], id: k.split('/')[1], data: v }));
   assert.equal(fromRecords(recs).plan.length, 1);
-  const rem = E.checkReminders({ ...d0, settings: { ...E.DEFAULT_SETTINGS } }, { archive: [], recent, hourly: [] }, `${td}T07:00`);
-  assert.ok(rem.some(r => r.key.startsWith('plan-2-')));
+  assert.ok(lawnJobs(d0, { archive: [], recent, hourly: [] }, `${td}T07:00`).next.some(j => j.keys[0] === 'plan-2'));
   console.log('ok season planner');
 }

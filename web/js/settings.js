@@ -118,24 +118,23 @@ function PushCard({ s }) {
   const supported = pushSupported();
   return html`<${Card} title="Notifications on this device" icon="bell">
     ${!supported ? html`<p class="small">${isIos() && !isStandalone() ? 'To get reminders on this iPad, add Turf Pilot to your Home Screen (Share, then Add to Home Screen) and open it from there.' : 'This browser does not support notifications.'}</p>`
-      : html`<p class="small muted">Reminders are worked out on the server once a day at your daily check time and sent here, even when the app is closed. Your phone keeps its own reminders.</p>
+      : html`<p class="small muted">One summary each morning at your daily check time, with the day's jobs and any warnings. Nothing is sent on a day with nothing to do. It works even when the app is closed, and your phone sends its own.</p>
       <div class="row wrap">
         ${sub ? html`<button class="btn tonal" disabled=${busy} onClick=${() => act(() => requestServer('test'), 'Test sent. It should arrive within 2 minutes.')}>Test</button>
-          <button class="btn tonal" disabled=${busy} onClick=${() => act(() => requestServer('check'), 'Checking reminders. Anything due arrives within 2 minutes.')}>Check now</button>
+          <button class="btn tonal" disabled=${busy} onClick=${() => act(() => requestServer('check'), 'Checking. If there is anything to do today, the summary arrives within 2 minutes.')}>Check now</button>
           <button class="btn outline" disabled=${busy} onClick=${() => act(disablePush, 'Notifications turned off on this device')}>Turn off</button>`
         : html`<button class="btn" disabled=${busy || sub === undefined} onClick=${() => act(enablePush, 'Notifications are on')}><${Icon} name="bell-ring" />Turn on notifications</button>`}
       </div>
       ${run && html`<p class="tiny muted">${run.last_date ? `Last daily check: ${fmt.pretty(run.last_date)}` : ''}${run.last_error ? ` · Last error: ${run.last_error}` : ''}</p>`}`}
     <hr />
-    <${Switch} title="PGR reapply" sub="Early warning and when the interval is reached" checked=${s.primoNotify} onChange=${v => setS(x => ({ ...x, primoNotify: v }))} />
-    <${Switch} title="Fertiliser & amendments" sub="When an input with a reminder is due" checked=${s.inputNotify} onChange=${v => setS(x => ({ ...x, inputNotify: v }))} />
+    <${Switch} title="PGR reapply" sub="When the growing degree day interval is reached" checked=${s.primoNotify} onChange=${v => setS(x => ({ ...x, primoNotify: v }))} />
+    <${Switch} title="Fertiliser & amendments" sub="When an input with a reminder or a planned item is due, and when stock runs low" checked=${s.inputNotify} onChange=${v => setS(x => ({ ...x, inputNotify: v }))} />
     <${Switch} title="Weather alerts" sub="Frost and heat the day before (with what to hold off on), heavy rain near a PGR due date" checked=${s.weatherAlerts} onChange=${v => setS(x => ({ ...x, weatherAlerts: v }))} />
     <${Switch} title="Seasonal timing alerts" sub="Spring pre-emergent (soil 13°C) and autumn spring dead spot / winter grass window" checked=${s.soilAlerts} onChange=${v => setS(x => ({ ...x, soilAlerts: v }))} />
-    <${Switch} title="Watering days" sub="Morning reminder when the watering plan says to water" checked=${s.waterNotify !== false} onChange=${v => setS(x => ({ ...x, waterNotify: v }))} />
-    ${s.waterNotify !== false && html`<${Select} label="Watering reminder time" options=${[...Array(9).keys()].map(i => i + 4)} value=${s.waterHour ?? 6} display=${hourLabel} onChange=${h => setS(x => ({ ...x, waterHour: h }))} />`}
+    <${Switch} title="Watering days" sub="When the watering plan says to water" checked=${s.waterNotify !== false} onChange=${v => setS(x => ({ ...x, waterNotify: v }))} />
     <${Switch} title="Smart mow reminder" sub="On the day the mowing guide says the grass needs a cut (one-third rule)" checked=${!!s.mowReminderSmart} onChange=${v => setS(x => ({ ...x, mowReminderSmart: v }))} />
     <div class="row top mt">${!s.mowReminderSmart && html`<${SettingNumber} label="Mow reminder after" value=${s.mowReminderDays} suffix="days" supporting="0 = off" min=${0} max=${60} decimal=${false} onSet=${v => setS(x => ({ ...x, mowReminderDays: Math.round(v) }))} />`}
-      <${Select} label="Daily check time" options=${[...Array(17).keys()].map(i => i + 5)} value=${s.notifyHour} display=${hourLabel} onChange=${h => setS(x => ({ ...x, notifyHour: h }))} /></div>
+      <${Select} label="Morning summary time" options=${[...Array(17).keys()].map(i => i + 5)} value=${s.notifyHour} display=${hourLabel} onChange=${h => setS(x => ({ ...x, notifyHour: h }))} /></div>
     <p class="tiny muted">These settings are shared with the Android app.</p>
   <//>`;
 }
@@ -258,7 +257,6 @@ export function SettingsScreen({ data, onLocationChanged }) {
       <div class="row top mt"><${Select} label="Evening from" options=${times} value=${s.pmStartMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, pmStartMin: v }))} />
         <${Select} label="to" options=${times} value=${s.pmEndMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, pmEndMin: v }))} /></div>
       <div class="mt"><${SettingNumber} label="Max wind speed" value=${s.maxWindKmh} suffix="km/h" supporting="Red above this; amber above 75% of it, or when gusty" min=${5} max=${60} onSet=${v => setS(x => ({ ...x, maxWindKmh: v }))} /></div>
-      <${Switch} title="Good spray window alerts" sub="When PGR or a liquid input is due within 3 days and a green window is coming up" checked=${s.sprayAlerts} onChange=${v => setS(x => ({ ...x, sprayAlerts: v }))} />
     <//>
     <${Card} title="Disease risk" icon="triangle-alert">
       <p class="small muted">The Home card rates fungal disease risk from humidity and temperature. Brown patch shows for cool-season grass and large patch for warm-season grass.</p>

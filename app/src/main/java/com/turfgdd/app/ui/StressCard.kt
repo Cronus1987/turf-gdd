@@ -17,7 +17,6 @@ import com.turfgdd.app.data.AppData
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.Hold
 import com.turfgdd.app.gdd.Stress
-import com.turfgdd.app.gdd.StressClash
 import com.turfgdd.app.gdd.StressDay
 import java.time.LocalDate
 
@@ -25,36 +24,19 @@ import java.time.LocalDate
 fun stressIcon(d: StressDay): Pair<ImageVector, androidx.compose.ui.graphics.Color> =
     if (d.heat) Icons.Filled.WbSunny to Palette.hot else Icons.Filled.AcUnit to Palette.cold
 
-fun clashText(c: StressClash, today: LocalDate, zones: List<String> = emptyList()): Pair<String, String> {
-    val due = if (c.due == today) "due now" else "due ${c.due.pretty()}"
-    val title = (if (zones.isEmpty()) "" else zones.joinToString(", ") + ": ") + "${c.what} $due"
-    val on = if (c.day.date == c.due) "that day" else c.day.date.pretty()
-    val body = "${Stress.why(c.day).replaceFirstChar { it.uppercase() }} $on. " +
-        (c.nextClear?.let { "Best to wait until ${if (it == today) "today" else it.pretty()}." }
-            ?: "No clear day in the forecast yet, so check again in a few days.")
-    return title to body
-}
-
 @Composable
-fun StressCard(engine: Engine, data: AppData, all: AppData) {
+fun StressCard(engine: Engine, data: AppData) {
     val s = data.settings
     val days = remember(engine, s) { Stress.forecast(engine, s) }
-    val clashes = remember(engine, all) { Stress.clashesAll(engine.forSettings(all.settings), all) } // every zone
     val today = engine.today
     SectionCard(title = "Stress watch", icon = Icons.Filled.Thermostat) {
-        if (days.isEmpty() && clashes.isEmpty()) {
+        if (days.isEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("No heat or frost stress in the forecast", style = MaterialTheme.typography.bodyMedium)
             }
             return@SectionCard
-        }
-        clashes.forEach { (c, zones) ->
-            val (t, b) = clashText(c, today, zones)
-            val (ic, tint) = stressIcon(c.day)
-            AlertBanner(AlertLevel.CAUTION, t, b, ic, tint)
-            Spacer(Modifier.height(8.dp))
         }
         fun dn(d: LocalDate) = if (d == today) "Today" else d.pretty()
         // Herbicide-only hot days are common in summer, so they share one line.

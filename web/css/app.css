@@ -298,3 +298,30 @@ table.hours td.left, table.hours th.left { text-align: left; }
 .stock-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 .stock-row .chip { padding: 5px 12px; font-size: 13px; }
 .stock-bad { color: var(--danger); }
+
+/* Today card */
+.card.today > .label { margin-top: 2px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.card.today > .label.mt { margin-top: 14px; }
+.job { display: flex; gap: 12px; padding: 12px 0; align-items: flex-start; }
+.job + .job { border-top: 1px solid var(--line); }
+.job > .icon { flex: none; width: 22px; height: 22px; }
+.job > .grow { min-width: 0; }
+.job-act { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.job-act .btn { min-height: 44px; border-radius: 22px; padding: 8px 16px; }
+.job-act .bin { margin-left: auto; width: 44px; height: 44px; }
+.card.today .none { padding: 8px 0 4px; }
+.next { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; padding: 9px 0; }
+.next + .next { border-top: 1px solid var(--line); }
+.next > .label { color: var(--primary); padding-top: 2px; }
+.card.today .all { margin: 4px 0 -8px -10px; min-height: 44px; }
+.pick { width: 100%; min-height: 56px; padding: 8px 14px; text-align: left; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--outline); border-radius: 14px; cursor: pointer; }
+.pick.on { border: 2px solid var(--primary); padding: 7px 13px; background: var(--secondary-c); }
+.pick b { display: block; font-weight: 600; } .pick span { display: block; font-size: 13px; color: var(--muted); }
+.toast.act { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; width: max-content; }
+.toast.act button { min-height: 44px; padding: 0 14px; border: 0; background: none; color: #a9d39f; font: inherit; font-weight: 600; cursor: pointer; }
+/* Compact PGR card: ring, one line of figures and a chip per zone */
+.home .gauge, .home .gauge svg { width: 118px; height: 118px; }
+.home .zone-key { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; }
+.home .zone-key .zk { min-height: 44px; padding: 6px 12px; font-size: 13px; font-weight: 600; flex: 0 1 auto; }
+.home .zone-key .zk .nm { min-width: 0; font-size: 13px; font-weight: 600; }
+.home > .home-today { order: 0; }

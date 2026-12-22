@@ -1,6 +1,6 @@
 // Reminder job for Turf Pilot (web / iPad). Called every 2 minutes by pg_cron (see supabase/setup.sql).
 // It sends test notifications on request, and once a day (at the "Daily check time" from Settings, in the
-// iPad's time zone) works out the same reminders the Android app does and pushes the new ones.
+// iPad's time zone) works out the same morning summary the Android app does and pushes it if there is anything to do.
 // The engine, records and web push code above this point are copied in by tools/build-function.mjs.
 
 function jsonResponse(o, status = 200) {
@@ -67,11 +67,6 @@ async function handle(body, req) {
     const tests = requests.filter(r => r.kind === 'test');
     const checks = requests.filter(r => r.kind === 'check');
     const dailyDue = job.last_daily !== nowDevice.slice(0, 10) && +nowDevice.slice(11, 13) >= settings.notifyHour;
-    // Watering reminders go out in their own hour (default 6 am). A "water-chk-<date>" key marks the day as checked,
-    // so the weather is only fetched once.
-    const waterOn = settings.waterNotify !== false;
-    const waterHour = +nowDevice.slice(11, 13) === (settings.waterHour ?? 6);
-    const waterKey = `water-chk-${nowDevice.slice(0, 10)}`;
     const keys = []; let err = null; let daily = null;
 
     const pushAll = async (payload) => {
@@ -90,26 +85,18 @@ async function handle(body, req) {
 
     if (tests.length) await pushAll({ title: 'Turf Pilot', body: 'Notifications are working.', tag: `test-${Date.now()}` });
 
-    if (dailyDue || checks.length || (waterOn && waterHour)) {
+    if (dailyDue || checks.length) {
       try {
         const ud = await rpc('cron_user_data', { uid: job.user_id });
         const done = new Set(ud.notified || []);
-        const full = dailyDue || checks.length;
-        if (full || !done.has(waterKey)) {
-          const all = fromRecords(ud.records || []);
-          all.settings = { ...settings, ...all.settings };
-          const wx = await loadWeather(all.settings);
-          const nowLawn = localNow(wx.timezone || tz);
-          const lawnToday = nowLawn.slice(0, 10);
-          const waterTime = waterOn && +nowDevice.slice(11, 13) >= (settings.waterHour ?? 6);
-          const water = waterTime ? waterReminders(all, new Engine(wx, all.settings, lawnToday), lawnToday) : [];
-          if (waterTime) keys.push(waterKey);
-          const due = [...(full ? checkReminders(all, wx, nowLawn) : []), ...water].filter(r => !done.has(r.key));
-          for (const r of due) {
-            if (await pushAll({ title: r.title, body: r.body, tag: r.key }) > 0) keys.push(r.key);
-          }
-          log.push(`${job.user_id}: ${due.length} reminder(s)`);
-        }
+        const all = fromRecords(ud.records || []);
+        all.settings = { ...settings, ...all.settings };
+        const wx = await loadWeather(all.settings);
+        const sum = morningSummary(all, wx, localNow(wx.timezone || tz), done);
+        // Once a day, but "Check now" always answers.
+        const send = sum && (checks.length || !done.has(sum.keys[0]));
+        if (send && await pushAll({ title: sum.title, body: sum.body, tag: sum.keys[0] }) > 0) keys.push(...sum.keys.filter(k => !done.has(k)));
+        log.push(`${job.user_id}: ${send ? 'summary' : 'nothing to send'}`);
         if (dailyDue) daily = nowDevice.slice(0, 10);
       } catch (e) { err = String(e.message || e); log.push(err); }
     }

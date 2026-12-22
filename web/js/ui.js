@@ -34,11 +34,13 @@ export function Bar({ frac, color, thin, mark, markColor }) {
 }
 
 let toastSet = null;
-export function toast(msg) { if (toastSet) toastSet(msg); }
+/** Short message at the bottom. action = { label, run } adds a button (Undo) and keeps it up longer. */
+export function toast(msg, action) { if (toastSet) toastSet({ msg, action }); }
 export function Toaster() {
   const [msg, setMsg] = useState(null);
-  useEffect(() => { toastSet = m => { setMsg(m); clearTimeout(toastSet.t); toastSet.t = setTimeout(() => setMsg(null), 3500); }; }, []);
-  return msg ? html`<div class="toast">${msg}</div>` : null;
+  useEffect(() => { toastSet = m => { setMsg(m); clearTimeout(toastSet.t); toastSet.t = setTimeout(() => setMsg(null), m.action ? 8000 : 3500); }; }, []);
+  return msg ? html`<div class=${'toast' + (msg.action ? ' act' : '')} role="status"><span>${msg.msg}</span>${msg.action
+    && html`<button onClick=${() => { msg.action.run(); setMsg(null); }}>${msg.action.label}</button>`}</div>` : null;
 }
 
 export function Modal({ title, onClose, children, actions }) {

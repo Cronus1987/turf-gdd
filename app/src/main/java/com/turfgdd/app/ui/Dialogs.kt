@@ -112,8 +112,9 @@ fun PrimoDialog(initial: PrimoApp?, all: AppData, zone: Long?, settings: Setting
     }
 }
 
+/** [zones] = the zones a job on the Today card covers; it logs a mow for each unless the zone is changed. */
 @Composable
-fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Double, onSave: (MowEntry) -> Unit, onDismiss: () -> Unit) {
+fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Double, zones: List<Long> = emptyList(), onSave: (MowEntry) -> Unit, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
     var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all, zone)) }
     var height by remember { mutableStateOf(num(initial?.heightMm ?: defaultHeight)) }
@@ -124,7 +125,10 @@ fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Doub
     EntryDialog(if (initial == null) "Log mow" else "Edit mow", h != null && h > 0,
         onSave = { onSave(MowEntry(initial?.id ?: newId(), date.toString(), h!!, clippings, notes.trim(), zoneId, photos)) }, onDismiss = onDismiss) {
         DateField("Date mowed", date, { date = it })
-        ZoneField(all, zoneId) { zoneId = it }
+        if (zones.size > 1 && zoneId == zone) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Logs " + zones.joinToString(" and ") { all.zoneName(it) }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = { zoneId = com.turfgdd.app.data.ALL_ZONES }) { Text("Change") }
+        } else ZoneField(all, zoneId) { zoneId = it }
         NumberField("Height of cut", height, { height = it }, suffix = "mm")
         run {
             val z = all.zoneList().firstOrNull { it.id == zoneId } ?: all.currentZone()

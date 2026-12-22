@@ -56,8 +56,9 @@ export function lawn(n, today) {
     stockQty: Math.round(rnd() * 200) / 10, stockDate: ago(60), stockAt: 1.6e12, lowStockAt: pick([0, 2]) }));
   const some = (max, f) => Array.from({ length: Math.floor(rnd() * max) }, f);
   const log = () => ({ id: id++, notes: '', zoneId: zone(), photos: [] });
-  const settings = { ...E.DEFAULT_SETTINGS, modelPreset: 'couch_220', nSeasonStartMonth: pick([0, 1, 9]), pgrProductId: pick([0, products[0].id]), nTargetKgPer100m2: pick([0, 2]), mowHeightMm: pick([0, 18]) };
-  return { version: 1, settings, zones, products, notified: [],
+  const settings = { ...E.DEFAULT_SETTINGS, modelPreset: 'couch_220', nSeasonStartMonth: pick([0, 1, 9]), pgrProductId: pick([0, products[0].id]), nTargetKgPer100m2: pick([0, 2]), mowHeightMm: pick([0, 18]),
+    mowReminderSmart: rnd() < 0.4, mowReminderDays: pick([0, 0, 7]) };
+  return { version: 1, settings, zones, products, notified: [], marks: [],
     primo: some(6, () => ({ ...log(), date: ago(240), rateMlPer100m2: pick([4, 8]), areaM2: 100 })),
     mows: some(20, () => ({ ...log(), date: ago(40), heightMm: pick([15, 20, 25]), clippingsCollected: false })),
     inputs: some(14, () => { const p = pick(products); return { ...log(), date: ago(150), form: p.form, category: p.category, product: p.name, rate: p.rate, rateUnit: p.rateUnit, npk: p.npk,

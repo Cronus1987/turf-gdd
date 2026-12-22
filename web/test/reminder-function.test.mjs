@@ -17,7 +17,7 @@ test('the function to paste is up to date with its source', () => {
   assert.ok(before === after, 'run node tools/build-function.mjs and commit index.ts');
 });
 
-test('one tap on Test sends one notification, even in the watering hour', async () => {
+test('one summary goes out at the chosen time, and Test and Check now each send one notification', async () => {
   let handler, now = Date.UTC(2026, 11, 21, 19, 10); // 6:10 am in Sydney
   const RealDate = Date, realFetch = globalThis.fetch;
   globalThis.Deno = { env: { get: k => ({ SUPABASE_URL: 'https://x.test', SUPABASE_ANON_KEY: 'sb_x' }[k]) }, serve: f => { handler = f; } };
@@ -47,9 +47,15 @@ test('one tap on Test sends one notification, even in the watering hour', async 
     const copy = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fn-')), 'fn.mjs');
     fs.copyFileSync(file, copy); await import(copy);
     const tick = async () => { const r = await handler(new Request('https://f', { method: 'POST', body: JSON.stringify({ key: 'k'.repeat(40) }) })); assert.equal(r.status, 200, await r.text()); now += 120000; };
-    await tick(); assert.equal(pushes, 1, 'the watering reminder'); pushes = 0;
-    db.requests = [{ id: 1, kind: 'test' }];
-    for (let i = 0; i < 15; i++) await tick();
-    assert.equal(pushes, 1); assert.deepEqual(db.requests, []);
+    for (let i = 0; i < 20; i++) await tick();
+    assert.equal(pushes, 0, 'nothing before 7 am');
+    now = Date.UTC(2026, 11, 21, 20, 0); // 7 am
+    for (let i = 0; i < 20; i++) await tick();
+    assert.equal(pushes, 1, 'one summary'); assert.equal(db.last, '2026-12-22'); assert.ok(db.notified.includes('today-2026-12-22'));
+    for (const kind of ['test', 'check']) {
+      pushes = 0; db.requests = [{ id: 1, kind }];
+      for (let i = 0; i < 5; i++) await tick();
+      assert.equal(pushes, 1, kind); assert.deepEqual(db.requests, []);
+    }
   } finally { globalThis.Date = RealDate; globalThis.fetch = realFetch; }
 });

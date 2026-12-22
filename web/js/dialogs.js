@@ -53,7 +53,7 @@ export function PrimoDialog({ initial, all, wx, zone, settings, lastRate, onSave
   <//>`;
 }
 
-export function MowDialog({ initial, all, zone, defaultHeight, onSave, onClose }) {
+export function MowDialog({ initial, all, zone, zones, defaultHeight, onSave, onClose }) {
   const [date, setDate] = useState(initial ? initial.date : today());
   const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all, zone));
   const [height, setHeight] = useState(num(initial ? initial.heightMm : defaultHeight));
@@ -64,7 +64,9 @@ export function MowDialog({ initial, all, zone, defaultHeight, onSave, onClose }
   return html`<${EntryDialog} title=${initial ? 'Edit mow' : 'Log mow'} canSave=${h != null && h > 0} onClose=${onClose}
     onSave=${() => onSave({ id: initial ? initial.id : newId(), date, heightMm: h, clippingsCollected: clip, notes: notes.trim(), zoneId, photos })}>
     <${DateField} label="Date mowed" value=${date} onInput=${setDate} />
-    <${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />
+    ${zones && zones.length > 1 && zoneId === zone
+      ? html`<div class="row"><div class="grow small">Logs ${zones.map(id => zoneName(all, id)).join(' and ')}</div><button class="btn text" onClick=${() => setZone(ALL_ZONES)}>Change</button></div>`
+      : html`<${ZoneField} all=${all} zoneId=${zoneId} onChange=${setZone} />`}
     <${NumberField} label="Height of cut" value=${height} onInput=${setHeight} suffix="mm" />
     ${(() => { const zn = zoneList(all).find(x => x.id === zoneId) || currentZone(all);
       const mp = mowProfile(multiZone(all) ? zoneModel(all.settings, zn) : all.settings);
