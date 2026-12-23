@@ -1,0 +1,9 @@
+// Cloudflare serves the iPad web app straight from the web folder (no build step).
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "turf-pilot",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "./web", "not_found_handling": "404-page" },
+  "previews": {} // trial builds for pull requests
+}

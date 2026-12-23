@@ -1,6 +1,6 @@
 // Turf Pilot service worker: offline app shell and push notifications.
-const VERSION = 'tp-41';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'vendor/supabase.js', 'vendor/preact-htm.mjs',
+const VERSION = 'tp-42';
+const SHELL = ['./', 'manifest.webmanifest', 'css/app.css', 'vendor/supabase.js', 'vendor/preact-htm.mjs',
   'js/app.js', 'js/ui.js', 'js/icons.js', 'js/charts.js', 'js/engine.js', 'js/records.js', 'js/store.js', 'js/sync.js', 'js/push.js',
   'js/webpush.js', 'js/home.js', 'js/trends.js', 'js/logs.js', 'js/dialogs.js', 'js/settings.js', 'js/config.js', 'js/importer.js', 'js/library.js', 'js/geo.js', 'js/report.js', 'js/reportui.js', 'js/alerts.js', 'js/csv.js', 'js/planner.js', 'js/disease.js', 'js/stock.js', 'js/clippings.js', 'js/clipui.js', 'js/irrigation.js', 'js/today.js', 'js/todaycard.js', 'js/setup.js', 'js/setupplan.js', 'js/logview.js',
   'icons/icon-192.png', 'icons/apple-touch-icon.png'];
@@ -17,7 +17,7 @@ const PATIENCE = 4000;
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
-  const saved = () => caches.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? caches.match('index.html') : undefined));
+  const saved = () => caches.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? caches.match('./') : undefined));
   const net = fetch(req).then(r => {
     if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); return r; }
     return r.status >= 500 ? saved().then(s => s || r) : r;
