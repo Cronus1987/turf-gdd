@@ -211,6 +211,9 @@ export function SettingsScreen({ data, onLocationChanged, onSetup }) {
   const wide = useWide();
   const [open, setOpen] = useState(null); // wide screens: the part shown on the right
   const times = [...Array(40).keys()].map(i => (i + 8) * 30);
+  // A window has to end after it starts, or it never comes up.
+  const from = (a, b) => v => setS(x => ({ ...x, [a]: v, [b]: x[b] > v ? x[b] : Math.min(v + 120, times[times.length - 1]) }));
+  const later = v => times.filter(t => t > v), starts = times.slice(0, -1);
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = backupName(today()); a.click();
@@ -272,10 +275,10 @@ export function SettingsScreen({ data, onLocationChanged, onSetup }) {
     </div><//>
     <${Card} title="Spray windows" fold="set-spray" folded summary=${`${fmtMin(s.amStartMin)}–${fmtMin(s.amEndMin)} and ${fmtMin(s.pmStartMin)}–${fmtMin(s.pmEndMin)}, wind up to ${num(s.maxWindKmh)} km/h`} icon="wind">
       <p class="small muted">When you usually spray liquids. The traffic light on the home screen rates these times.</p>
-      <div class="row top"><${Select} label="Morning from" options=${times} value=${s.amStartMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, amStartMin: v }))} />
-        <${Select} label="to" options=${times} value=${s.amEndMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, amEndMin: v }))} /></div>
-      <div class="row top mt"><${Select} label="Evening from" options=${times} value=${s.pmStartMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, pmStartMin: v }))} />
-        <${Select} label="to" options=${times} value=${s.pmEndMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, pmEndMin: v }))} /></div>
+      <div class="row top"><${Select} label="Morning from" options=${starts} value=${s.amStartMin} display=${fmtMin} onChange=${from('amStartMin', 'amEndMin')} />
+        <${Select} label="to" options=${later(s.amStartMin)} value=${s.amEndMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, amEndMin: v }))} /></div>
+      <div class="row top mt"><${Select} label="Evening from" options=${starts} value=${s.pmStartMin} display=${fmtMin} onChange=${from('pmStartMin', 'pmEndMin')} />
+        <${Select} label="to" options=${later(s.pmStartMin)} value=${s.pmEndMin} display=${fmtMin} onChange=${v => setS(x => ({ ...x, pmEndMin: v }))} /></div>
       <div class="mt"><${SettingNumber} label="Max wind speed" value=${s.maxWindKmh} suffix="km/h" supporting="Red above this; amber above 75% of it, or when gusty" min=${5} max=${60} onSet=${v => setS(x => ({ ...x, maxWindKmh: v }))} /></div>
     <//>
     <${Card} title="Disease risk" fold="set-disease" folded summary=${s.diseaseAlerts ? `Alerts on, dollar spot at ${num(s.dollarSpotPct)}%` : 'Alerts off'} icon="triangle-alert">

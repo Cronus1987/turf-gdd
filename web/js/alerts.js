@@ -1,5 +1,5 @@
 import { html, Card, Icon } from './ui.js';
-import { Engine, Stress, Hold, forZone, zoneList, currentZone, fmt, addDays } from './engine.js';
+import { Engine, Stress, Hold, forZone, zoneList, ALL_ZONES, currentZone, fmt, addDays } from './engine.js';
 import { today as localToday } from './store.js';
 
 /** How serious an alert is. Colours match the spray traffic light. */
@@ -45,15 +45,17 @@ export function StressCard({ engine, data }) {
 /** Warning in a log dialog when the date picked (or the 2 days after) is a stress day for `hold`. */
 export function StressLogWarning({ all, wx, zoneId, date, hold }) {
   if (!hold || !wx || !all.settings.stressAlerts) return null;
-  const z = zoneList(all).find(x => x.id === zoneId) || currentZone(all);
-  const s = forZone(all, z).settings;
-  const engine = new Engine(wx, s, localToday());
-  if (date < engine.today) return null;
-  const days = Stress.forecast(engine, s);
-  const c = Stress.clash(hold, date, days);
+  if (date < localToday()) return null;
+  // "All zones" goes by the grass that can take the least: cool-season areas hold sooner.
+  const one = zoneList(all).find(x => x.id === zoneId), zs = one ? [one] : zoneId === ALL_ZONES ? zoneList(all) : [currentZone(all)];
+  const engine = new Engine(wx, all.settings, localToday());
+  const forecasts = zs.map(z => Stress.forecast(engine, forZone(all, z).settings));
+  const on = d => forecasts.map(days => Stress.clash(hold, d, days)).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const c = on(date);
   if (!c) return null;
-  const e = engine.forSettings(s);
-  const next = Stress.nextClear(hold, date, days, e.forecastEnd ? addDays(e.forecastEnd, -Stress.AFTER_DAYS) : null);
+  const end = engine.forecastEnd ? addDays(engine.forecastEnd, -Stress.AFTER_DAYS) : null;
+  let next = null;
+  for (let d = addDays(date, 1); end && d <= end && !next; d = addDays(d, 1)) if (!on(d)) next = d;
   const [ic, col] = stressIcon(c);
   return html`<${AlertBanner} icon=${ic} iconColor=${col}
     title=${`Stress day ${c.date === date ? 'on this date' : fmt.pretty(c.date)}: hold ${hold.label}`}

@@ -1,4 +1,4 @@
-import { html, useState, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Segments, PhotoEditor, parseNum, Modal, Icon } from './ui.js';
+import { html, useState, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Segments, PhotoEditor, parseNum, refilled, Modal, Icon } from './ui.js';
 import { num, newId, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, InputForm, ReminderMode, CATEGORIES, categoryOf, RATE_UNITS, sortProducts, productLabel, searchProducts, parseN, productKgPer100, inputCost, productNeeded, fmtAmount, MODEL_PRESETS, presetOf, zoneModel, mowProfile, targetHeight, mowRangeText } from './engine.js';
 import { today } from './store.js';
 import { SOILS, soilOf, WATER_DOW } from './irrigation.js';
@@ -70,7 +70,7 @@ export function MowDialog({ initial, all, zone, zones, defaultHeight, onSave, on
   const filled = ask && each.some(id => fills[id] != null);
   const save = () => { const m = { id: initial ? initial.id : newId(), date, heightMm: h, clippingsCollected: clip, notes: notes.trim(), zoneId, photos };
     // One log per zone when the zones have their own catcher fill.
-    onSave(mowsFrom(m, job || filled ? each : [zoneId], ask ? fills : {}, (initial && initial.catcherL) || all.settings.catcherL)); };
+    onSave(mowsFrom(m, job || filled ? each : [zoneId], ask ? fills : {}, (initial && initial.catcherL) || all.settings.catcherL, newId())); };
   return html`<${EntryDialog} title=${initial ? 'Edit mow' : 'Log mow'} canSave=${h != null && h > 0} onClose=${onClose}
     onSave=${save}>
     <${DateField} label="Date mowed" value=${date} onInput=${setDate} />
@@ -135,7 +135,7 @@ export function InputDialog({ initial, all, wx, zone, zones: jobZones, library =
   const lib = productId ? choices.find(p => String(p.id) === String(productId)) || (fromLib ? { ...fromLib, lib: true } : undefined) : undefined;
   const fill = p => {
     setProductId(p.id || 0); setProduct(p.name || p.product); setForm(p.form); setCategory(categoryOf(p.category));
-    if (p.rate > 0) setRate(num(p.rate, 3)); setUnit(p.rateUnit); setNpk(p.npk || ''); setMode(p.reminderMode);
+    setRate(refilled(p.rate)); setUnit(p.rateUnit); setNpk(p.npk || ''); setMode(p.reminderMode);
     setInterval_(p.intervalDays > 0 ? String(p.intervalDays) : '');
   };
   const job = jobZones && jobZones.length > 1 && zoneId === zone;

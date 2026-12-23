@@ -1,8 +1,8 @@
 // Logs > Planner: a 12-month season program of PGR, fertiliser, pre-emergent and wetting agent (port of ui/Planner.kt).
-import { html, useState, Card, Icon, Bar, Confirm, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Switch, parseNum } from './ui.js';
+import { html, tappable, useState, Card, Icon, Bar, Confirm, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Switch, parseNum, refilled } from './ui.js';
 import { num, fmt, newId, addDays, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, forZone, InputForm, RATE_UNITS, categoryOf,
   parseN, productKgPer100, clamp01, grassName, zoneModel, PLAN_KINDS, planKind, planEnd, addMonths, seasonStartOf, seasonLabel, starterPlan,
-  plannedN, rateForN, planTotals, itemsInSeason, matchEntry, planDate, coolFor, localNow } from './engine.js';
+  plannedN, rateForN, planTotals, itemsInSeason, matchEntry, planView, planDate, coolFor, localNow } from './engine.js';
 import { jobDates, nextSpray } from './today.js';
 import { update, state } from './store.js';
 import { visibleLibrary, findProduct } from './library.js';
@@ -56,7 +56,7 @@ export function PlannerView({ data, all, engine, zoneId, onLog }) {
       <${PlanN} data=${data} items=${items} />
       ${[...months.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([m, list]) => html`
         <div class="brand-head" key=${'m' + m}>${fmt.monthYear(m)}</div>
-        ${list.map(p => html`<${PlanCard} key=${p.id} p=${p} on=${dates.get(`plan-${p.id}`)} data=${data} all=${all} engine=${engine} onClick=${() => setEditing(p)}
+        ${list.map(p => html`<${PlanCard} key=${p.id} p=${p} on=${dates.get(`plan-${p.id}`)} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onClick=${() => setEditing(p)}
           onDelete=${() => setDel(p)} onLog=${() => onLog(p)} />`)}`)}
       <button class="btn text" style="align-self:flex-start" onClick=${() => setClearAsk(true)}>Clear this season's plan</button>`}
     <button class="btn fab" onClick=${() => setEditing({})}><${Icon} name="plus" />Add to plan</button>
@@ -76,6 +76,7 @@ function PlanGrid({ data, all, items, season, engine, zoneId }) {
   const predicted = shown.flatMap(z => engine.projection(forZone(all, z), 400, nextSpray(engine, all, z, dates)).filter(p => p.reapply).map(p => p.date));
   const windows = items.filter(p => p.kind === 'PGR');
   const inWin = d => windows.some(w => d >= w.date && d <= planEnd(w));
+  const view = planView(all, data, shown[0].id);
   const dueDates = new Map(items.map(p => [p.id, planDate(engine, p).date]));
   return html`<${Card} title="Season at a glance" icon="calendar-range">
     <div class="plan-grid">
@@ -90,7 +91,7 @@ function PlanGrid({ data, all, items, season, engine, zoneId }) {
             const done = data.primo.filter(a => inM(a.date)).map(() => true);
             const pred = [...new Set(predicted.filter(d => inM(d) && d >= engine.today && inWin(d)))].map(() => false);
             dots = [...done, ...pred].slice(0, 3);
-          } else dots = items.filter(p => p.kind === k.name && inM(dueDates.get(p.id))).map(p => !!matchEntry(p, data.inputs, dueDates.get(p.id))).slice(0, 3);
+          } else dots = items.filter(p => p.kind === k.name && inM(dueDates.get(p.id))).map(p => !!matchEntry(p, view.inputs, dueDates.get(p.id), view.ids)).slice(0, 3);
           const shaded = k.name === 'PGR' && windows.some(w => planEnd(w) >= m && w.date <= last);
           return html`<div class="cell" style=${shaded ? { background: color + '2e' } : null}>${dots.map(f => html`<span class=${'dot' + (f ? '' : ' o')} style=${{ background: color, borderColor: color }}></span>`)}</div>`;
         })];
@@ -110,10 +111,10 @@ function PlanN({ data, items }) {
     <div class="small mt">${over ? 'Over your yearly target. Lower a rate or drop a feed.' : t.withoutN > 0 ? `${t.withoutN} feed${t.withoutN === 1 ? ' has' : 's have'} no N set yet.` : 'Within your yearly N budget.'}</div><//>`;
 }
 
-function PlanCard({ p, on, data, all, engine, onClick, onDelete, onLog }) {
+function PlanCard({ p, on, data, all, engine, zoneId, onClick, onDelete, onLog }) {
   const k = planKind(p);
   const pd = planDate(engine, p);
-  const done = matchEntry(p, data.inputs, pd.date);
+  const view = planView(all, data, zoneId), done = matchEntry(p, view.inputs, pd.date, view.ids);
   const lines = [];
   if (p.kind === 'PGR') {
     lines.push(`${fmt.pretty(p.date)} to ${fmt.pretty(planEnd(p))}`);
@@ -133,7 +134,7 @@ function PlanCard({ p, on, data, all, engine, onClick, onDelete, onLog }) {
   const color = colorOf(p.kind);
   const inWindow = engine.today >= p.date && engine.today <= planEnd(p);
   const btn = p.kind !== 'PGR' ? (!done && 'Log it') : (inWindow && 'Log PGR');
-  return html`<${Card}><div class="log" onClick=${onClick} style="cursor:pointer">
+  return html`<${Card}><div class="log" ...${tappable(onClick)}>
     <div class="ic" style=${{ background: color + '26', color }}><${Icon} name=${k.icon} /></div>
     <div class="grow"><div class="strong">${p.kind === 'PGR' ? 'PGR window' : k.label + (p.product ? `: ${p.product}` : '')}</div>
       ${lines.map((l, i) => html`<div class=${i ? 'small muted' : ''}>${l}</div>`)}
@@ -168,7 +169,7 @@ export function PlanDialog({ initial, all, zone, season, today, onSave, onClose 
   const pick = p => {
     setProductId(p.id); setProduct(p.name); setForm(p.form || InputForm.GRANULAR); setCategory(p.category); setNpk(p.npk || ''); setUnit(p.rateUnit || 'g/m²');
     const forN = kind === 'FERT' && parseNum(nKg) != null ? rateForN(parseNum(nKg), p.npk) : null;
-    if (forN != null) { setRate(num(forN, 3)); setUnit('g/m²'); } else if (p.rate > 0) setRate(num(p.rate, 3));
+    if (forN != null) { setRate(num(forN, 3)); setUnit('g/m²'); } else setRate(refilled(p.rate));
   };
   const save = () => {
     const pgr = kind === 'PGR';

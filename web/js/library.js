@@ -4,7 +4,9 @@ import { state, set, kvGet, kvSet } from './store.js';
 import { newId, sortProducts } from './engine.js';
 
 /** Fields that only make sense on a user's own copy, never in the shared list. */
-const COPY_FIELDS = ['libraryId', 'libraryRate', 'libraryRateUnit'];
+const COPY_FIELDS = ['libraryId', 'libraryRate', 'libraryRateUnit', 'stockTracked', 'stockQty', 'stockDate', 'stockAt', 'lowStockAt'];
+
+const shared = p => { const o = { ...p }; for (const k of COPY_FIELDS) delete o[k]; delete o.lib; return o; };
 
 export async function loadLibraryCache() {
   const c = await kvGet('library');
@@ -39,9 +41,7 @@ export function refreshLibrary(sb, force = false) {
 
 /** Owner only: replaces the shared library with these products. Returns the new count. */
 export async function publishLibrary(sb, products) {
-  const items = products.filter(p => (p.name || '').trim()).map(p => {
-    const o = { ...p }; for (const k of COPY_FIELDS) delete o[k]; delete o.lib; return o;
-  });
+  const items = products.filter(p => (p.name || '').trim()).map(shared);
   const { data, error } = await sb.rpc('publish_library', { items });
   if (error) throw new Error(error.message);
   await refreshLibrary(sb, true);
@@ -66,7 +66,7 @@ export function findProduct(own, library, id) {
 
 /** A private copy the user can edit. It remembers the library rate so the label warning stays until they change it. */
 export function copyOfLibrary(p) {
-  const o = { ...p }; delete o.lib;
+  const o = shared(p);
   return { ...o, id: newId(), libraryId: p.id, libraryRate: p.rate, libraryRateUnit: p.rateUnit };
 }
 

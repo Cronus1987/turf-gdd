@@ -43,6 +43,7 @@ export async function readXlsx(buf) {
     const path = s.path.startsWith('/') ? s.path.slice(1) : 'xl/' + s.path.replace(/^\.\//, '');
     const doc = await get(path); if (!doc) continue;
     const rows = kids(xml(doc), 'row').map(r => { const out = [];
+      let next = 0; // cells without an address follow the one before
       for (const c of kids(r, 'c')) {
         const t = c.getAttribute('t'), vEl = kids(c, 'v')[0];
         let val = null;
@@ -50,7 +51,8 @@ export async function readXlsx(buf) {
         else if (t === 'inlineStr') val = kids(c, 't').map(x => x.textContent).join('');
         else if (t === 'str' || t === 'b') val = vEl ? vEl.textContent : null;
         else if (vEl) val = parseFloat(vEl.textContent);
-        out[colIndex(c.getAttribute('r'))] = val;
+        const ref = c.getAttribute('r'), at = ref ? colIndex(ref) : next;
+        out[at] = val; next = at + 1;
       }
       return out; });
     if (rows.length && rows[0].some(h => typeof h === 'string' && h.trim().toLowerCase() === 'product name')) return rows;
@@ -75,7 +77,7 @@ export function readCsv(text) {
 // ---------- rows -> products ----------
 const norm = s => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 const HEAD = { name: ['product name', 'name', 'product'], brand: ['brand / maker', 'brand', 'maker'], form: ['form'], type: ['type', 'category'],
-  npk: ['analysis / npk', 'npk', 'analysis'], rate: ['usual rate', 'rate'], unit: ['rate unit', 'unit'], price: ['price ($)', 'price'],
+  npk: ['analysis / npk', 'npk / analysis', 'npk', 'analysis'], rate: ['usual rate', 'rate'], unit: ['rate unit', 'unit'], price: ['price ($)', 'price $', 'price'],
   pack: ['pack size'], packUnit: ['pack unit'], reminder: ['reminder'], days: ['reminder days', 'days'], notes: ['notes'] };
 const toNum = v => { if (v == null || v === '') return 0; const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/[$,\s]/g, '')); return isFinite(n) && n > 0 ? n : 0; };
 

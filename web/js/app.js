@@ -151,11 +151,13 @@ function App() {
   const put = (key, item) => { update(d => ({ ...d, [key]: [...d[key].filter(x => x.id !== item.id), item] })); close(); };
   const onLocationChanged = () => { clearTimeout(locTimer.t); locTimer.t = setTimeout(() => refreshWeather(true), 1500); };
 
-  const onLogPlan = p => { if (p.kind === 'PGR') setEdit({ tab: 0, id: null, zone: p.zoneId ?? ALL_ZONES }); else setPlanLog({ item: p, entry: planToEntry(p, today()) }); };
+  // zones = the ones a Today job still has to do, when that isn't everything the item is for
+  const onLogPlan = (p, zoneId = p.zoneId ?? ALL_ZONES, zones = [zoneId]) => { if (p.kind === 'PGR') setEdit({ tab: 0, id: null, zone: zoneId });
+    else setPlanLog({ item: p, zones, entry: { ...reapply(all, planToEntry(p, today()), zones), zoneId } }); };
   const watered = (mm, zoneIds) => {
     const base = newId();
     update(d => ({ ...d, water: [...d.water, ...zoneIds.map((zoneId, i) => ({ id: base + i, date: today(), mm, notes: 'Watering plan', zoneId, photos: [], areaM2: areaFor(d, zoneId) }))] }));
-    toast(`Logged ${mm} mm of irrigation`);
+    toast(`Logged ${mm} mm of irrigation`, { label: 'Undo', run: () => update(d => ({ ...d, water: d.water.filter(w => !(w.id >= base && w.id < base + zoneIds.length)) })) });
   };
   // "Log it" on the Today card: the usual log dialog, filled in for the job.
   const onLogJob = j => {
@@ -164,7 +166,7 @@ function App() {
     else if (j.kind === 'pgr') setEdit({ tab: 0, id: null, zone: zoneId });
     else if (j.kind === 'mow') setEdit({ tab: 1, id: null, zone: zoneId, zones, height: j.height });
     else if (entry) setPlanLog({ item, zones, entry: { ...reapply(all, entry, zones), zoneId, id: newId(), date: today(), notes: '', photos: [], reminderDone: false }, title: `Log ${entry.product}` });
-    else onLogPlan(item);
+    else onLogPlan(item, zoneId, zones);
   };
   let dialog = null;
   if (planLog) {
@@ -219,7 +221,11 @@ function App() {
 }
 
 (async () => {
-  await init();
+  try { await init(); } catch (e) {
+    // Never go on with an empty lawn here: it would look like everything was deleted.
+    document.getElementById('app').innerHTML = '<div class="login center"><h1>Turf Pilot</h1><p>The logs saved on this device could not be opened. Close other Turf Pilot tabs, then try again. Your logs are safe.</p><button class="btn" onclick="location.reload()">Try again</button></div>';
+    return;
+  }
   await loadLibraryCache().catch(() => {});
   applyTheme(state.data.settings.themeMode);
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(state.data.settings.themeMode));

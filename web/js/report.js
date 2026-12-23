@@ -60,26 +60,52 @@ export const ZONE_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac
 // Helvetica / Helvetica-Bold widths (1/1000 em) for ASCII 32–126 and a few WinAnsi extras.
 const HW = '278,278,355,556,556,889,667,222,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,222,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584'.split(',').map(Number);
 const HB = '278,333,474,556,556,889,722,278,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,278,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584'.split(',').map(Number);
-const WIN = { '−': 0x2d, '–': 0x96, '—': 0x97, '·': 0xb7, '°': 0xb0, '²': 0xb2, '’': 0x92, '‘': 0x91, '“': 0x93, '”': 0x94, '•': 0x95, '×': 0xd7, '±': 0xb1, '…': 0x85, 'é': 0xe9 };
+const WIN = { '−': 0x2d, '–': 0x96, '—': 0x97, '·': 0xb7, '°': 0xb0, '²': 0xb2, '’': 0x92, '‘': 0x91, '“': 0x93, '”': 0x94, '•': 0x95, '×': 0xd7, '±': 0xb1, '…': 0x85, '™': 0x99, '€': 0x80 };
 const XW = { 0x96: [556, 556], 0x97: [1000, 1000], 0xb7: [278, 278], 0xb0: [400, 400], 0xb2: [333, 333], 0x92: [222, 278], 0x91: [222, 278],
-  0x93: [333, 500], 0x94: [333, 500], 0x95: [350, 350], 0xd7: [584, 584], 0xb1: [584, 584], 0x85: [1000, 1000], 0xe9: [556, 556] };
-const code = ch => { const c = ch.charCodeAt(0); return c >= 32 && c <= 126 ? c : WIN[ch] ?? 63; };
+  0x93: [333, 500], 0x94: [333, 500], 0x95: [350, 350], 0xd7: [584, 584], 0xb1: [584, 584], 0x85: [1000, 1000], 0xdf: [611, 611], 0xf8: [611, 611], 0x80: [556, 556] };
+const PLAIN = { Ł: 'L', ł: 'l', Đ: 'D', đ: 'd', ı: 'i', '\u00a0': ' ', '\u202f': ' ', '\u2011': '-', '\u2192': '>' };
+/** The letter's number in the PDF's fonts (WinAnsi). One they don't have loses its accent, or becomes a question mark. */
+function code(ch) {
+  const c = ch.charCodeAt(0);
+  if (c >= 32 && c <= 126) return c;
+  if (WIN[ch]) return WIN[ch];
+  if (ch.length === 1 && c > 0xa0 && c <= 0xff) return c;
+  const p = (PLAIN[ch] || ch.normalize('NFD')[0]).charCodeAt(0);
+  return p >= 32 && p <= 126 ? p : 63;
+}
+/** Widths of Latin-1 letters: the plain letter's for accented ones, and close enough for the rest. */
+const latinWidth = (c, bold) => { const p = String.fromCharCode(c).normalize('NFD').charCodeAt(0); return p <= 126 ? (bold ? HB : HW)[p - 32] : XW[c] ? XW[c][bold ? 1 : 0] : c === 0x99 || c === 0xc6 || c === 0xbc || c === 0xbd || c === 0xbe ? 1000 : 737; };
 export function textWidth(s, size, bold) {
   let w = 0;
-  for (const ch of String(s)) { const c = code(ch); w += c <= 126 ? (bold ? HB : HW)[c - 32] : XW[c][bold ? 1 : 0]; }
+  for (const ch of String(s)) { const c = code(ch); w += c <= 126 ? (bold ? HB : HW)[c - 32] : latinWidth(c, bold); }
   return w * size / 1000;
 }
 function wrap(s, width, size, bold) {
   const out = [];
   for (const para of String(s).split('\n')) {
     let line = '';
-    for (const word of para.split(/\s+/).filter(Boolean)) {
+    for (let word of para.split(/\s+/).filter(Boolean)) {
+      if (textWidth(word, size, bold) > width) { // longer than a line, such as a web address: cut it
+        if (line) { out.push(line); line = ''; }
+        while (word.length > 1 && textWidth(word, size, bold) > width) {
+          let lo = 1, hi = word.length - 1; // the most letters that fit
+          while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (textWidth(word.slice(0, mid), size, bold) <= width) lo = mid; else hi = mid - 1; }
+          out.push(word.slice(0, lo)); word = word.slice(lo);
+        }
+      }
       const t = line ? `${line} ${word}` : word;
       if (textWidth(t, size, bold) <= width || !line) line = t; else { out.push(line); line = word; }
     }
     out.push(line);
   }
   return out;
+}
+
+/** The text cut to a width, with dots. */
+function fit(s, width, size, bold) {
+  if (textWidth(s, size, bold) <= width) return s;
+  let t = s; while (t && textWidth(`${t}…`, size, bold) > width) t = t.slice(0, -1);
+  return `${t.trimEnd()}…`;
 }
 
 // ---------------- page layout ----------------
@@ -92,12 +118,15 @@ class Doc {
     if (this.pages.length === 1) {
       if (m.logo) this.image(M, M, 34, 34, m.logo, 8); else this.rect(M, M, 34, 34, { fill: C.green, r: 8 });
       this.text(M + 44, M + 10, 'TURF PILOT LAWN REPORT', { size: 7, bold: true, color: C.green });
-      this.text(M + 44, M + 30, m.title, { size: 18, bold: true });
-      m.metaLines.forEach((l, i) => this.text(PW - M, M + 9 + i * 11, l, { size: 8, anchor: 'end', color: i ? C.muted : C.ink, bold: i === 0 }));
+      // The details on the right get up to 60% of the width; the title gets smaller, then cut, to fit beside them.
+      const lines = m.metaLines.map((l, i) => fit(l, CW * 0.6, 8, i === 0)), room = CW - 44 - 12 - Math.max(...lines.map((l, i) => textWidth(l, 8, i === 0)));
+      const size = Math.max(10, Math.min(18, 18 * room / textWidth(m.title, 18, true)));
+      this.text(M + 44, M + 30, fit(m.title, room, size, true), { size, bold: true });
+      lines.forEach((l, i) => this.text(PW - M, M + 9 + i * 11, l, { size: 8, anchor: 'end', color: i ? C.muted : C.ink, bold: i === 0 }));
       this.rect(M, M + 46, CW, 2.2, { fill: C.green });
       this.y = M + 64;
     } else {
-      this.text(M, M + 6, m.title, { size: 10, bold: true });
+      this.text(M, M + 6, fit(m.title, CW - 12 - textWidth(m.rangeText, 8), 10, true), { size: 10, bold: true });
       this.text(PW - M, M + 6, m.rangeText, { size: 8, anchor: 'end', color: C.muted });
       this.rect(M, M + 13, CW, 1.4, { fill: C.green });
       this.y = M + 30;
@@ -114,9 +143,9 @@ class Doc {
   para(s, o = {}) {
     const size = o.size || 8, lh = size * 1.35;
     const lines = wrap(s, o.width || CW, size, o.bold);
-    this.ensure(lines.length * lh);
-    lines.forEach((l, i) => this.text(o.x || M, this.y + size + i * lh, l, { size, color: o.color || C.muted, bold: o.bold }));
-    this.y += lines.length * lh + (o.after ?? 4);
+    if (lines.length * lh < 200) this.ensure(lines.length * lh); // longer text may run over to the next page
+    lines.forEach(l => { this.ensure(lh); this.text(o.x || M, this.y + size, l, { size, color: o.color || C.muted, bold: o.bold }); this.y += lh; });
+    this.y += o.after ?? 4;
   }
   heading(s, need = 70) {
     this.ensure(need + 26); this.y += 10;
@@ -157,16 +186,21 @@ function table(doc, cols, rows, o = {}) {
     // a total row's label runs over the empty cells after it
     const span = i => { let w = ws[i]; if (row.total && !cols[i].right) for (let j = i + 1; j < cs.length && cs[j].s === '' && !cols[j].right; j++) w += ws[j]; return w; };
     const ls = cs.map((c, i) => wrap(c.s, span(i) - gap - (c.dot || c.ring ? 9 : 0), size, c.bold || row.total));
-    const h = Math.max(...ls.map(l => l.length)) * lh + padY * 2;
-    if (doc.ensure(h)) head();
+    const tall = n => n * lh + padY * 2, lines = Math.max(...ls.map(l => l.length));
+    if (tall(lines) < 200 && doc.ensure(tall(lines))) head();
+    // A longer row, such as a page of notes, carries on over the page.
+    for (let from = 0; from < lines;) {
+    if (doc.ensure(tall(1))) head();
+    const n = Math.min(lines - from, Math.floor((BOTTOM - doc.y - padY * 2) / lh)), h = tall(n);
     if (row.total) doc.line(M, doc.y, PW - M, doc.y, { color: C.rule, lw: 1 });
     cs.forEach((c, i) => {
       let x = cols[i].right ? xs[i] + ws[i] - 3 : xs[i] + 3;
-      if (c.dot || c.ring) { doc.circle(x + 3, doc.y + padY + size * 0.62, 2.6, c.dot ? { fill: c.dot } : { stroke: C.muted, lw: 0.8 }); x += 9; }
-      ls[i].forEach((l, k) => doc.text(x, doc.y + padY + size * 0.95 + k * lh, l, { size, bold: c.bold || row.total, color: c.color || C.ink, anchor: cols[i].right ? 'end' : 'start' }));
+      if (c.dot || c.ring) { if (!from) doc.circle(x + 3, doc.y + padY + size * 0.62, 2.6, c.dot ? { fill: c.dot } : { stroke: C.muted, lw: 0.8 }); x += 9; }
+      ls[i].slice(from, from + n).forEach((l, k) => doc.text(x, doc.y + padY + size * 0.95 + k * lh, l, { size, bold: c.bold || row.total, color: c.color || C.ink, anchor: cols[i].right ? 'end' : 'start' }));
     });
-    doc.y += h;
-    if (!row.total) doc.line(M, doc.y, PW - M, doc.y, { color: C.line });
+    doc.y += h; from += n;
+    if (!row.total && from >= lines) doc.line(M, doc.y, PW - M, doc.y, { color: C.line });
+    }
   }
   doc.y += o.after ?? 6;
 }
@@ -201,9 +235,11 @@ function highlights(doc, items) {
 
 function legend(doc, items) {
   let x = M;
-  items.forEach(([c, t, isLine]) => {
+  items.forEach(([c, text, isLine]) => {
+    const t = fit(text, CW - 14, 7.5), w = 14 + textWidth(t, 7.5);
+    if (x > M && x + w > PW - M) { x = M; doc.y += 12; }
     if (isLine) doc.rect(x, doc.y + 4, 11, 2, { fill: c }); else doc.rect(x, doc.y + 1.5, 7, 7, { fill: c, r: 1.5 });
-    doc.text(x + 14, doc.y + 8, t, { size: 7.5, color: C.muted }); x += 22 + textWidth(t, 7.5);
+    doc.text(x + 14, doc.y + 8, t, { size: 7.5, color: C.muted }); x += w + 8;
   });
   doc.y += 16;
 }
@@ -329,7 +365,9 @@ export function reportModel(all, wx, opts, today, library = []) {
   const perZone = split && opts.breakdown ? zoneSets.map(s => {
     const zd = s.d, own = e => inR(e);
     const zi = zd.inputs.filter(own), zm = zd.mows.filter(own).sort((a, b) => a.date.localeCompare(b.date)), zw = zd.water.filter(own);
-    return { ...s, n: nOf(zi, () => 1), mow: mowStats(zm), irrMm: sum(zw, e => e.mm), irrRuns: zw.length, irrKl: sum(zw, e => e.mm * s.z.areaM2) / 1000 };
+    // An all-areas run is shared by size, in the lawn as it was watered.
+    const kl = e => e.mm * ((e.zoneId ?? ALL_ZONES) === ALL_ZONES ? entryArea(all, e) * s.z.areaM2 / totalArea(all) : entryArea(all, e)) / 1000;
+    return { ...s, n: nOf(zi, () => 1), mow: mowStats(zm), irrMm: sum(zw, e => e.mm), irrRuns: zw.length, irrKl: sum(zw, kl) };
   }) : null;
 
   return { all, d, eng, opts, from, to, wxTo, today, zid, zoneId: zid === ALL_ZONES ? currentZone(all).id : zid, cycleOf, dues, split, zoneSets, areaCell, zoneColor, area, primo, mows, inputs, water, W, LY,
