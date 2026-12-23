@@ -122,9 +122,9 @@ p { margin: 6px 0; }
 .switch input { appearance: none; -webkit-appearance: none; width: 52px; height: 32px; border-radius: 16px; background: var(--surface-high); border: 2px solid var(--outline); position: relative; flex: none; cursor: pointer; transition: .15s; }
 .switch input::after { content: ''; position: absolute; width: 16px; height: 16px; border-radius: 8px; background: var(--outline); top: 6px; left: 6px; transition: .15s; }
 .switch input:checked { background: var(--primary); border-color: var(--primary); } .switch input:checked::after { left: 24px; top: 2px; width: 24px; height: 24px; border-radius: 12px; background: var(--on-primary); }
-.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .cal .h { text-align: center; font-size: 12px; color: var(--muted); }
-.cal .c { aspect-ratio: .95; border-radius: 10px; display: flex; flex-direction: column; align-items: center; padding-top: 6px; gap: 4px; cursor: pointer; border: 1.5px solid transparent; background: none; }
+.cal .c { aspect-ratio: .95; min-width: 0; padding-inline: 0; border-radius: 10px; display: flex; flex-direction: column; align-items: center; padding-top: 6px; gap: 4px; cursor: pointer; border: 1.5px solid transparent; background: none; }
 .cal .c.sel { background: var(--primary-c); } .cal .c.today { border-color: var(--primary); font-weight: 700; }
 .ztag { display: inline-block; flex: none; max-width: 45%; font-size: 11px; color: var(--muted); background: var(--surface-high); border-radius: 99px; padding: 1px 8px 1px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ztag .dot { width: 7px; height: 7px; vertical-align: 0; margin-right: 4px; }
@@ -135,6 +135,8 @@ p { margin: 6px 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 96px); background: #323232; color: #fff; padding: 12px 18px; border-radius: 10px; z-index: 70; max-width: 90vw; font-size: 14px; }
+/* A form's buttons are at the bottom, so the message goes to the top while one is open. */
+.shell:has(.modal-bg) .toast { bottom: auto; top: calc(env(safe-area-inset-top) + 8px); }
 .login { max-width: 420px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 40px) 20px 40px; }
 .login .logo { width: 80px; height: 80px; border-radius: 20px; display: block; margin: 0 auto 12px; }
 .spin { width: 22px; height: 22px; border: 2.5px solid var(--line); border-top-color: var(--primary); border-radius: 50%; animation: sp 0.8s linear infinite; }
