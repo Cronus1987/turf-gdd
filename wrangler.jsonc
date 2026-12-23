@@ -4,5 +4,6 @@
   "name": "turf-pilot",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "assets": { "directory": "./web", "not_found_handling": "404-page" }
+  "assets": { "directory": "./web", "not_found_handling": "404-page" },
+  "previews": {} // trial builds for pull requests
 }
