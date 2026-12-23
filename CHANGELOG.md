@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.35
+A fifth review of the whole app. No new features, only faults fixed.
+
+**Sync**
+- **Settings changed on two devices** are now combined, rather than the last one replacing the rest.
+- **Undoing or deleting** something just after a dropped connection no longer brings it back.
+- **The iPad opens straight away with no signal** and stays signed in. Signing out there only signs out that device.
+- Deleting an account no longer touches another account's photos on the same device.
+
+**Jobs and planner**
+- **Planned items track each zone.** Treating the front no longer ticks off the back.
+- **Heat, frost and other alerts** cover every zone, not only the one on screen.
+- Logging watering from Today has an Undo, and only logs the zones still due.
+- Android reminders stay on time after daylight saving, and the app moves to the new day if left open overnight.
+
+**Forms and numbers**
+- Sizes typed with a comma, such as 1,200, are read properly. A number that can't be read is pointed out instead of saved as something else.
+- **Save waits for photos** that are still loading, and two photos added together are both kept.
+- A form stays open when Android switches to dark mode.
+- Messages no longer cover form buttons or the Log button.
+
+**Report and backups**
+- Long words, long notes and accented letters print properly, and water is totalled per zone.
+- A full phone or iPad now shows a message instead of failing quietly or crashing.
+
+**After updating:** paste `send-reminders` into Supabase again so the iPad's morning summary matches. No SQL changes.
+
 ## 2.34
 **New layouts**
 - **iPad and tablets held sideways** get a menu down the side. Home has two columns: what to do and the forecast on the left, the state of the lawn on the right.

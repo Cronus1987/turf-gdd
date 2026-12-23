@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef, useWide, Card, Icon, Badge, Bar, Modal } from './ui.js';
+import { html, tappable, useState, useEffect, useRef, useWide, Card, Icon, Badge, Bar, Modal } from './ui.js';
 import { StressCard } from './alerts.js';
 import { ClipSuggestions } from './clipui.js';
 import { DiseaseCard } from './disease.js';
@@ -92,6 +92,7 @@ function ForecastCard({ engine, wx, s }) {
   const today = engine.today;
   const end = engine.forecastEnd ? (addDays(today, 13) < engine.forecastEnd ? addDays(today, 13) : engine.forecastEnd) : addDays(today, 6);
   const days = engine.range(today, end).filter(d => d.src !== Src.NORMAL);
+  if (!days.length) return html`<${Card} title="Forecast" icon="calendar-days"><p class="small">The saved forecast has run out. Tap refresh when you have internet.</p><//>`;
   const ws = sprayWindows(wx, s, days.length, localNow(''));
   const stress = new Map(s.stressAlerts ? Stress.forecast(engine, s).map(d => [d.date, d]) : []);
   const spray = date => [ws.find(w => w.date === date && w.morning), ws.find(w => w.date === date && !w.morning)];
@@ -169,7 +170,7 @@ function WaterTile({ plan, today, onDone }) {
       <span class="tiny muted">${d.date === today ? 'T' : WATER_DOW[(new Date(d.date + 'T00:00Z').getUTCDay() + 6) % 7][0]}</span>
       <span class=${'dot' + (water ? '' : ' o')} style=${{ background: water ? COLORS.irrigation : rain ? COLORS.rain + '55' : 'none', borderColor: rain ? COLORS.rain : 'var(--outline)', opacity: d.logged > 0 ? 0.55 : 1 }}></span></div>`;
   };
-  return html`<${Card} cls="stat water"><div class="row" onClick=${() => setOpen(true)} style="cursor:pointer">
+  return html`<${Card} cls="stat water"><div class="row" ...${tappable(() => setOpen(true))} aria-label="Watering plan">
       <${Icon} name="droplets" style=${{ color: COLORS.irrigation }} /><span class="label muted grow">Watering</span>
       ${sm.today && html`<button class="btn sm" onClick=${e => { e.stopPropagation(); onDone(sm.next.mm); }}><${Icon} name="check" />Done</button>`}</div>
     <div onClick=${() => setOpen(true)} style="cursor:pointer">

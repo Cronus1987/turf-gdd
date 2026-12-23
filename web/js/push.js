@@ -31,23 +31,36 @@ export async function enablePush() {
     const same = cur && btoaU(cur) === pub;
     if (!same) { await sub.unsubscribe(); sub = null; }
   }
-  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(pub) });
-  const j = sub.toJSON();
-  const row = { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    origin: location.origin, device: isIos() ? 'iPad/iPhone' : navigator.userAgent.slice(0, 60) };
-  const { error: e2 } = await sb.from('push_subs').upsert(row, { onConflict: 'endpoint' });
-  if (e2) throw e2;
+  const save = async () => {
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(pub) });
+    const { error: e } = await sb.from('push_subs').upsert(rowFor(sub), { onConflict: 'endpoint' });
+    return e;
+  };
+  let failed = await save();
+  // The address may still belong to an account that was signed in here before. A new one doesn't.
+  if (failed) { await sub.unsubscribe(); sub = null; failed = await save(); }
+  if (failed) throw failed;
   return sub;
+}
+function rowFor(sub) {
+  const j = sub.toJSON();
+  return { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    origin: location.origin, device: isIos() ? 'iPad/iPhone' : navigator.userAgent.slice(0, 60) };
 }
 function btoaU(buf) {
   const b = new Uint8Array(buf); let s = ''; for (const x of b) s += String.fromCharCode(x);
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export async function disablePush() {
-  const sub = await currentSubscription();
-  if (sub) { await sb.from('push_subs').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+/** Stops notifications on this device. The browser's side always goes, so it works without internet too. */
+export async function unsubscribePush() {
+  if (!pushSupported()) return;
+  const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+  if (!sub) return;
+  await Promise.race([Promise.resolve(sb.from('push_subs').delete().eq('endpoint', sub.endpoint)).catch(() => {}), new Promise(r => setTimeout(r, 4000))]);
+  await sub.unsubscribe();
 }
+export const disablePush = unsubscribePush;
 
 export async function requestServer(kind) {
   const { error } = await sb.from('push_requests').insert({ kind });

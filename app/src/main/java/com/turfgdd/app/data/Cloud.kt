@@ -60,6 +60,8 @@ data class CloudState(
     /** What the app version of the last sync synced ([Records.SCHEMA]), and the settings as last synced. */
     val schema: String = "",
     val syncedSettings: JsonObject? = null,
+    /** Settings uploaded without an answer, so nobody knows whether they got there. */
+    val sent: JsonObject? = null,
     val uploaded: Set<String> = emptySet(),
     /** Photos in the cloud that no log uses any more, and when that was first seen. */
     val gone: Map<String, Long> = emptyMap(),
@@ -68,11 +70,19 @@ data class CloudState(
 ) {
     val signedIn: Boolean get() = refreshToken.isNotEmpty()
 
+    /** Before an upload: until the answer comes, the records in it stay marked as edited here ("" matches nothing), deleted ones too. */
+    fun sending(snap: Map<String, String>, changes: Map<String, JsonElement?>) =
+        copy(snap = snap + (changes.keys - "settings/main").associateWith { "" }, sent = changes["settings/main"] as? JsonObject ?: sent)
+    /** After an upload that worked. */
+    fun answered(snap: Map<String, String>, changes: Map<String, JsonElement?>, settings: JsonObject?, maxTs: String?) =
+        copy(cursor = maxTs ?: cursor ?: "1970-01-01T00:00:00Z", schema = Records.SCHEMA, sent = null, syncedSettings = changes["settings/main"] as? JsonObject ?: settings,
+            snap = (snap - changes.filterValues { it == null }.keys) + changes.mapNotNull { (k, v) -> v?.let { k to Records.hash(it) } })
+
     /**
      * For when the phone starts with no logs (its file was missing or couldn't be read). Without this, sync would take
      * every record it knows as deleted here and delete it from the account. Starting over downloads them all instead.
      */
-    fun startOver(): CloudState = copy(cursor = null, snap = emptyMap(), schema = "", syncedSettings = null)
+    fun startOver(): CloudState = copy(cursor = null, snap = emptyMap(), schema = "", syncedSettings = null, sent = null)
 }
 
 /** The shared product library as last downloaded (kept on the phone so it works offline). */
@@ -347,6 +357,8 @@ object Cloud {
         val upgraded = !first && st.schema != Records.SCHEMA
         var snap = st.snap
         var maxTs = st.cursor
+        var settings = st.syncedSettings
+        var sent = st.sent
 
         // 1. pull. After an update that syncs new things, read everything again: the old version skipped those records.
         val since = st.cursor?.takeIf { !upgraded }?.let { java.time.Instant.parse(normaliseTs(it)).minusSeconds(5).toString() }
@@ -371,8 +383,8 @@ object Cloud {
             applying = true
             try {
                 Repo.update { start ->
-                    val m = Records.merge(start, pulled, st.snap, st.cursor, first, upgraded, st.syncedSettings)
-                    snap = m.snap; maxTs = m.maxTs
+                    val m = Records.merge(start, pulled, st.snap, st.cursor, first, upgraded, st.syncedSettings, st.sent)
+                    snap = m.snap; maxTs = m.maxTs; settings = m.settings; sent = m.sent
                     m.data
                 }
             } finally {
@@ -380,21 +392,20 @@ object Cloud {
             }
         }
 
+        // Keep the notes now. If the upload below fails and the app is closed, what just came down must not look edited here.
+        if (maxTs != null) save(_state.value.copy(cursor = maxTs, snap = snap, schema = Records.SCHEMA, syncedSettings = settings, sent = sent))
+
         // 2. push local changes
         val changes = Records.changes(Repo.data.value, snap, first)
         val rows = changes.map { (key, v) -> row(uid, key, v ?: JsonObject(emptyMap()), deleted = v == null) }
+        if (rows.isNotEmpty()) save(_state.value.sending(snap, changes))
         rows.chunked(500).forEach { chunk ->
             val body = JsonArray(chunk).toString().toByteArray()
             val r = http("POST", "/rest/v1/records?on_conflict=user_id,kind,id", body, tok,
                 headers = mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"))
             if (r.code !in 200..299) error(errorText(r))
         }
-        val synced = HashMap(snap)
-        for ((key, v) in changes) if (v == null) synced.remove(key) else synced[key] = Records.hash(v)
-        // Only keep the settings to compare with after the next update if they are the ones that were synced.
-        val settings = Records.sharedSettings(Repo.data.value.settings).takeIf { Records.hash(it) == synced["settings/main"] }
-        save(_state.value.copy(cursor = maxTs ?: _state.value.cursor ?: "1970-01-01T00:00:00Z", snap = synced,
-            schema = Records.SCHEMA, syncedSettings = settings ?: st.syncedSettings))
+        save(_state.value.answered(snap, changes, settings, maxTs))
 
         // 3. photos: upload ones taken here, download ones taken on the iPad
         val uploaded = HashSet(_state.value.uploaded)
@@ -453,7 +464,7 @@ object Cloud {
                     val data = row.jsonObject["data"] ?: return@forEach
                     runCatching { json.decodeFromJsonElement<Product>(data) }.getOrNull()
                         ?.takeIf { it.name.isNotBlank() }
-                        ?.let { items += it.copy(libraryId = 0, libraryRate = 0.0, libraryRateUnit = "") }
+                        ?.let { items += it.shared() }
                 }
                 if (rows.size < 1000) break
                 offset += 1000
@@ -476,7 +487,7 @@ object Cloud {
         runCatching {
             mutex.withLock {
                 val items = JsonArray(products.filter { it.name.isNotBlank() }.map { p ->
-                    JsonObject(json.encodeToJsonElement(p).jsonObject.filterKeys { it !in setOf("libraryId", "libraryRate", "libraryRateUnit") })
+                    JsonObject(json.encodeToJsonElement(p.shared()).jsonObject.filterKeys { it !in setOf("libraryId", "libraryRate", "libraryRateUnit") })
                 })
                 val body = buildJsonObject { put("items", items) }.toString().toByteArray()
                 val r = http("POST", "/rest/v1/rpc/publish_library", body, token = token())

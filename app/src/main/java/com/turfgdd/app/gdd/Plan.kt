@@ -126,17 +126,30 @@ fun itemsInSeason(items: List<PlanItem>, seasonStart: LocalDate): List<PlanItem>
 
 private fun zonesMatch(a: Long, b: Long) = a == b || a == ALL_ZONES || b == ALL_ZONES
 
+/** The zones a planned item is for. */
+private fun planZones(p: PlanItem, ids: List<Long>) = if (p.zoneId == ALL_ZONES || p.zoneId !in ids) ids else listOf(p.zoneId)
+
+/** The zones none of the logs cover ([logged] = the logs' zones). A lawn that is one area is covered by any of them. */
+private fun zonesLeft(ids: List<Long>, logged: List<Long>) =
+    if (ids.size == 1) (if (logged.isEmpty()) ids else emptyList()) else ids.filter { id -> logged.none { zonesMatch(it, id) } }
+
+private fun nearInputs(p: PlanItem, inputs: List<InputEntry>, date: LocalDate): List<InputEntry> {
+    val cats = p.planKind.categories.map { it.name }.toSet()
+    return inputs.filter { InputCategory.of(it.category).name in cats && zonesMatch(it.zoneId, p.zoneId) &&
+        abs(ChronoUnit.DAYS.between(date, LocalDate.parse(it.date))) <= 14 }
+}
+
 /**
  * The log entry that carried out a planned item: the one logged from it, or an input of the same type
- * logged within two weeks of the planned date on the same zone.
+ * logged within two weeks of the planned date on the same zone. With [ids] (the zones being looked at) an item for the
+ * whole lawn only counts as done when every one of them got it.
  */
-fun matchEntry(p: PlanItem, inputs: List<InputEntry>, date: LocalDate = p.start): InputEntry? {
+fun matchEntry(p: PlanItem, inputs: List<InputEntry>, date: LocalDate = p.start, ids: List<Long>? = null): InputEntry? {
     if (p.planKind == PlanKind.PGR) return null
     if (p.loggedId != 0L) inputs.firstOrNull { it.id == p.loggedId }?.let { return it }
-    val cats = p.planKind.categories.map { it.name }.toSet()
-    return inputs.filter { InputCategory.of(it.category).name in cats && zonesMatch(it.zoneId, p.zoneId) }
-        .filter { abs(ChronoUnit.DAYS.between(date, LocalDate.parse(it.date))) <= 14 }
-        .minByOrNull { abs(ChronoUnit.DAYS.between(date, LocalDate.parse(it.date))) }
+    val near = nearInputs(p, inputs, date)
+    if (ids != null && zonesLeft(planZones(p, ids), near.map { it.zoneId }).isNotEmpty()) return null
+    return near.minByOrNull { abs(ChronoUnit.DAYS.between(date, LocalDate.parse(it.date))) }
 }
 
 /** When a planned item falls due. [basis] explains a date moved by soil temperature. */
@@ -169,24 +182,31 @@ fun Engine.planDate(p: PlanItem): PlanDate {
     return PlanDate(if (!last.date.isBefore(p.start)) last.date.plusDays(1) else p.start, txt)
 }
 
-/** A planned item that is still to do, with its due date. */
-data class PlanDue(val item: PlanItem, val date: LocalDate, val basis: String?)
+/** What a Planner or Calendar view goes by: its logs without those of deleted zones, and its zones. */
+class PlanView(val inputs: List<InputEntry>, val ids: List<Long>)
+fun planView(all: AppData, data: AppData, zoneId: Long) =
+    PlanView(data.inputs.filter { !all.isRemovedZone(it.zoneId) }, if (data.allAreas) all.zoneList().map { it.id } else listOf(zoneId))
+
+/** A planned item that is still to do, with its due date and the zones that haven't had it yet. */
+data class PlanDue(val item: PlanItem, val date: LocalDate, val basis: String?, val zones: List<Long>)
 
 /**
  * Planned items not yet done that fall due from [backDays] ago to [aheadDays] ahead. PGR windows show when they
- * open, unless a PGR application has already been logged in the window.
+ * open, for the zones without a PGR application logged in the window.
  */
 fun Engine.planDues(data: AppData, aheadDays: Int = 14, backDays: Int = 14): List<PlanDue> {
     // A deleted zone's logs don't tick off the lawn's plan.
     val inputs = data.inputs.filter { !data.isRemovedZone(it.zoneId) }
     val primo = data.primo.filter { !data.isRemovedZone(it.zoneId) }
+    val ids = data.zoneList().map { it.id }
     return data.plan.mapNotNull { p ->
         val pd = planDate(p)
         if (pd.date.isBefore(today.minusDays(backDays.toLong())) || pd.date.isAfter(today.plusDays(aheadDays.toLong()))) return@mapNotNull null
-        if (p.planKind == PlanKind.PGR) {
-            if (primo.any { zonesMatch(it.zoneId, p.zoneId) && !LocalDate.parse(it.date).isBefore(p.start) && !LocalDate.parse(it.date).isAfter(p.end) }) return@mapNotNull null
-        } else if (matchEntry(p, inputs, pd.date) != null) return@mapNotNull null
-        PlanDue(p, pd.date, pd.basis)
+        val pgr = p.planKind == PlanKind.PGR
+        if (!pgr && p.loggedId != 0L && inputs.any { it.id == p.loggedId }) return@mapNotNull null
+        val logged = if (pgr) primo.filter { zonesMatch(it.zoneId, p.zoneId) && !LocalDate.parse(it.date).isBefore(p.start) && !LocalDate.parse(it.date).isAfter(p.end) }.map { it.zoneId }
+            else nearInputs(p, inputs, pd.date).map { it.zoneId }
+        zonesLeft(planZones(p, ids), logged).takeIf { it.isNotEmpty() }?.let { PlanDue(p, pd.date, pd.basis, it) }
     }.sortedBy { it.date }
 }
 
@@ -194,19 +214,21 @@ fun Engine.planDues(data: AppData, aheadDays: Int = 14, backDays: Int = 14): Lis
 data class UpcomingDue(val due: Due, val plan: PlanDue?)
 
 /**
- * Upcoming list: a planned item for the same kind of product, zone and fortnight as a reminder is one job, so it joins
- * the reminder. Returns the reminders and the planned items that are left.
+ * Upcoming list: a planned item for the same kind of product, zones and fortnight as a reminder is one job, so it joins
+ * the reminder. A reminder for only some of its zones leaves the item for the others. Returns the reminders and the
+ * planned items that are left.
  */
 fun mergeUpcoming(dues: List<Due>, planned: List<PlanDue>): Pair<List<UpcomingDue>, List<PlanDue>> {
     val out = dues.map { UpcomingDue(it, null) }.toMutableList()
-    val rest = planned.filter { p ->
-        val i = out.indexOfFirst { u ->
-            val date = u.due.date
-            u.plan == null && date != null && InputCategory.of(u.due.entry.category) in p.item.planKind.categories &&
-                zonesMatch(u.due.entry.zoneId, p.item.zoneId) && abs(ChronoUnit.DAYS.between(date, p.date)) <= 14
+    val rest = planned.mapNotNull { p ->
+        val same = out.indices.filter { i ->
+            val u = out[i]; val date = u.due.date
+            u.plan == null && date != null && InputCategory.of(u.due.entry.category) in p.item.planKind.categories && abs(ChronoUnit.DAYS.between(date, p.date)) <= 14
         }
-        if (i >= 0) out[i] = out[i].copy(plan = p)
-        i < 0
+        fun has(i: Int, z: Long) = out[i].due.run { if (zones.isNotEmpty()) z in zones else zonesMatch(entry.zoneId, z) }
+        val hit = same.firstOrNull { i -> p.zones.all { has(i, it) } }
+        if (hit != null) { out[hit] = out[hit].copy(plan = p); return@mapNotNull null }
+        p.zones.filter { z -> same.none { has(it, z) } }.takeIf { it.isNotEmpty() }?.let { p.copy(zones = it) }
     }
     return out to rest
 }

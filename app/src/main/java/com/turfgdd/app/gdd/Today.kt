@@ -226,15 +226,15 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
         }
         for (p in rest) {
             val it = p.item
-            val zones = covered(it.zoneId)
             val isPgr = it.planKind == PlanKind.PGR
             // Once the GDD model is running, it says when to spray inside the window.
-            if (isPgr && pgr.any { j -> j.zones.any { z -> z in zones } }) continue
+            val zones = if (isPgr) p.zones.filter { z -> pgr.none { j -> z in j.zones } } else p.zones
+            if (zones.isEmpty()) continue
             val entry = it.toEntry(today)
             val due = all.markFor("plan-${it.id}")?.let { m -> date(m.date) } ?: p.date
             out += Raw(JobKind.PLAN, listOf("plan-${it.id}"), due, zones, if (isPgr) "PGR window" else it.product.ifBlank { it.planKind.label },
                 if (isPgr) Hold.PGR else Stress.holdOf(entry.category, entry.form), isPgr || entry.form == InputForm.LIQUID, showLate = !isPgr,
-                stock = if (isPgr) null else stockFor(entry, zones), water = if (isPgr) WaterOrder.BEFORE else waterOrder(entry), window = isPgr, zoneId = it.zoneId, item = it)
+                stock = if (isPgr) null else stockFor(entry, zones), water = if (isPgr) WaterOrder.BEFORE else waterOrder(entry), window = isPgr, zoneId = if (zones.size == covered(it.zoneId).size) it.zoneId else zones[0], item = it)
         }
         return out
     }

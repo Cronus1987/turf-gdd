@@ -45,8 +45,13 @@ function relDays(d, today) {
 function num(v, dp = 2) {
   if (v == null || isNaN(v)) return '–';
   if (dp === 0) return String(Math.round(v));
-  const s = Number(v).toFixed(dp);
-  return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+  const s = Number(v).toFixed(dp), t = s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+  return t === '-0' ? '0' : t;
+}
+/** A number someone typed: a comma is a decimal point, unless it groups thousands (1,200). null when it isn't a number. */
+function parseNum(s) {
+  const t = String(s).trim(), v = parseFloat(/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.'));
+  return isNaN(v) ? null : v;
 }
 function fmtMin(m) {
   const h = Math.floor(m / 60) % 24, mm = m % 60;
@@ -1163,16 +1168,23 @@ function itemsInSeason(items, seasonStart) {
   return (items || []).filter(p => planEnd(p) >= seasonStart && p.date <= end).sort((a, b) => a.date.localeCompare(b.date));
 }
 const zonesMatch = (a, b) => a === b || a === ALL_ZONES || b === ALL_ZONES;
-/** The input that carried out a planned item: logged from it, or the same type within two weeks on the same zone. */
-function matchEntry(p, inputs, date = p.date) {
+/** The zones a planned item is for. */
+const planZones = (p, ids) => ((p.zoneId ?? ALL_ZONES) === ALL_ZONES || !ids.includes(p.zoneId) ? ids : [p.zoneId]);
+/** The zones none of the logs cover. A lawn that is one area is covered by any of them. */
+const zonesLeft = (ids, logs) => (ids.length === 1 ? (logs.length ? [] : ids) : ids.filter(id => !logs.some(e => zonesMatch(e.zoneId ?? ALL_ZONES, id))));
+const nearInputs = (p, inputs, date) => { const cats = planKind(p).categories;
+  return inputs.filter(e => cats.includes(categoryOf(e.category).name) && zonesMatch(e.zoneId ?? 0, p.zoneId ?? 0) && Math.abs(daysBetween(date, e.date)) <= 14); };
+/**
+ * The input that carried out a planned item: logged from it, or the same type within two weeks on the same zone. With ids
+ * (the zones being looked at) an item for the whole lawn only counts as done when every one of them got it.
+ */
+function matchEntry(p, inputs, date = p.date, ids = null) {
   if (p.kind === 'PGR') return null;
   if (p.loggedId) { const e = inputs.find(x => x.id === p.loggedId); if (e) return e; }
-  const cats = planKind(p).categories;
+  const near = nearInputs(p, inputs, date);
+  if (ids && zonesLeft(planZones(p, ids), near).length) return null;
   let best = null, bd = 99;
-  for (const e of inputs) {
-    if (!cats.includes(categoryOf(e.category).name) || !zonesMatch(e.zoneId ?? 0, p.zoneId ?? 0)) continue;
-    const dd = Math.abs(daysBetween(date, e.date)); if (dd <= 14 && dd < bd) { best = e; bd = dd; }
-  }
+  for (const e of near) { const dd = Math.abs(daysBetween(date, e.date)); if (dd < bd) { best = e; bd = dd; } }
   return best;
 }
 /** When a planned item is due. A pre-emergent that follows soil temperature moves to when the 5-day soil mean crosses 13°C (spring) or 21°C (autumn). */
@@ -1193,31 +1205,40 @@ function planDate(engine, p) {
   return { date: last.date >= p.date ? addDays(last.date, 1) : p.date,
     basis: spring ? `Waiting for soil to reach 13°C (now ${cur}°C)` : `Waiting for soil to drop below 21°C (now ${cur}°C)` };
 }
-/** Planned items still to do from backDays ago to aheadDays ahead. A PGR window shows until a PGR application is logged in it. */
+/** What a Planner or Calendar view goes by: its logs without those of deleted zones, and its zones. */
+const planView = (all, data, zoneId) => ({ inputs: data.inputs.filter(e => !isRemovedZone(all, e.zoneId ?? 0)), ids: data.allAreas ? zoneList(all).map(z => z.id) : [zoneId] });
+/**
+ * Planned items still to do from backDays ago to aheadDays ahead, each with the zones that haven't had it yet. A PGR window
+ * shows for a zone until a PGR application is logged on it.
+ */
 function planDues(engine, data, aheadDays = 14, backDays = 14) {
   const t = engine.today; const out = [];
   const live = e => !isRemovedZone(data, e.zoneId ?? 0); // a deleted zone's logs don't tick off the lawn's plan
-  const inputs = data.inputs.filter(live), primo = data.primo.filter(live);
+  const inputs = data.inputs.filter(live), primo = data.primo.filter(live), ids = zoneList(data).map(z => z.id);
   for (const p of data.plan || []) {
     const pd = planDate(engine, p);
     if (pd.date < addDays(t, -backDays) || pd.date > addDays(t, aheadDays)) continue;
-    if (p.kind === 'PGR') { if (primo.some(a => zonesMatch(a.zoneId ?? 0, p.zoneId ?? 0) && a.date >= p.date && a.date <= planEnd(p))) continue; }
-    else if (matchEntry(p, inputs, pd.date)) continue;
-    out.push({ item: p, date: pd.date, basis: pd.basis });
+    if (p.kind !== 'PGR' && p.loggedId && inputs.some(e => e.id === p.loggedId)) continue;
+    const logs = p.kind === 'PGR' ? primo.filter(a => zonesMatch(a.zoneId ?? 0, p.zoneId ?? 0) && a.date >= p.date && a.date <= planEnd(p)) : nearInputs(p, inputs, pd.date);
+    const zones = zonesLeft(planZones(p, ids), logs);
+    if (zones.length) out.push({ item: p, date: pd.date, basis: pd.basis, zones });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 /**
- * Upcoming list: a planned item for the same kind of product, zone and fortnight as a reminder is one job, so it joins
- * the reminder. Returns { dues: [{ ...due, plan }], planned: the rest }.
+ * Upcoming list: a planned item for the same kind of product, zones and fortnight as a reminder is one job, so it joins
+ * the reminder. A reminder for only some of its zones leaves the item for the others. Returns { dues: [{ ...due, plan }],
+ * planned: the rest }.
  */
 function mergeUpcoming(dues, planned) {
   const out = dues.map(d => ({ ...d, plan: null })); const rest = [];
   for (const p of planned) {
     const cats = planKind(p.item).categories;
-    const hit = out.find(d => !d.plan && d.date && cats.includes(categoryOf(d.entry.category).name)
-      && zonesMatch(d.entry.zoneId ?? 0, p.item.zoneId ?? 0) && Math.abs(daysBetween(d.date, p.date)) <= 14);
-    if (hit) hit.plan = p; else rest.push(p);
+    const same = out.filter(d => !d.plan && d.date && cats.includes(categoryOf(d.entry.category).name) && Math.abs(daysBetween(d.date, p.date)) <= 14);
+    const has = (d, z) => (d.zones ? d.zones.includes(z) : zonesMatch(d.entry.zoneId ?? 0, z)), hit = same.find(d => p.zones.every(z => has(d, z)));
+    if (hit) { hit.plan = p; continue; }
+    const zones = p.zones.filter(z => !same.some(d => has(d, z)));
+    if (zones.length) rest.push(zones.length === p.zones.length ? p : { ...p, zones });
   }
   return { dues: out, planned: rest };
 }
@@ -1457,11 +1478,11 @@ function inputJobs(c, pgr) {
       log: { entry: d.entry, item: d.plan ? d.plan.item : null } });
   }
   for (const p of up.planned) {
-    const it = p.item, zone = it.zoneId ?? 0, zs = c.covered(zone);
-    const isPgr = it.kind === 'PGR';
+    const it = p.item, isPgr = it.kind === 'PGR';
     // Once the GDD model is running, it says when to spray inside the window.
-    if (isPgr && pgr.some(j => j.zones.some(z => zs.includes(z)))) continue;
-    const entry = planToEntry(it, today);
+    const zs = isPgr ? p.zones.filter(z => !pgr.some(j => j.zones.includes(z))) : p.zones;
+    if (!zs.length) continue;
+    const entry = planToEntry(it, today), zone = zs.length === c.covered(it.zoneId ?? 0).length ? it.zoneId ?? 0 : zs[0];
     const m = markFor(all, `plan-${it.id}`);
     out.push({ kind: 'plan', keys: [`plan-${it.id}`], due: m && m.date ? m.date : p.date, zones: zs, zoneId: zone, hold: isPgr ? Hold.PGR : Stress.holdOf(entry.category, entry.form),
       spray: isPgr || entry.form === InputForm.LIQUID, showLate: !isPgr, stock: isPgr ? null : stockFor(entry, zs), name: isPgr ? 'PGR window' : it.product || planKind(it).label,

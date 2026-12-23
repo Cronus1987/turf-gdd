@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useRef, useMemo, useContext, createContext } from '../vendor/preact-htm.mjs';
 import { ICONS } from './icons.js';
 import { photoUrl, addPhoto } from './store.js';
-import { num } from './engine.js';
+import { num, parseNum } from './engine.js';
 
 export { html, useState, useEffect, useRef, useMemo };
 
@@ -102,10 +102,13 @@ export function Modal({ title, onClose, children, actions, keep }) {
     </div></div>`;
 }
 
+/** Tells the form around a photo picker that a photo is still being added, so Save waits for it. */
+const PhotoBusy = createContext(() => {});
 export function EntryDialog({ title, canSave, onSave, onClose, children }) {
-  return html`<${Modal} title=${title} onClose=${onClose} keep actions=${html`
+  const [busy, setBusy] = useState(false);
+  return html`<${PhotoBusy.Provider} value=${setBusy}><${Modal} title=${title} onClose=${onClose} keep actions=${html`
     <button class="btn text" onClick=${onClose}>Cancel</button>
-    <button class="btn save" disabled=${!canSave} onClick=${onSave}>Save</button>`}>${children}<//>`;
+    <button class="btn save" disabled=${!canSave || busy} onClick=${onSave}>${busy ? 'Adding photo…' : 'Save'}</button>`}>${children}<//><//>`;
 }
 
 export function Confirm({ title, text, okText = 'Delete', onOk, onClose }) {
@@ -114,7 +117,9 @@ export function Confirm({ title, text, okText = 'Delete', onOk, onClose }) {
     <button class="btn text" style="color:var(--danger)" onClick=${() => { onOk(); onClose(); }}>${okText}</button>`}><p>${text}</p><//>`;
 }
 
-export const parseNum = s => { const v = parseFloat(String(s).replace(',', '.')); return isNaN(v) ? null : v; };
+export { parseNum };
+/** The rate box after picking a product: its usual rate, or blank when it has none, never the last product's. */
+export const refilled = rate => (rate > 0 ? num(rate, 3) : '');
 
 export function TextField({ label, value, onInput, placeholder, type = 'text', supporting }) {
   return html`<label class="field"><span>${label}</span>
@@ -148,13 +153,18 @@ export function Switch({ title, sub, checked, onChange }) {
     <input type="checkbox" checked=${checked} onChange=${e => onChange(e.target.checked)} /></label>`;
 }
 
-/** Number setting that commits on blur / enter, clamped to a range. */
+/** Makes something that isn't a button work like one, with the keyboard too. */
+export const tappable = f => ({ role: 'button', tabindex: 0, style: 'cursor:pointer', onClick: f, onKeyDown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); f(); } } });
+
+/** Number setting that commits on blur, enter or leaving the screen, within a range. Only an edit is saved: what's shown is rounded. */
 export function SettingNumber({ label, value, suffix, supporting, min = -1e9, max = 1e9, onSet, decimal = true }) {
   const [t, setT] = useState(num(value, 4));
   useEffect(() => setT(num(value, 4)), [value]);
   const v = parseNum(t);
   const ok = v != null && v >= min && v <= max;
-  const commit = () => { if (ok && v !== value) onSet(v); else if (!ok) setT(num(value, 4)); };
+  const commit = () => { if (!ok) setT(num(value, 4)); else if (t !== num(value, 4)) onSet(v); };
+  const last = useRef(); last.current = ok ? commit : () => {};
+  useEffect(() => () => last.current(), []);
   return html`<label class=${'field' + (ok ? '' : ' err')}><span>${label}</span>
     <div class="suffix"><input inputmode=${decimal ? 'decimal' : 'numeric'} value=${t} onInput=${e => setT(e.target.value)} onBlur=${commit}
       onKeyDown=${e => { if (e.key === 'Enter') e.target.blur(); }} />${suffix && html`<em>${suffix}</em>`}</div>
@@ -172,6 +182,8 @@ let viewerSet = null;
 export function PhotoViewer() {
   const [u, setU] = useState(null);
   useEffect(() => { viewerSet = setU; }, []);
+  useEffect(() => { if (!u) return; const key = e => { if (e.key === 'Escape') { e.stopPropagation(); setU(null); } };
+    document.addEventListener('keydown', key, true); return () => document.removeEventListener('keydown', key, true); }, [u]);
   return u ? html`<div class="viewer" onClick=${() => setU(null)}><img src=${u} alt="" /><button class="iconbtn" aria-label="Close photo"><${Icon} name="x" /></button></div>` : null;
 }
 export function PhotoStrip({ photos, size }) {
@@ -180,19 +192,20 @@ export function PhotoStrip({ photos, size }) {
 }
 export function PhotoEditor({ photos, onChange }) {
   const ref = useRef();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), form = useContext(PhotoBusy);
+  const now = useRef(); now.current = photos; // one can be removed while another is being added
   const pick = async e => {
     const files = [...e.target.files]; e.target.value = '';
-    setBusy(true);
+    setBusy(true); form(true);
     const names = [];
     for (const f of files) { try { names.push(await addPhoto(f)); } catch (_) { toast("Couldn't add that photo"); } }
-    setBusy(false);
-    onChange([...photos, ...names]);
+    setBusy(false); form(false);
+    onChange([...now.current, ...names]);
   };
   return html`<div><div class="label muted">Photos</div><div class="photos">
     ${photos.map(p => html`<div class="wrap" key=${p}><${Photo} name=${p} onOpen=${u => viewerSet && viewerSet(u)} />
       <button class="rm" aria-label="Remove photo" onClick=${() => onChange(photos.filter(x => x !== p))}>✕</button></div>`)}
-    <button class="ph add" aria-label="Add photos" onClick=${() => ref.current.click()}>${busy ? html`<div class="spin"></div>` : html`<${Icon} name="camera" />`}</button>
+    <button class="ph add" aria-label="Add photos" disabled=${busy} onClick=${() => ref.current.click()}>${busy ? html`<div class="spin"></div>` : html`<${Icon} name="camera" />`}</button>
     <input ref=${ref} type="file" accept="image/*" multiple style="display:none" onChange=${pick} />
   </div></div>`;
 }

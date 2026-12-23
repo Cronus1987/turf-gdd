@@ -43,6 +43,9 @@ import com.turfgdd.app.gdd.nSeasonMonth
 import com.turfgdd.app.gdd.seasonStartMonth
 import com.turfgdd.app.gdd.WATER_DOW
 import com.turfgdd.app.notify.Scheduler
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,16 +53,29 @@ import kotlinx.coroutines.withContext
 
 private fun set(f: (Settings) -> Settings) = Repo.update { it.copy(settings = f(it.settings)) }
 
-/** A numeric field bound to a setting; commits whenever the text parses. */
+/** A numeric field bound to a setting. Saves when you leave the field or the screen, and only an edit: what's shown is rounded. */
 @Composable
 private fun SettingNumber(label: String, value: Double, suffix: String? = null, supporting: String? = null,
                           min: Double = Double.NEGATIVE_INFINITY, max: Double = Double.POSITIVE_INFINITY,
                           modifier: Modifier = Modifier, onCommit: (Double) -> Unit) {
     var text by remember(value) { mutableStateOf(num(value, 4)) }
-    NumberField(label, text, {
-        text = it
-        it.toDoubleOrNull()?.takeIf { v -> v in min..max }?.let(onCommit)
-    }, modifier, suffix = suffix, supporting = supporting)
+    val v = parseNum(text)
+    val ok = v != null && v in min..max
+    val commit by rememberUpdatedState { if (ok && text != num(value, 4)) onCommit(v!!) else if (!ok) text = num(value, 4) }
+    var focused by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { commit() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (ok) commit() }
+    val focus = LocalFocusManager.current
+    NumberField(label, text, { text = it }, modifier.onFocusChanged { if (focused && !it.isFocused) commit(); focused = it.isFocused },
+        suffix = suffix, supporting = if (ok) supporting else rangeText(min, max), error = !ok,
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
+}
+
+/** What a number setting accepts, for when what's typed isn't it. */
+internal fun rangeText(min: Double, max: Double) = when {
+    min.isInfinite() && max.isInfinite() -> "Enter a number"
+    max.isInfinite() -> "Enter ${num(min)} or more"
+    else -> "Enter ${num(min)} to ${num(max)}"
 }
 
 @Composable
@@ -193,15 +209,26 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
     val uri = LocalUriHandler.current
     val preset = ModelPreset.of(s.modelPreset)
 
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u ->
-        if (u != null) runCatching {
-            ctx.contentResolver.openOutputStream(u)?.use { Storage.writeBackup(ctx, it) } ?: error("Couldn't open file")
-        }.onSuccess { toast(ctx, "Backup saved") }.onFailure { toast(ctx, "Backup failed: ${it.message}") }
+    // Backups hold every photo, so they are written and read in the background.
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
+    fun backup(done: String, run: () -> Result<Unit>) {
+        working = true
+        scope.launch {
+            withContext(Dispatchers.IO) { run() }.onSuccess { toast(ctx, done) }.onFailure { toast(ctx, "Backup failed: ${it.message}") }
+            working = false
+        }
     }
-    var pendingImport by remember { mutableStateOf<ByteArray?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u ->
+        if (u != null) backup("Backup saved") { runCatching { ctx.contentResolver.openOutputStream(u)?.use { Storage.writeBackup(ctx, it) } ?: error("Couldn't open file") } }
+    }
+    var pendingImport by remember { mutableStateOf<PendingRestore?>(null) }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
-        if (u != null) runCatching { ctx.contentResolver.openInputStream(u)?.use { it.readBytes() } }
-            .onSuccess { pendingImport = it }.onFailure { toast(ctx, "Couldn't read file") }
+        if (u != null) scope.launch {
+            withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(u)?.use { it.readBytes() }?.let { PendingRestore(it, Storage.readData(it).getOrNull()) } } }
+                .onSuccess { pendingImport = it }.onFailure { toast(ctx, "Couldn't read file") }
+        }
     }
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
         if (u != null) {
@@ -210,7 +237,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             }
             set { it.copy(backupTreeUri = u.toString(), autoBackup = true) }
-            Storage.autoBackup(ctx).onSuccess { toast(ctx, "Folder set and backed up") }.onFailure { toast(ctx, "Backup failed: ${it.message}") }
+            backup("Folder set and backed up") { Storage.autoBackup(ctx) }
         }
     }
     var editZone by remember { mutableStateOf<Zone?>(null) }
@@ -405,14 +432,17 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
             Spacer(Modifier.height(8.dp))
             val times = (8 until 48).map { it * 30 } // 4:00am to 11:30pm
             val fmt: (Int) -> String = { com.turfgdd.app.gdd.fmtMin(it) }
+            // A window has to end after it starts, or it never comes up.
+            val starts = times.dropLast(1)
+            fun end(start: Int, end: Int) = if (end > start) end else minOf(start + 120, times.last())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Dropdown("Morning from", times, s.amStartMin, fmt, { v -> set { it.copy(amStartMin = v) } }, Modifier.weight(1f))
-                Dropdown("to", times, s.amEndMin, fmt, { v -> set { it.copy(amEndMin = v) } }, Modifier.weight(1f))
+                Dropdown("Morning from", starts, s.amStartMin, fmt, { v -> set { it.copy(amStartMin = v, amEndMin = end(v, it.amEndMin)) } }, Modifier.weight(1f))
+                Dropdown("to", times.filter { it > s.amStartMin }, s.amEndMin, fmt, { v -> set { it.copy(amEndMin = v) } }, Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Dropdown("Evening from", times, s.pmStartMin, fmt, { v -> set { it.copy(pmStartMin = v) } }, Modifier.weight(1f))
-                Dropdown("to", times, s.pmEndMin, fmt, { v -> set { it.copy(pmEndMin = v) } }, Modifier.weight(1f))
+                Dropdown("Evening from", starts, s.pmStartMin, fmt, { v -> set { it.copy(pmStartMin = v, pmEndMin = end(v, it.pmEndMin)) } }, Modifier.weight(1f))
+                Dropdown("to", times.filter { it > s.pmStartMin }, s.pmEndMin, fmt, { v -> set { it.copy(pmEndMin = v) } }, Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
             SettingNumber("Max wind speed", s.maxWindKmh, "km/h", supporting = "Red above this; amber above 75% of it, or when gusty", min = 5.0, max = 60.0) { v ->
@@ -467,14 +497,14 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
                 } ?: ""), s.autoBackup && s.backupTreeUri.isNotBlank()) { v ->
                 if (v && s.backupTreeUri.isBlank()) folderLauncher.launch(null) else {
                     set { it.copy(autoBackup = v) }
-                    if (v && System.currentTimeMillis() - s.lastAutoBackup > 7L * 86_400_000) Storage.autoBackup(ctx).onFailure { toast(ctx, "Backup failed: ${it.message}") }
+                    if (v && System.currentTimeMillis() - s.lastAutoBackup > 7L * 86_400_000) backup("Backed up") { Storage.autoBackup(ctx) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { folderLauncher.launch(null) }) { Text(if (s.backupTreeUri.isBlank()) "Choose folder" else "Change folder") }
                 if (s.backupTreeUri.isNotBlank()) OutlinedButton(onClick = {
-                    Storage.autoBackup(ctx).onSuccess { toast(ctx, "Backed up") }.onFailure { toast(ctx, "Backup failed: ${it.message}") }
-                }) { Text("Back up now") }
+                    backup("Backed up") { Storage.autoBackup(ctx) }
+                }, enabled = !working) { Text(if (working) "Working…" else "Back up now") }
             }
             Text("Tip: choose a folder that syncs (e.g. Documents, or a Google Drive folder if your phone offers one). Android's own " +
                 "Google backup also saves the app's data if you have it turned on.",
@@ -548,20 +578,20 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
         var name by remember(z) { mutableStateOf(z.name) }
         var area by remember(z) { mutableStateOf(num(z.areaM2)) }
         var past by remember(z) { mutableStateOf(false) }
-        val a = area.toDoubleOrNull()
+        val a = area.d()
         // null = lawn default
         var grass by remember(z) { mutableStateOf(if (z.ownModel) ModelPreset.of(z.modelPreset) else null) }
         val own = z.applyTo(s)
         var zBase by remember(z) { mutableStateOf(num(own.baseTempC)) }
         var zInt by remember(z) { mutableStateOf(num(own.reapplyGdd)) }
-        val zb = zBase.toDoubleOrNull()?.takeIf { it in -5.0..20.0 }
-        val zi = zInt.toDoubleOrNull()?.takeIf { it in 20.0..2000.0 }
+        val zb = zBase.d()?.takeIf { it in -5.0..20.0 }
+        val zi = zInt.d()?.takeIf { it in 20.0..2000.0 }
         val customOk = grass != ModelPreset.CUSTOM || (zb != null && zi != null)
         var soil by remember(z) { mutableStateOf(Soil.of(z.soil)) }
         var rate by remember(z) { mutableStateOf(if (z.sprinklerMmHr > 0) num(z.sprinklerMmHr) else "") }
         var days by remember(z) { mutableStateOf(z.waterDays) }
         var zMow by remember(z) { mutableStateOf(z.mowHeightMm?.let { num(it) } ?: "") }
-        val zm = zMow.trim().let { t -> if (t.isEmpty()) null else t.toDoubleOrNull()?.takeIf { it in 1.0..200.0 } }
+        val zm = zMow.trim().let { t -> if (t.isEmpty()) null else t.d()?.takeIf { it in 1.0..200.0 } }
         val mowOk = zMow.isBlank() || zm != null
         AlertDialog(
             onDismissRequest = { editZone = null },
@@ -611,7 +641,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
                         modelPreset = g?.id ?: "",
                         baseTempC = when { g == null -> null; g == ModelPreset.CUSTOM -> zb; else -> g.base },
                         reapplyGdd = when { g == null -> null; g == ModelPreset.CUSTOM -> zi; else -> g.threshold },
-                        soil = soil.id, sprinklerMmHr = rate.toDoubleOrNull()?.takeIf { r -> r > 0 } ?: 0.0, waterDays = days.sorted(),
+                        soil = soil.id, sprinklerMmHr = rate.d()?.takeIf { r -> r > 0 } ?: 0.0, waterDays = days.sorted(),
                         mowHeightMm = zm,
                     ) }
                     Repo.update { d ->
@@ -637,22 +667,26 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
         )
     }
 
-    pendingImport?.let { bytes ->
+    pendingImport?.let { p ->
         AlertDialog(
             onDismissRequest = { pendingImport = null },
             title = { Text("Restore backup?") },
-            text = { Text(remember(bytes) { restoreText(data, Storage.readData(bytes).getOrNull(), com.turfgdd.app.data.Cloud.state.value.signedIn) }) },
+            text = { Text(remember(p) { restoreText(data, p.data, com.turfgdd.app.data.Cloud.state.value.signedIn) }) },
             confirmButton = {
                 TextButton(onClick = {
-                    Storage.restore(ctx, bytes).onSuccess { toast(ctx, "Restored"); onLocationChanged() }
-                        .onFailure { toast(ctx, "Not a valid Turf Pilot backup") }
                     pendingImport = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { Storage.restore(ctx, p.bytes) }.onSuccess { toast(ctx, "Restored"); onLocationChanged() }
+                            .onFailure { toast(ctx, "Not a valid Turf Pilot backup") }
+                    }
                 }) { Text("Restore") }
             },
             dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("Cancel") } },
         )
     }
 }
+
+private class PendingRestore(val bytes: ByteArray, val data: AppData?)
 
 private class SettingsPart(val title: String, val icon: ImageVector, val summary: String?, val content: @Composable () -> Unit)
 

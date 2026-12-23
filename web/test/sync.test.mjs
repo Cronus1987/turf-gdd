@@ -15,13 +15,14 @@ globalThis.location = { hash: '', origin: 'https://app.test', pathname: '/' };
 globalThis.document = { visibilityState: 'visible', addEventListener() {} };
 
 // ---------- pretend Supabase ----------
+let offline = false, authEvent = null, refuse = null, lost = null, authHook = null, authCalls = [];
 let files = new Set(), cloud = [], clock = Date.parse('2026-12-22T00:00:00Z'), onPull = null;
 const stamp = () => new Date(clock += 60000).toISOString();
 const put = (kind, id, data, deleted = false) => { cloud = cloud.filter(r => r.kind !== kind || r.id !== String(id)); cloud.push({ kind, id: String(id), data, deleted, updated_at: stamp() }); };
 const query = table => {
   let since = '', from = 0, to = 1e9, floor = '';
   const q = { select: () => q, order: () => q, range: (a, b) => { from = a; to = b; return q; }, gte: (_, v) => { floor = v; return q; }, gt: (_, v) => { since = v; return q; },
-    upsert: async rows => { rows.forEach(r => put(r.kind, r.id, structuredClone(r.data), r.deleted)); return {}; },
+    upsert: async rows => { if (refuse) return { error: new Error(refuse) }; rows.forEach(r => put(r.kind, r.id, structuredClone(r.data), r.deleted)); return lost ? { error: new Error(lost) } : {}; },
     then: (ok, no) => (async () => {
       const data = table === 'records' ? structuredClone(cloud.filter(r => r.updated_at > since && r.updated_at >= floor).sort((a, b) => (a.updated_at < b.updated_at ? -1 : 1)).slice(from, to + 1)) : [];
       if (table === 'records' && onPull) { const f = onPull; onPull = null; await new Promise(r => setTimeout(r, 5)); f(); }
@@ -29,11 +30,14 @@ const query = table => {
     })().then(ok, no) };
   return q;
 };
-globalThis.window = { supabase: { createClient: () => ({ from: query, rpc: async () => ({ data: false }), auth: {}, storage: { from: () => ({ upload: async n => { files.add(n); return {}; }, remove: async l => { l.forEach(n => files.delete(n)); return { data: l }; } }) } }) } };
+globalThis.window = { supabase: { createClient: () => ({ from: query, rpc: async () => ({ data: false }), auth: {
+  getSession: async () => { if (authHook) await authHook(); return { data: { session: offline ? null : store.state.session }, error: offline ? new Error('Failed to fetch') : null }; },
+  onAuthStateChange: f => { authEvent = f; }, signOut: async o => { authCalls.push(o); return {}; } }, storage: { from: () => ({ upload: async n => { files.add(n); return {}; }, list: async () => ({ data: [] }), remove: async l => { l.forEach(n => files.delete(n)); return { data: l }; } }) } }) } };
 
 const store = await import('../js/store.js');
-const { syncNow } = await import('../js/sync.js');
+const { syncNow, initAuth, signOut, deleteAccount } = await import('../js/sync.js');
 const E = await import('../js/engine.js');
+const { SUPABASE_URL } = await import('../js/config.js');
 const { sharedSettings } = await import('../js/records.js');
 const mow = id => ({ id, date: '2026-12-22', heightMm: 20, zoneId: 0, photos: [] });
 const water = id => ({ id, date: '2026-12-21', mm: 10, zoneId: 0, photos: [] });
@@ -162,6 +166,90 @@ test('a photo that comes back within the week is kept', async () => {
     store.update(d => ({ ...d, mows: [] })); await sync(); // the week starts again
     assert.ok(files.has(`${uid}/p_3.jpg`));
   } finally { Date.now = real; }
+});
+
+/** Closes and opens the app: only what was stored is left. */
+function reopen() { const m = stores.kv.get('syncmeta'); m.uid = `u${++user}`; store.set({ session: { user: { id: m.uid } }, data: structuredClone(stores.kv.get('data')) }); }
+
+test('a sync that is cut off after the download does not write old values over newer ones later', async () => {
+  await start();
+  store.update(d => ({ ...d, mows: [mow(1)] })); await sync();
+  put('mow', 1, { ...mow(1), heightMm: 30 });
+  store.update(d => ({ ...d, water: [water(2)] }));
+  refuse = 'the connection dropped'; await syncNow(); refuse = null;
+  reopen();
+  assert.equal(store.state.data.mows[0].heightMm, 30);
+  put('mow', 1, { ...mow(1), heightMm: 35 }); // changed again on the other device
+  await sync();
+  assert.equal(cloud.find(r => r.kind === 'mow').data.heightMm, 35);
+  assert.equal(store.state.data.mows[0].heightMm, 35);
+  assert.ok(cloud.some(r => r.kind === 'water' && r.id === '2'));
+});
+
+test('two devices that change different settings keep both changes', async () => {
+  await start();
+  store.update(d => ({ ...d, settings: { ...d.settings, latitude: -33, herbHeatC: 29 } })); await sync();
+  const s = cloud.find(r => r.kind === 'settings').data;
+  put('settings', 'main', { ...s, pgrHeatC: 33, herbHeatC: 28 });
+  store.update(d => ({ ...d, settings: { ...d.settings, latitude: -34, herbHeatC: 27 } })); await sync();
+  for (const x of [store.state.data.settings, cloud.find(r => r.kind === 'settings').data]) {
+    assert.equal(x.latitude, -34, 'changed here'); assert.equal(x.pgrHeatC, 33, 'changed there'); assert.equal(x.herbHeatC, 27, 'changed on both: this device wins');
+  }
+});
+
+test('settings changed on two devices that never uploaded any keep both changes', async () => {
+  await start(); // standard settings don't upload
+  put('settings', 'main', { ...sharedSettings(E.DEFAULT_SETTINGS), pgrHeatC: 31 });
+  store.update(d => ({ ...d, settings: { ...d.settings, notifyHour: 9 } }));
+  await sync();
+  assert.equal(store.state.data.settings.pgrHeatC, 31); assert.equal(cloud.find(r => r.kind === 'settings').data.notifyHour, 9);
+});
+test('an upload that was saved but never answered can still be undone', async () => {
+  await start();
+  store.update(d => ({ ...d, mows: [mow(5)], settings: { ...d.settings, notifyHour: 9 } }));
+  lost = 'No answer'; await syncNow(); lost = null;
+  assert.ok(cloud.some(r => r.id === '5')); assert.equal(store.state.sync.error, 'No answer');
+  store.update(d => ({ ...d, mows: [], settings: { ...d.settings, notifyHour: 7 } }));
+  await sync();
+  assert.deepEqual(store.state.data.mows, []); assert.equal(cloud.find(r => r.id === '5').deleted, true);
+  assert.equal(store.state.data.settings.notifyHour, 7); assert.equal(cloud.find(r => r.kind === 'settings').data.notifyHour, 7);
+});
+test('a first sync of thousands of logs is quick', async () => {
+  await start();
+  for (let i = 1; i <= 6000; i++) cloud.push({ kind: 'mow', id: String(i), data: mow(i), deleted: false, updated_at: stamp() });
+  stores.kv.clear(); store.set({ session: { user: { id: `u${++user}` } }, data: E.emptyData() });
+  const t = performance.now(); await sync();
+  assert.equal(store.state.data.mows.length, 6000);
+  assert.ok(performance.now() - t < 1500, `took ${Math.round(performance.now() - t)} ms`);
+});
+
+test('signing out only signs out this device', async () => {
+  await start(); authCalls = []; await signOut();
+  assert.deepEqual(authCalls, [{ scope: 'local' }]); assert.equal(store.state.session, null);
+});
+
+test("deleting an account leaves another account's photos that wait on this device", async () => {
+  await start(); const a = store.state.session.user.id;
+  stores.photos.clear(); stores.photos.set('a.jpg', 'x');
+  store.update(d => ({ ...d, mows: [{ ...mow(1), photos: ['a.jpg'] }] })); await sync();
+  cloud = []; signIn(`u${++user}`); await sync(); stores.photos.set('b.jpg', 'y');
+  store.update(d => ({ ...d, mows: [{ ...mow(2), photos: ['b.jpg'] }] })); await sync();
+  await deleteAccount();
+  assert.ok(stores.kv.has(`account-${a}`)); assert.deepEqual([...stores.photos.keys()], ['a.jpg']);
+});
+
+test('opened without internet, the app stays signed in and does not wait for the login service', async () => {
+  const key = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`, session = { user: { id: 'me', email: 'e' }, expires_at: 1 };
+  globalThis.localStorage = { getItem: k => (k === key ? JSON.stringify(session) : null) };
+  store.set({ session: null }); offline = true;
+  let release; authHook = () => new Promise(r => { release = r; });
+  await Promise.race([initAuth(), new Promise((_, no) => setTimeout(() => no(new Error('the app waited')), 300))]);
+  assert.equal(store.state.session.user.id, 'me');
+  authEvent('INITIAL_SESSION', null); if (release) release(); await new Promise(r => setTimeout(r, 20));
+  assert.equal(store.state.session.user.id, 'me', 'no login screen');
+  authHook = null; await syncNow(); assert.match(store.state.sync.error, /internet|sign/i);
+  offline = false;
+  authEvent('SIGNED_OUT', null); assert.equal(store.state.session, null, 'a login that ended for real');
 });
 
 test('a deletion made on the other device is applied', async () => {

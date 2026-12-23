@@ -93,6 +93,10 @@ Nothing to do in Supabase. The morning summary doesn't use clippings, so there's
 1. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off. No SQL changes this time.
 2. Until you do this, the iPad's morning summary can still list a zone you've already treated, ask for too much water in winter, and leave out what to do first.
 
+## Updating to 2.35 (fifth review)
+1. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off. No SQL changes this time.
+2. Until you do this, the iPad's morning summary can drop a planned job for the whole lawn once one zone is done.
+
 ## How it works
 - Each log entry, product, zone and the shared settings is one row in the `records` table. Row-level security means an account can only read and write its own rows. Photos go to a private `photos` storage bucket.
 - Shared product library: the `library_products` table. Every signed-in account can read it, and nobody can write to it directly. The owner (`library_owner` in `app_config`) replaces it with `publish_library()`, which the apps call from Settings. Users' copies of library products are ordinary rows in their own `records`.

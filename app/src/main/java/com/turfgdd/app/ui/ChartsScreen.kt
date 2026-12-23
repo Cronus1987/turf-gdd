@@ -109,7 +109,7 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine, zone
     // The first spray is on the day the Today card gives it. Zones that never had PGR are left out.
     val cards = rememberJobDates(all)
     val first = if (data.allAreas) null else cards.nextSpray(engine, all, zone)
-    val proj = remember(data, wx, horizon, first) { engine.projection(data, horizon, first) }
+    val proj = remember(data, engine, horizon, first) { engine.projection(data, horizon, first) }
     val dates = proj.map { it.date }
     val srcs = proj.map { it.src }
     val (fc, nm) = split(proj.map { it.cum }, srcs)
@@ -117,8 +117,8 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine, zone
     val fEnd = proj.indexOfLast { it.src != Src.NORMAL }
     val zs = remember(data) { zoneSets(data)?.filter { it.data.primo.isNotEmpty() } }
     val none = zs?.isEmpty() ?: data.primo.isEmpty()
-    val zProj = remember(data, wx, horizon, cards) { zs?.map { engine.projection(it.data, horizon, cards.nextSpray(engine, all, it.zone)) } }
-    val zReg = remember(data, wx, horizon, cards) { zs?.map { engine.regulationOutlook(it.data, horizon, cards.nextSpray(engine, all, it.zone)) } }
+    val zProj = remember(data, engine, horizon, cards) { zs?.map { engine.projection(it.data, horizon, cards.nextSpray(engine, all, it.zone)) } }
+    val zReg = remember(data, engine, horizon, cards) { zs?.map { engine.regulationOutlook(it.data, horizon, cards.nextSpray(engine, all, it.zone)) } }
     val zApps = zs?.indices?.flatMap { k -> zProj!![k].indices.filter { zProj[k][it].reapply }.map { it to zs[k] } }?.sortedBy { it.first }
     val zMarkers = zApps?.associate { (i, z) -> i to z.color } ?: emptyMap()
 
@@ -200,7 +200,7 @@ private fun OutlookCharts(data: AppData, wx: WeatherCache?, engine: Engine, zone
                 hLines = listOf(HLine(100.0, MaterialTheme.colorScheme.outline, "Peak")),
                 markers = zApps!!.map { it.first }, markerColors = zMarkers, height = 200.dp)
         } else {
-        val reg = remember(data, wx, horizon, first) { engine.regulationOutlook(data, horizon, first) }
+        val reg = remember(data, engine, horizon, first) { engine.regulationOutlook(data, horizon, first) }
         val (rf, rn) = split(reg.map { it.second }, srcs)
         val now = reg.firstOrNull()?.second ?: 0.0
         Text(
@@ -268,12 +268,12 @@ private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine, zone
     val today = engine.today
     val from = today.minusDays(range.toLong())
     val to = today.minusDays(1)
-    val hist = remember(data, wx, range) { engine.history(data, from, to) }
+    val hist = remember(data, engine, range) { engine.history(data, from, to) }
     val dates = hist.map { it.first.date }
     val days = hist.map { it.first }
     val appIdx = data.primo.mapNotNull { p -> dates.indexOf(p.date.toDate()).takeIf { it >= 0 } }
     val zs = remember(data) { zoneSets(data) }
-    val zHist = remember(data, wx, range) { zs?.map { z -> engine.history(z.data, from, to).map { it.second } } }
+    val zHist = remember(data, engine, range) { zs?.map { z -> engine.history(z.data, from, to).map { it.second } } }
 
     SectionCard(title = "Actual growth regulation", icon = Icons.Filled.Spa) {
         if (data.primo.isEmpty()) {
@@ -357,7 +357,7 @@ private fun HistoryCharts(data: AppData, wx: WeatherCache?, engine: Engine, zone
         val et = days.sumOf { it.et0 ?: 0.0 }
         Text("Rain ${num(rain, 0)} mm · irrigation ${num(irr.sumOf { it ?: 0.0 }, 0)} mm · evapotranspiration (ET₀) ${num(et, 0)} mm",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val plan = remember(data, wx, zone) { waterPlanLine(data, engine, zone) }
+        val plan = remember(data, engine, zone) { waterPlanLine(data, engine, zone) }
         if (plan != null) Text(plan, style = MaterialTheme.typography.bodySmall)
     }
 }

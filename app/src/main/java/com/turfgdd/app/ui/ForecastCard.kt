@@ -66,7 +66,14 @@ fun ForecastCard(engine: Engine, wx: WeatherCache?, s: Settings) {
         val end = engine.forecastEnd?.let { if (it.isAfter(today.plusDays(13))) today.plusDays(13) else it } ?: today.plusDays(6)
         engine.range(today, end).filter { it.src != Src.NORMAL }
     }
-    val windows = remember(wx, s, days.size) { Spray.windows(wx, s, days = days.size.coerceAtLeast(1)) }
+    if (days.isEmpty()) {
+        SectionCard(title = "Forecast", icon = Icons.Filled.CalendarMonth) {
+            Text("The saved forecast has run out. Pull down or tap refresh when you have internet.", style = MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
+    val now = LocalNow.current
+    val windows = remember(wx, s, days.size, now) { Spray.windows(wx, s, days = days.size.coerceAtLeast(1)) }
     val stress = remember(wx, engine, s) { if (s.stressAlerts) com.turfgdd.app.gdd.Stress.forecast(engine, s).associateBy { it.date } else emptyMap() }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val nowBg = MaterialTheme.colorScheme.surfaceContainerHighest

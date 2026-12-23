@@ -57,70 +57,91 @@ object Records {
         return m
     }
 
-    private fun idOf(id: String) = id.toLongOrNull() ?: id.toDoubleOrNull()?.toLong() ?: 0L
-
-    fun apply(d: AppData, kind: String, id: String, data: JsonElement, deleted: Boolean): AppData {
-        val lid = idOf(id)
-        return when (kind) {
-            "settings" -> {
-                if (deleted || data !is JsonObject) d else {
-                    val local = json.encodeToJsonElement(d.settings).jsonObject
-                    val merged = JsonObject(local + data.filterKeys { it !in DEVICE_SETTINGS && it in local })
-                    d.copy(settings = json.decodeFromJsonElement<Settings>(merged))
-                }
-            }
-            "zone" -> d.copy(zones = d.zones.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<Zone>(data)))
-            "product" -> d.copy(products = d.products.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<Product>(data)))
-            "primo" -> d.copy(primo = d.primo.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<PrimoApp>(data)))
-            "mow" -> d.copy(mows = d.mows.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<MowEntry>(data)))
-            "input" -> d.copy(inputs = d.inputs.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<InputEntry>(data)))
-            "water" -> d.copy(water = d.water.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<WaterEntry>(data)))
-            "plan" -> d.copy(plan = d.plan.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<PlanItem>(data)))
-            "mark" -> d.copy(marks = d.marks.filter { it.id != lid } + if (deleted) emptyList() else listOf(json.decodeFromJsonElement<Mark>(data)))
-            else -> d
-        }
-    }
-
     /** What this version syncs. A change here makes the next sync read everything once (see [merge]). */
     val SCHEMA: String by lazy { (LIST_KINDS + defaultShared.keys).sorted().joinToString(",") }
 
-    /** Settings that only differ from the last sync by settings the old version didn't have, so they weren't edited here. */
-    private fun sameOldSettings(local: JsonElement?, synced: JsonObject?): Boolean =
-        local is JsonObject && synced != null && synced.all { (k, v) -> sameValue(local[k], v) }
+    /** [data] = a downloaded record as this version writes it, or null when it can't be read. */
+    private fun asSaved(kind: String, data: JsonElement, settings: JsonObject): JsonElement? = runCatching {
+        when (kind) {
+            "settings" -> sharedSettings(json.decodeFromJsonElement(JsonObject(settings + (data as JsonObject).filterKeys { it !in DEVICE_SETTINGS && it in settings })))
+            "zone" -> json.encodeToJsonElement(json.decodeFromJsonElement<Zone>(data))
+            "product" -> json.encodeToJsonElement(json.decodeFromJsonElement<Product>(data))
+            "primo" -> json.encodeToJsonElement(json.decodeFromJsonElement<PrimoApp>(data))
+            "mow" -> json.encodeToJsonElement(json.decodeFromJsonElement<MowEntry>(data))
+            "input" -> json.encodeToJsonElement(json.decodeFromJsonElement<InputEntry>(data))
+            "water" -> json.encodeToJsonElement(json.decodeFromJsonElement<WaterEntry>(data))
+            "plan" -> json.encodeToJsonElement(json.decodeFromJsonElement<PlanItem>(data))
+            "mark" -> json.encodeToJsonElement(json.decodeFromJsonElement<Mark>(data))
+            else -> null // from a newer version
+        }
+    }.getOrNull()
 
-    class Merged(val data: AppData, val snap: Map<String, String>, val maxTs: String?)
+    /** [d] with the lists of the kinds in [changed] rebuilt from the records. One pass, however many came down. */
+    private fun withRecords(d: AppData, recs: Map<String, JsonElement>, changed: Set<String>): AppData {
+        val by = recs.entries.groupBy({ it.key.substringBefore('/') }, { it.value })
+        fun <T> list(kind: String, now: List<T>, read: (JsonElement) -> T) = if (kind in changed) by[kind].orEmpty().map(read) else now
+        val settings = if ("settings" !in changed) d.settings
+            else json.decodeFromJsonElement(JsonObject(json.encodeToJsonElement(d.settings).jsonObject + recs.getValue("settings/main").jsonObject))
+        return d.copy(settings = settings, zones = list("zone", d.zones) { json.decodeFromJsonElement(it) }, products = list("product", d.products) { json.decodeFromJsonElement(it) },
+            primo = list("primo", d.primo) { json.decodeFromJsonElement(it) }, mows = list("mow", d.mows) { json.decodeFromJsonElement(it) },
+            inputs = list("input", d.inputs) { json.decodeFromJsonElement(it) }, water = list("water", d.water) { json.decodeFromJsonElement(it) },
+            plan = list("plan", d.plan) { json.decodeFromJsonElement(it) }, marks = list("mark", d.marks) { json.decodeFromJsonElement(it) })
+    }
+
+    /** Settings changed on two devices: each keeps what it changed since [base], the settings as last synced. Both changed one = ours. */
+    private fun mergeSettings(base: JsonObject, local: JsonObject, remote: JsonObject): JsonObject =
+        JsonObject(local + remote + base.keys.filter { it in local && !sameValue(base[it], local[it]) }.associateWith { local.getValue(it) })
+
+    /** [settings] = the settings as last synced, and [sent] = ones uploaded without an answer, for the next merge. */
+    class Merged(val data: AppData, val snap: Map<String, String>, val maxTs: String?, val settings: JsonObject?, val sent: JsonObject?)
 
     /**
      * Applies downloaded rows to [start]. A record edited on this phone since the last sync is left alone (ours wins and
-     * is uploaded next). [first] = first sync of this account here. [upgraded] = everything was read again because the app
-     * was updated; [syncedSettings] = the settings as last synced.
+     * is uploaded next); settings keep the changes of both. [first] = first sync of this account here. [upgraded] =
+     * everything was read again because the app was updated. [syncedSettings] = the settings as last synced. [sent] = settings
+     * that were uploaded without an answer.
      */
     fun merge(start: AppData, rows: List<JsonObject>, oldSnap: Map<String, String>, cursor: String?,
-              first: Boolean, upgraded: Boolean = false, syncedSettings: JsonObject? = null): Merged {
-        var d = start
+              first: Boolean, upgraded: Boolean = false, syncedSettings: JsonObject? = null, sent: JsonObject? = null): Merged {
         val snap = HashMap(oldSnap)
         var maxTs = cursor
-        var recs = toRecords(d)
+        var base = syncedSettings
+        var unsure = sent
+        val recs = LinkedHashMap(toRecords(start))
+        val full = json.encodeToJsonElement(start.settings).jsonObject
+        val changed = HashSet<String>()
         for (row in rows) {
             val kind = row["kind"]!!.jsonPrimitive.content
-            val id = row["id"]!!.jsonPrimitive.content
+            val key = "$kind/${row["id"]!!.jsonPrimitive.content}"
             val ts = row["updated_at"]!!.jsonPrimitive.content
             val deleted = (row["deleted"] as? JsonPrimitive)?.booleanOrNull ?: false
-            val data = row["data"] ?: JsonNull
             if (maxTs == null || ts > maxTs) maxTs = ts
-            val key = "$kind/$id"
+            if (kind != "settings" && kind !in LIST_KINDS || kind == "settings" && (deleted || key != "settings/main")) continue
+            val raw = row["data"] ?: JsonNull
             val local = recs[key]
+            val data = if (deleted) null else asSaved(kind, raw, if (kind == "settings") JsonObject(full + local!!.jsonObject) else full) ?: continue
             if (first) {
-                if (kind == "settings" && !deleted && data is JsonObject && isDefaultSettings(data) &&
-                    !isDefaultSettings(sharedSettings(d.settings))) continue
-            } else if (local?.let { hash(it) } != snap[key] &&
-                !(upgraded && kind == "settings" && sameOldSettings(local, syncedSettings))) continue
-            d = runCatching { apply(d, kind, id, data, deleted) }.getOrDefault(d)
-            recs = toRecords(d)
-            val after = recs[key]
-            if (after == null) snap.remove(key) else snap[key] = hash(after)
+                if (kind == "settings" && isDefaultSettings(raw.jsonObject) && !isDefaultSettings(local!!.jsonObject)) continue
+            } else if (local?.let { hash(it) } != snap[key] || (kind == "settings" && unsure != null)) {
+                // Never synced yet = they were still the standard ones, which don't upload.
+                val b = if (snap[key] == null) defaultShared else base
+                if (kind == "settings" && b != null && (snap[key] == null || hash(b) == snap[key])) {
+                    // Ours that got there although no answer came back count as synced, so changing them back works.
+                    val was = JsonObject(b + unsure.orEmpty().filter { (k, v) -> sameValue(v, data!!.jsonObject[k]) })
+                    unsure = null
+                    recs[key] = mergeSettings(was, local!!.jsonObject, data!!.jsonObject); changed += kind
+                    snap[key] = hash(data); base = data.jsonObject
+                }
+                continue
+            }
+            if (data == null) { if (recs.remove(key) != null) changed += kind; snap.remove(key) }
+            else {
+                if (data != local) { recs[key] = data; changed += kind }
+                snap[key] = hash(data)
+                if (kind == "settings") base = data.jsonObject
+            }
         }
-        return Merged(d, snap, maxTs)
+        return Merged(if (changed.isEmpty()) start else withRecords(start, recs, changed), snap, maxTs, base, unsure)
     }
 
     /** What to upload: changed records with their data, and null for ones deleted on this phone. */

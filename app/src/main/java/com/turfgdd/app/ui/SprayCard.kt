@@ -39,7 +39,8 @@ private fun dayName(d: LocalDate, today: LocalDate) = when (d) {
 
 @Composable
 fun SprayCard(wx: WeatherCache?, s: Settings) {
-    val windows = remember(wx, s) { Spray.windows(wx, s) }
+    val now = LocalNow.current
+    val windows = remember(wx, s, now) { Spray.windows(wx, s) }
     var open by remember { mutableStateOf<SprayWindow?>(null) }
     val today = LocalDate.now()
     val next = Spray.nextGood(windows)

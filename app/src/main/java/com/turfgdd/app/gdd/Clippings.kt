@@ -155,9 +155,12 @@ object Clip {
         else -> "The PGR was strongest about ${num(x.peak, 0)} GDD after spraying and growth picked up after that, sooner than expected."
     } + " Based on ${x.mows} mows."
 
-    /** Splits a mow into one log per zone when each zone has its own catcher fill. */
-    fun mowsFrom(m: MowEntry, ids: List<Long>, fills: Map<Long, Double?>, catcherL: Double): List<MowEntry> = ids.mapIndexed { i, zoneId ->
+    /**
+     * Splits a mow into one log per zone when each zone has its own catcher fill. The first keeps the id; the others count
+     * up from [more], because the ids after an edited log can belong to its neighbours.
+     */
+    fun mowsFrom(m: MowEntry, ids: List<Long>, fills: Map<Long, Double?>, catcherL: Double, more: Long = m.id + 1): List<MowEntry> = ids.mapIndexed { i, zoneId ->
         val c = fills[zoneId]
-        m.copy(id = m.id + i, zoneId = zoneId, catcher = c, catcherL = if (c == null) null else catcherL, clippingsCollected = if (c == null) m.clippingsCollected else c > 0)
+        m.copy(id = if (i == 0) m.id else more + i - 1, zoneId = zoneId, catcher = c, catcherL = if (c == null) null else catcherL, clippingsCollected = if (c == null) m.clippingsCollected else c > 0)
     }
 }

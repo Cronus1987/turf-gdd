@@ -203,7 +203,7 @@ private fun AreaCard(a: SetupArea, set: (SetupArea) -> Unit, onRemove: (() -> Un
                 if (!calc) FilledTonalButton(onClick = { calc = true }) { Text("Length × width") }
             }
             if (calc) {
-                val size = (l.toDoubleOrNull() ?: 0.0) * (w.toDoubleOrNull() ?: 0.0)
+                val size = (l.d() ?: 0.0) * (w.d() ?: 0.0)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NumberField("Length", l, { l = it }, Modifier.weight(1f), suffix = "m")
                     NumberField("Width", w, { w = it }, Modifier.weight(1f), suffix = "m")

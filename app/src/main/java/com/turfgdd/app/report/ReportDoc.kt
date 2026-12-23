@@ -51,13 +51,30 @@ fun wrap(s: String, width: Float, size: Float, bold: Boolean = false): List<Stri
     val out = ArrayList<String>()
     for (para in s.split('\n')) {
         var line = ""
-        for (word in para.split(Regex("\\s+")).filter { it.isNotEmpty() }) {
+        for (w in para.split(Regex("\\s+")).filter { it.isNotEmpty() }) {
+            var word = w
+            if (textWidth(word, size, bold) > width) { // longer than a line, such as a web address: cut it
+                if (line.isNotEmpty()) { out += line; line = "" }
+                while (word.length > 1 && textWidth(word, size, bold) > width) {
+                    var lo = 1; var hi = word.length - 1 // the most letters that fit
+                    while (lo < hi) { val mid = (lo + hi + 1) / 2; if (textWidth(word.take(mid), size, bold) <= width) lo = mid else hi = mid - 1 }
+                    out += word.take(lo); word = word.drop(lo)
+                }
+            }
             val t = if (line.isEmpty()) word else "$line $word"
             if (textWidth(t, size, bold) <= width || line.isEmpty()) line = t else { out += line; line = word }
         }
         out += line
     }
     return out
+}
+
+/** The text cut to a width, with dots. */
+fun fit(s: String, width: Float, size: Float, bold: Boolean = false): String {
+    if (textWidth(s, size, bold) <= width) return s
+    var t = s
+    while (t.isNotEmpty() && textWidth("$t…", size, bold) > width) t = t.dropLast(1)
+    return t.trimEnd() + "…"
 }
 
 class ReportMeta(val title: String, val metaLines: List<String>, val rangeText: String, val logo: Bitmap?)
@@ -76,12 +93,16 @@ class Doc(val meta: ReportMeta) {
         if (pages.size == 1) {
             if (m.logo != null) image(MG, MG, 34f, 34f, m.logo, 8f) else rect(MG, MG, 34f, 34f, fill = RC.green, r = 8f)
             text(MG + 44, MG + 10, "TURF PILOT LAWN REPORT", 7f, bold = true, color = RC.green)
-            text(MG + 44, MG + 30, m.title, 18f, bold = true)
-            m.metaLines.forEachIndexed { i, l -> text(PW - MG, MG + 9 + i * 11, l, 8f, bold = i == 0, color = if (i == 0) RC.ink else RC.muted, anchor = Paint.Align.RIGHT) }
+            // The details on the right get up to 60% of the width; the title gets smaller, then cut, to fit beside them.
+            val lines = m.metaLines.mapIndexed { i, l -> fit(l, CW * 0.6f, 8f, i == 0) }
+            val room = CW - 44 - 12 - lines.withIndex().maxOf { (i, l) -> textWidth(l, 8f, i == 0) }
+            val size = (18 * room / maxOf(1f, textWidth(m.title, 18f, true))).coerceIn(10f, 18f)
+            text(MG + 44, MG + 30, fit(m.title, room, size, true), size, bold = true)
+            lines.forEachIndexed { i, l -> text(PW - MG, MG + 9 + i * 11, l, 8f, bold = i == 0, color = if (i == 0) RC.ink else RC.muted, anchor = Paint.Align.RIGHT) }
             rect(MG, MG + 46, CW, 2.2f, fill = RC.green)
             y = MG + 64
         } else {
-            text(MG, MG + 6, m.title, 10f, bold = true)
+            text(MG, MG + 6, fit(m.title, CW - 12 - textWidth(m.rangeText, 8f), 10f, true), 10f, bold = true)
             text(PW - MG, MG + 6, m.rangeText, 8f, color = RC.muted, anchor = Paint.Align.RIGHT)
             rect(MG, MG + 13, CW, 1.4f, fill = RC.green)
             y = MG + 30
@@ -103,9 +124,9 @@ class Doc(val meta: ReportMeta) {
     fun para(s: String, size: Float = 8f, color: Int = RC.muted, bold: Boolean = false, after: Float = 4f) {
         val lh = size * 1.35f
         val lines = wrap(s, CW, size, bold)
-        ensure(lines.size * lh)
-        lines.forEachIndexed { i, l -> text(MG, y + size + i * lh, l, size, bold, color) }
-        y += lines.size * lh + after
+        if (lines.size * lh < 200) ensure(lines.size * lh) // longer text may run over to the next page
+        lines.forEach { l -> ensure(lh); text(MG, y + size, l, size, bold, color); y += lh }
+        y += after
     }
 
     fun heading(s: String, need: Float = 70f) {
@@ -208,17 +229,24 @@ fun Doc.table(cols: List<Col>, rows: List<List<Any?>>, total: List<Any?>? = null
         // a total row's label runs over the empty cells after it
         fun span(i: Int): Float { var w = ws[i]; if (isTotal && !cols[i].right) { var j = i + 1; while (j < cs.size && cs[j].s.isEmpty() && !cols[j].right) { w += ws[j]; j++ } }; return w }
         val ls = cs.mapIndexed { i, c -> wrap(c.s, span(i) - gap - (if (c.dot != null || c.ring) 9 else 0), size, c.bold || isTotal) }
-        val h = ls.maxOf { it.size } * lh + padY * 2
-        if (ensure(h)) head()
+        val count = ls.maxOf { it.size }
+        fun tall(n: Int) = n * lh + padY * 2
+        if (tall(count) < 200 && ensure(tall(count))) head()
+        // A longer row, such as a page of notes, carries on over the page.
+        var from = 0
+        while (from < count) {
+        if (ensure(tall(1))) head()
+        val n = minOf(count - from, ((BOTTOM - y - padY * 2) / lh).toInt().coerceAtLeast(1)); val h = tall(n)
         if (isTotal) line(MG, y, PW - MG, y, RC.rule, 1f)
         cs.forEachIndexed { i, c ->
             var x = if (cols[i].right) xs[i] + ws[i] - 3 else xs[i] + 3
-            if (c.dot != null) { circle(x + 3, y + padY + size * 0.62f, 2.6f, fill = c.dot); x += 9 }
-            else if (c.ring) { circle(x + 3, y + padY + size * 0.62f, 2.6f, stroke = RC.muted, lw = 0.8f); x += 9 }
-            ls[i].forEachIndexed { k, l -> text(x, y + padY + size * 0.95f + k * lh, l, size, c.bold || isTotal, c.color ?: RC.ink, if (cols[i].right) Paint.Align.RIGHT else Paint.Align.LEFT) }
+            if (c.dot != null) { if (from == 0) circle(x + 3, y + padY + size * 0.62f, 2.6f, fill = c.dot); x += 9 }
+            else if (c.ring) { if (from == 0) circle(x + 3, y + padY + size * 0.62f, 2.6f, stroke = RC.muted, lw = 0.8f); x += 9 }
+            ls[i].drop(from).take(n).forEachIndexed { k, l -> text(x, y + padY + size * 0.95f + k * lh, l, size, c.bold || isTotal, c.color ?: RC.ink, if (cols[i].right) Paint.Align.RIGHT else Paint.Align.LEFT) }
         }
-        y += h
-        if (!isTotal) line(MG, y, PW - MG, y, RC.line)
+        y += h; from += n
+        if (!isTotal && from >= count) line(MG, y, PW - MG, y, RC.line)
+        }
     }
     y += after
 }
@@ -257,9 +285,11 @@ data class Legend(val color: Int, val text: String, val line: Boolean = false)
 
 fun Doc.legend(items: List<Legend>) {
     var x = MG
-    items.forEach { (c, t, isLine) ->
+    items.forEach { (c, whole, isLine) ->
+        val t = fit(whole, CW - 14, 7.5f); val w = 14 + textWidth(t, 7.5f)
+        if (x > MG && x + w > PW - MG) { x = MG; y += 12 }
         if (isLine) rect(x, y + 4, 11f, 2f, fill = c) else rect(x, y + 1.5f, 7f, 7f, fill = c, r = 1.5f)
-        text(x + 14, y + 8, t, 7.5f, color = RC.muted); x += 22 + textWidth(t, 7.5f)
+        text(x + 14, y + 8, t, 7.5f, color = RC.muted); x += w + 8
     }
     y += 16
 }

@@ -84,7 +84,7 @@ object Scheduler {
     }
 
     /**
-     * The checks repeat every 24 hours, so daylight saving would shift them by an hour. Called when the app opens:
+     * The checks repeat every 24 hours, so daylight saving would shift them by an hour. Called when the app opens and after each check:
      * lines them up with the chosen times again if the clocks have changed since they were set.
      */
     fun realign(ctx: Context) {
@@ -116,7 +116,10 @@ class DailyCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
         if (st.autoBackup && st.backupTreeUri.isNotBlank() && System.currentTimeMillis() - st.lastAutoBackup > 7L * 86_400_000) {
             com.turfgdd.app.data.Storage.autoBackup(ctx)
         }
-        com.turfgdd.app.data.Storage.cleanOrphans(ctx, Repo.data.value)
+        // After opening without its logs, the photos may still belong to them.
+        if (!Repo.startedBlank) com.turfgdd.app.data.Storage.cleanOrphans(ctx, Repo.data.value)
+        // Last, because lining up the daily check again replaces this one.
+        if (!inputData.getBoolean(NOW, false)) runCatching { Scheduler.realign(ctx) }
         return Result.success()
     }
 

@@ -107,7 +107,7 @@ object Setup {
         )
     }
 
-    private fun n(v: String): Double = v.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() } ?: 0.0
+    private fun n(v: String): Double = com.turfgdd.app.ui.parseNum(v)?.takeIf { it > 0 } ?: 0.0
 
     /** What is missing on a step, or "" when it's fine to go on. */
     fun needs(step: Int, x: SetupDraft, today: String): String = when {

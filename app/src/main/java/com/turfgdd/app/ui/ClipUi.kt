@@ -72,7 +72,7 @@ private fun FillRow(value: Double?, onChange: (Double?) -> Unit) {
     }
     if (more) NumberField("Number of catchers", text, { text = it; onChange(amount(it)) })
 }
-private fun amount(t: String): Double? = t.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..100.0 }
+private fun amount(t: String): Double? = parseNum(t)?.takeIf { it in 0.0..100.0 }
 
 /** Catcher fill for each zone a mow covers. */
 @Composable

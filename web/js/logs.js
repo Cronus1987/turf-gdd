@@ -10,7 +10,7 @@ import { LibraryProductDialog } from './dialogs.js';
 import { StockTag, stockLine, BoughtMoreDialog, StocktakeDialog } from './stock.js';
 import { COLORS, ZONE_COLORS } from './home.js';
 import { PlannerView } from './planner.js';
-import { planKind, planEnd, planDate, matchEntry, localNow } from './engine.js';
+import { planKind, planEnd, planDate, matchEntry, planView, localNow } from './engine.js';
 
 export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [6, 'Planner', 'calendar-range'], [0, 'PGR', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
 const FAB = { 0: 'Log PGR', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 4: 'Add product' };
@@ -97,6 +97,7 @@ function events(data, engine, all, zoneId) {
   duesOnCard(engine.activeDues(data), dates).forEach(d => { if (d.date) add(d.date, { color: CAL.input, text: `${d.entry.product} due`, planned: true, zone: dueTag(all, d.zones || [zoneId]) }); });
   calendarJobs(lawnJobs(all, state.wx, localNow('')), data.allAreas ? null : zoneId).forEach(j => add(j.date, { color: CAL[j.kind], text: j.text, planned: true, zone: dueTag(all, j.zones) }));
   // Season planner: items still to do (with Log it), and the PGR window opening and closing.
+  const view = planView(all, data, zoneId);
   (data.plan || []).forEach(p => {
     if (p.kind === 'PGR') {
       add(p.date, { color: CAL.primo, text: 'PGR window opens (planned)', planned: true, zone: zt(p.zoneId) });
@@ -104,7 +105,7 @@ function events(data, engine, all, zoneId) {
     } else {
       const due = planDate(engine, p).date, on = dates.get(`plan-${p.id}`);
       const d = on ? on.date : due; // no date = removed on the Today card
-      if (d && !matchEntry(p, data.inputs, due)) add(d, { color: CAL.input, text: `Planned: ${planKind(p).label.toLowerCase()}${p.product ? ` (${p.product})` : ''}`, planned: true, zone: zt(p.zoneId), plan: p });
+      if (d && !matchEntry(p, view.inputs, due, view.ids)) add(d, { color: CAL.input, text: `Planned: ${planKind(p).label.toLowerCase()}${p.product ? ` (${p.product})` : ''}`, planned: true, zone: zt(p.zoneId), plan: p });
     }
   });
   return m;

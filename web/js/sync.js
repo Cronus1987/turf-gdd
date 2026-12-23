@@ -1,9 +1,10 @@
 // Login and two-way sync with Supabase. Same record format as the Android app (Cloud.kt).
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { state, set, kvGet, kvSet, kvDel, replaceData, photoGet, photoKeys, photoDel, photoClear, setPhotoDownloader, onLocalChange } from './store.js';
+import { state, set, kvGet, kvSet, kvDel, replaceData, photoGet, photoKeys, photoDel, setPhotoDownloader, onLocalChange } from './store.js';
 import { emptyData, DEFAULT_SETTINGS, DEVICE_SETTINGS } from './engine.js';
-import { LIST_KINDS, toRecords, applyRecord, stable, isDefaultSettings, sharedSettings } from './records.js';
+import { LIST_KINDS, toRecords, stable, isDefaultSettings, sharedSettings } from './records.js';
 import { refreshLibrary } from './library.js';
+import { unsubscribePush } from './push.js';
 
 export const configured = !!SUPABASE_URL && !SUPABASE_URL.includes('__');
 // Read before the Supabase client consumes the link: a password reset link opens the app with type=recovery,
@@ -40,16 +41,24 @@ async function switchAccount(old, uid) {
 }
 const saveMeta = () => kvSet('syncmeta', meta);
 
+/** The login kept on this device, read straight from storage. The library only answers after trying the internet for 25 seconds. */
+function keptSession() {
+  try { const s = JSON.parse(localStorage.getItem(`sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`)); return s && s.user && s.user.id ? s : null; } catch (_) { return null; }
+}
+
 export async function initAuth() {
   if (!sb) return;
-  const { data } = await sb.auth.getSession();
-  set({ session: data.session });
+  set({ session: keptSession() });
+  // A link from an email signs in by itself, so wait for that before showing a screen.
+  if (recoveryLink) { const { data } = await sb.auth.getSession(); set({ session: data.session }); }
   if (recoveryLink) set({ recovery: true });
   if (linkError) set({ authMessage: `${linkError.replace(/\+/g, ' ')}. Please try again.` });
   if (recoveryLink || linkError) history.replaceState(null, '', appUrl());
   sb.auth.onAuthStateChange((e, session) => {
     const was = state.session && state.session.user.id;
     if (e === 'PASSWORD_RECOVERY') set({ recovery: true });
+    // Without internet an old login can't be renewed. That isn't signing out: SIGNED_OUT is.
+    if (!session && e !== 'SIGNED_OUT' && keptSession()) return;
     set({ session });
     if (session && session.user.id !== was) { set({ libraryAt: 0 }); syncSoon(0); }
   });
@@ -74,7 +83,13 @@ export async function signUp(email, password) {
   if (error) throw error;
   return !!data.session; // false = confirmation email sent
 }
-export async function signOut() { await sb.auth.signOut(); set({ session: null, recovery: false, libraryOwner: false, libraryAt: 0, sync: { status: 'idle', at: 0, error: null } }); }
+const stopPush = () => unsubscribePush().catch(() => {});
+/** Signs out this device only. Reminders stop here too, or they would go on for an account that isn't signed in. */
+export async function signOut() { await stopPush(); await sb.auth.signOut({ scope: 'local' }); set({ session: null, recovery: false, libraryOwner: false, libraryAt: 0, sync: { status: 'idle', at: 0, error: null } }); }
+
+const usedPhotos = d => new Set(['primo', 'mows', 'inputs', 'water'].flatMap(k => (d[k] || []).flatMap(e => e.photos || [])));
+/** Removes photos of a deleted account. Other accounts' photos wait here with their logs. */
+async function photosDrop(names) { for (const n of names) await photoDel(n); }
 
 /** Emails a password reset link. The link opens this web app, which asks for a new password. */
 export async function sendPasswordReset(email) {
@@ -118,10 +133,12 @@ export async function deleteAccount() {
   if (error) throw error;
   clearTimeout(timer);
   meta = null;
+  await stopPush();
+  const mine = usedPhotos(state.data);
   // The account is gone, so this device forgets its logs too (otherwise they would upload to the next account).
   await kvSet('syncmeta', null);
   await replaceData(emptyData());
-  await photoClear().catch(() => {});
+  await photosDrop(mine).catch(() => {});
   await sb.auth.signOut({ scope: 'local' }).catch(() => {});
   set({ session: null, recovery: false, libraryOwner: false, libraryAt: 0, sync: { status: 'idle', at: 0, error: null } });
 }
@@ -154,11 +171,11 @@ export async function syncNow() {
 
 /** What this version syncs. A change here makes the next sync read everything once. */
 const SCHEMA = [...Object.keys(LIST_KINDS), ...Object.keys(sharedSettings(DEFAULT_SETTINGS))].sort().join(',');
-/** Settings that only differ from the last sync by settings the old version didn't have, so they weren't edited here. */
-function sameOldSettings(local, snap) {
-  if (!snap || !local) return false;
-  const old = JSON.parse(snap);
-  return Object.keys(old).every(k => stable(old[k]) === stable(local[k]));
+/** Settings changed on two devices: each keeps what it changed since `base`, the settings as last synced. Both changed one = ours. */
+function mergeSettings(base, local, remote) {
+  const out = { ...local, ...remote };
+  for (const k of Object.keys(base)) if (stable(base[k]) !== stable(local[k])) out[k] = local[k];
+  return out;
 }
 
 /** Stops a sync that was still running when another account signed in. */
@@ -175,8 +192,18 @@ function photosToDrop(m, used, now) {
   return Object.keys(m.gone).filter(n => now - m.gone[n] >= WEEK);
 }
 
+/** `d` with the lists of the kinds in `changed` rebuilt from the records. One pass, however many came down. */
+function withRecords(d, recs, changed) {
+  const out = { ...d };
+  for (const kind of changed) if (kind !== 'settings') out[LIST_KINDS[kind]] = [];
+  for (const [key, v] of recs) { const kind = key.slice(0, key.indexOf('/')); if (changed.has(kind)) { if (kind === 'settings') out.settings = { ...d.settings, ...v }; else out[LIST_KINDS[kind]].push(v); } }
+  return out;
+}
+
 async function syncOnce() {
   const uid = state.session.user.id;
+  const { data: auth } = await sb.auth.getSession();
+  if (!auth.session) throw new Error('No internet connection. Your logs are saved here and sync when you are back online.');
   const m = await loadMeta(uid);
   const first = !m.cursor;
   const h = v => stable(v);
@@ -203,21 +230,34 @@ async function syncOnce() {
   // Everything is downloaded, so apply it in one go to the data as it is now. Nothing may be awaited between reading
   // state.data and replaceData, or a log saved in between would be lost.
   let maxTs = m.cursor;
-  let d = state.data; let changed = false; let recsNow = toRecords(d);
+  const recsNow = toRecords(state.data), changed = new Set();
   for (const r of pulled) {
     if (!maxTs || r.updated_at > maxTs) maxTs = r.updated_at;
     const key = `${r.kind}/${r.id}`;
     const local = recsNow.get(key);
     const lh = local === undefined ? undefined : h(local);
     if (first) {
-      if (r.kind === 'settings' && !r.deleted && isDefaultSettings(r.data) && !isDefaultSettings(sharedSettings(d.settings))) continue;
-    } else if (lh !== m.snap[key] && !(upgraded && r.kind === 'settings' && sameOldSettings(local, m.snap[key]))) continue; // edited here since last sync: ours wins and is pushed below
-    const remoteHash = r.deleted ? undefined : h(r.data);
-    if (lh !== remoteHash) { d = applyRecord(d, r.kind, r.id, r.data, r.deleted); changed = true; recsNow = toRecords(d); }
-    const after = recsNow.get(key);
-    if (after === undefined) delete m.snap[key]; else m.snap[key] = h(after);
+      if (r.kind === 'settings' && !r.deleted && isDefaultSettings(r.data) && !isDefaultSettings(local)) continue;
+    } else if (lh !== m.snap[key] || (r.kind === 'settings' && m.sent)) { // edited here since the last sync: ours wins and is pushed below
+      if (r.kind === 'settings' && !r.deleted) { // never synced yet = they were still the standard ones, which don't upload
+        const base = m.snap[key] ? JSON.parse(m.snap[key]) : sharedSettings(DEFAULT_SETTINGS);
+        // Ours that got there although no answer came back count as synced, so changing them back works.
+        for (const [k, v] of Object.entries(m.sent || {})) if (stable(v) === stable(r.data[k])) base[k] = v;
+        m.sent = null;
+        recsNow.set(key, mergeSettings(base, local, r.data)); changed.add(r.kind);
+        m.snap[key] = h(r.data);
+      }
+      continue;
+    }
+    if (r.kind !== 'settings' && !LIST_KINDS[r.kind]) continue; // from a newer version
+    if (r.kind === 'settings' && r.deleted) continue;
+    if (lh !== (r.deleted ? undefined : h(r.data))) { changed.add(r.kind); if (r.deleted) recsNow.delete(key); else recsNow.set(key, r.kind === 'settings' ? { ...local, ...r.data } : r.data); }
+    if (r.deleted) delete m.snap[key]; else m.snap[key] = h(recsNow.get(key));
   }
-  if (changed) await replaceData(d);
+  if (changed.size) await replaceData(withRecords(state.data, recsNow, changed));
+  // Keep the notes now. If the upload below fails and the app is closed, what just came down must not look edited here.
+  m.cursor = maxTs || m.cursor;
+  if (m.cursor) { m.schema = SCHEMA; await saveMeta(); }
 
   // 2. push local changes
   const recs = toRecords(state.data);
@@ -229,18 +269,23 @@ async function syncOnce() {
   for (const key of Object.keys(m.snap)) if (!recs.has(key)) {
     const i = key.indexOf('/'); rows.push({ user_id: uid, kind: key.slice(0, i), id: key.slice(i + 1), data: {}, deleted: true });
   }
+  // Until the answer comes, nobody knows whether these got there. '' keeps them marked as edited here, deleted ones too.
+  if (rows.length) {
+    for (const r of rows) if (r.kind === 'settings') m.sent = r.data; else m.snap[`${r.kind}/${r.id}`] = '';
+    await saveMeta();
+  }
   for (let i = 0; i < rows.length; i += 500) {
     const { error } = await sb.from('records').upsert(rows.slice(i, i + 500), { onConflict: 'user_id,kind,id' });
     if (error) throw error;
   }
+  m.sent = null;
   for (const r of rows) { const key = `${r.kind}/${r.id}`; if (r.deleted) delete m.snap[key]; else m.snap[key] = h(r.data); }
-  m.cursor = maxTs || m.cursor || new Date(0).toISOString();
+  m.cursor = m.cursor || new Date(0).toISOString();
   m.schema = SCHEMA;
   await saveMeta();
 
   // 3. photos taken on this device
-  const referenced = new Set();
-  for (const k of ['primo', 'mows', 'inputs', 'water']) for (const e of state.data[k]) for (const p of e.photos || []) referenced.add(p);
+  const referenced = usedPhotos(state.data);
   const have = new Set(await photoKeys());
   const done = new Set(m.uploaded);
   for (const name of referenced) {

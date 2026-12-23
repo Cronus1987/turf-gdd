@@ -111,11 +111,11 @@ function inputJobs(c, pgr) {
       log: { entry: d.entry, item: d.plan ? d.plan.item : null } });
   }
   for (const p of up.planned) {
-    const it = p.item, zone = it.zoneId ?? 0, zs = c.covered(zone);
-    const isPgr = it.kind === 'PGR';
+    const it = p.item, isPgr = it.kind === 'PGR';
     // Once the GDD model is running, it says when to spray inside the window.
-    if (isPgr && pgr.some(j => j.zones.some(z => zs.includes(z)))) continue;
-    const entry = planToEntry(it, today);
+    const zs = isPgr ? p.zones.filter(z => !pgr.some(j => j.zones.includes(z))) : p.zones;
+    if (!zs.length) continue;
+    const entry = planToEntry(it, today), zone = zs.length === c.covered(it.zoneId ?? 0).length ? it.zoneId ?? 0 : zs[0];
     const m = markFor(all, `plan-${it.id}`);
     out.push({ kind: 'plan', keys: [`plan-${it.id}`], due: m && m.date ? m.date : p.date, zones: zs, zoneId: zone, hold: isPgr ? Hold.PGR : Stress.holdOf(entry.category, entry.form),
       spray: isPgr || entry.form === InputForm.LIQUID, showLate: !isPgr, stock: isPgr ? null : stockFor(entry, zs), name: isPgr ? 'PGR window' : it.product || planKind(it).label,

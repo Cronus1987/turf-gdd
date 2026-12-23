@@ -49,19 +49,22 @@ fun Segments(options: List<String>, selected: String, onSelect: (String) -> Unit
 
 @Composable
 fun EntryDialog(title: String, canSave: Boolean, onSave: () -> Unit, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    var adding by remember { mutableIntStateOf(0) } // photos
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            CompositionLocalProvider(LocalPhotoBusy provides { adding += it }) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            }
         },
-        confirmButton = { Button(onClick = onSave, enabled = canSave) { Text("Save") } },
+        confirmButton = { Button(onClick = onSave, enabled = canSave && adding == 0) { Text(if (adding > 0) "Adding photo…" else "Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         properties = FormDialog,
     )
 }
 
-internal fun String.d() = replace(',', '.').toDoubleOrNull()
+internal fun String.d() = parseNum(this)
 
 @Composable
 fun ZoneField(all: AppData, zoneId: Long, onChange: (Long) -> Unit) {
@@ -132,7 +135,7 @@ fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Doub
         onSave = {
             // One log per zone when the zones have their own catcher fill.
             onSave(com.turfgdd.app.gdd.Clip.mowsFrom(MowEntry(initial?.id ?: newId(), date.toString(), h!!, clippings, notes.trim(), zoneId, photos),
-                if (job || filled) each else listOf(zoneId), if (ask) fills else emptyMap(), initial?.catcherL ?: all.settings.catcherL))
+                if (job || filled) each else listOf(zoneId), if (ask) fills else emptyMap(), initial?.catcherL ?: all.settings.catcherL, newId()))
         }, onDismiss = onDismiss) {
         DateField("Date mowed", date, { date = it })
         if (zones.size > 1 && zoneId == zone) JobZones(all, zones) { zoneId = ALL_ZONES }
@@ -270,7 +273,7 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
         }, onDismiss = onDismiss) {
         fun fillFrom(p: Product) {
             productId = p.id; product = p.name; form = p.form; category = InputCategory.of(p.category)
-            if (p.rate > 0) rate = num(p.rate, 3)
+            rate = if (p.rate > 0) num(p.rate, 3) else "" // never the last product's rate
             unit = p.rateUnit; npk = p.npk; mode = p.reminderMode; interval = p.intervalDays.takeIf { it > 0 }?.toString() ?: ""
         }
         if (choices.isNotEmpty()) {
@@ -395,8 +398,10 @@ fun ProductDialog(initial: Product?, all: AppData, onSave: (Product, Boolean) ->
     var stock by remember { mutableStateOf(stockStart) }
     var warnAt by remember { mutableStateOf(initial?.lowStockAt?.takeIf { it > 0 }?.let { num(it, 3) } ?: "") }
     var isPgr by remember { mutableStateOf(initial != null && all.settings.pgrProductId == initial.id) }
+    // Something typed that isn't a number would save as nothing.
+    val numbersOk = (listOf(rate, price, pack) + if (tracked) listOf(warnAt) else emptyList()).all { it.isBlank() || it.d() != null }
     val stockOk = !tracked || (stock.d()?.let { it >= 0 } ?: false)
-    EntryDialog(if (initial == null) "Add product" else "Edit product", name.isNotBlank() && stockOk,
+    EntryDialog(if (initial == null) "Add product" else "Edit product", name.isNotBlank() && stockOk && numbersOk,
         onSave = {
             var p = Product(initial?.id ?: newId(), name.trim(), form, category.name, npk.trim(), rate.d() ?: 0.0, unit,
                 price.d() ?: 0.0, pack.d() ?: 0.0, packUnit, mode, interval.toIntOrNull() ?: 0, notes.trim(), brand.trim(),

@@ -110,7 +110,7 @@ fun PlannerView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLog
                             modifier = Modifier.padding(start = 4.dp, top = 8.dp))
                     }
                     items(list, key = { it.id }) { p ->
-                        PlanCard(p, dates["plan-${p.id}"], data, all, engine, onClick = { editing = p }, onDelete = { toDelete = p }, onLog = { onLog(p) })
+                        PlanCard(p, dates["plan-${p.id}"], data, all, zoneId, engine, onClick = { editing = p }, onDelete = { toDelete = p }, onLog = { onLog(p) })
                     }
                 }
                 item(key = "clear") {
@@ -152,6 +152,7 @@ private fun PlanGrid(data: AppData, all: AppData, items: List<PlanItem>, season:
         shown.flatMap { z -> engine.projection(all.forZone(z), 400, dates.nextSpray(engine, all, z)).filter { it.reapply }.map { it.date } }
     }
     val windows = items.filter { it.planKind == PlanKind.PGR }
+    val view = planView(all, data, if (data.allAreas) zoneId else (all.zoneList().firstOrNull { it.id == zoneId } ?: all.currentZone()).id)
     fun inWindow(d: LocalDate) = windows.any { !d.isBefore(it.start) && !d.isAfter(it.end) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     SectionCard(title = "Season at a glance", icon = Icons.Filled.Event) {
@@ -172,7 +173,7 @@ private fun PlanGrid(data: AppData, all: AppData, items: List<PlanItem>, season:
                         val pred = predicted.filter { !it.isBefore(first) && !it.isAfter(last) && !it.isBefore(engine.today) && inWindow(it) }.distinct().map { false }
                         (done + pred).take(3)
                     } else items.filter { it.planKind == k }.filter { val d = engine.planDate(it).date; !d.isBefore(first) && !d.isAfter(last) }
-                        .map { matchEntry(it, data.inputs, engine.planDate(it).date) != null }.take(3)
+                        .map { matchEntry(it, view.inputs, engine.planDate(it).date, view.ids) != null }.take(3)
                     val shaded = k == PlanKind.PGR && windows.any { !it.end.isBefore(first) && !it.start.isAfter(last) }
                     Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 1.dp).clip(RoundedCornerShape(4.dp))
                         .background(if (shaded) color.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
@@ -212,10 +213,11 @@ private fun PlanNCard(data: AppData, items: List<PlanItem>) {
 }
 
 @Composable
-private fun PlanCard(p: PlanItem, on: com.turfgdd.app.gdd.JobDate?, data: AppData, all: AppData, engine: Engine, onClick: () -> Unit, onDelete: () -> Unit, onLog: () -> Unit) {
+private fun PlanCard(p: PlanItem, on: com.turfgdd.app.gdd.JobDate?, data: AppData, all: AppData, zoneId: Long, engine: Engine, onClick: () -> Unit, onDelete: () -> Unit, onLog: () -> Unit) {
     val k = p.planKind
     val pd = engine.planDate(p)
-    val done = matchEntry(p, data.inputs, pd.date)
+    val view = planView(all, data, zoneId)
+    val done = matchEntry(p, view.inputs, pd.date, view.ids)
     val lines = ArrayList<String>()
     if (k == PlanKind.PGR) {
         lines += "${p.start.pretty()} to ${p.end.pretty()}"
@@ -276,7 +278,7 @@ fun PlanDialog(initial: PlanItem?, all: AppData, zone: Long, season: LocalDate, 
     var nKg by remember { mutableStateOf(initial?.nKg?.takeIf { it > 0 }?.let { num(it, 3) } ?: "") }
     var soil by remember { mutableStateOf(initial?.soil?.isNotBlank() ?: true) }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
-    fun dbl(s: String) = s.replace(',', '.').toDoubleOrNull()
+    fun dbl(s: String) = parseNum(s)
     val ok = (kind != PlanKind.PGR || !end.isBefore(date)) && (rate.isBlank() || dbl(rate) != null) && (nKg.isBlank() || dbl(nKg) != null)
     val shared = remember(all.products, library) { visibleLibrary(all.products, library.items) }
     val choices = (all.products + shared).filter { p -> kind.categories.isEmpty() || InputCategory.of(p.category) in kind.categories }
@@ -307,7 +309,7 @@ fun PlanDialog(initial: PlanItem?, all: AppData, zone: Long, season: LocalDate, 
             if (choices.isNotEmpty()) ProductSearch(choices, picked, { p ->
                 productId = p.id; product = p.name; form = p.form; category = p.category; npk = p.npk; unit = p.rateUnit
                 val forN = if (kind == PlanKind.FERT) dbl(nKg)?.let { rateForN(it, p.npk) } else null
-                rate = when { forN != null -> { unit = "g/m²"; num(forN, 3) }; p.rate > 0 -> num(p.rate, 3); else -> rate }
+                rate = when { forN != null -> { unit = "g/m²"; num(forN, 3) }; p.rate > 0 -> num(p.rate, 3); else -> "" }
             }, { productId = 0L })
             OutlinedTextField(product, { product = it; if (picked != null && it != picked.name) productId = 0L },
                 label = { Text("Product (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())

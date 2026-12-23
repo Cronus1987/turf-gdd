@@ -118,8 +118,11 @@ export function suggestText(from, x) {
       : `The PGR was strongest about ${num(x.peak, 0)} GDD after spraying and growth picked up after that, sooner than expected.`)
     + ` Based on ${x.mows} mows.`;
 }
-/** Splits a mow into one log per zone when each zone has its own catcher fill. fills = { zoneId: catchers or null }. */
-export function mowsFrom(m, ids, fills, catcherL) {
+/**
+ * Splits a mow into one log per zone when each zone has its own catcher fill. fills = { zoneId: catchers or null }. The first
+ * keeps the id; the others count up from `more`, because the ids after an edited log can belong to its neighbours.
+ */
+export function mowsFrom(m, ids, fills, catcherL, more = m.id + 1) {
   return ids.map((zoneId, i) => { const { catcher, catcherL: old, ...r } = m; const c = fills[zoneId];
-    return { ...r, id: m.id + i, zoneId, ...(c == null ? {} : { catcher: c, catcherL, clippingsCollected: c > 0 }) }; });
+    return { ...r, id: i ? more + i - 1 : m.id, zoneId, ...(c == null ? {} : { catcher: c, catcherL, clippingsCollected: c > 0 }) }; });
 }

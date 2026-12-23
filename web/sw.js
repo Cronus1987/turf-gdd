@@ -1,5 +1,5 @@
 // Turf Pilot service worker: offline app shell and push notifications.
-const VERSION = 'tp-40';
+const VERSION = 'tp-41';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'vendor/supabase.js', 'vendor/preact-htm.mjs',
   'js/app.js', 'js/ui.js', 'js/icons.js', 'js/charts.js', 'js/engine.js', 'js/records.js', 'js/store.js', 'js/sync.js', 'js/push.js',
   'js/webpush.js', 'js/home.js', 'js/trends.js', 'js/logs.js', 'js/dialogs.js', 'js/settings.js', 'js/config.js', 'js/importer.js', 'js/library.js', 'js/geo.js', 'js/report.js', 'js/reportui.js', 'js/alerts.js', 'js/csv.js', 'js/planner.js', 'js/disease.js', 'js/stock.js', 'js/clippings.js', 'js/clipui.js', 'js/irrigation.js', 'js/today.js', 'js/todaycard.js', 'js/setup.js', 'js/setupplan.js', 'js/logview.js',
@@ -11,14 +11,20 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// App files: network first (so updates show straight away), cache when offline. Other sites: untouched.
+// App files: network first (so updates show straight away). The saved copy when offline, when the server has a fault, or
+// when nothing has come after a few seconds. Other sites: untouched.
+const PATIENCE = 4000;
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => {
-    if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); }
-    return r;
-  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  const saved = () => caches.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? caches.match('index.html') : undefined));
+  const net = fetch(req).then(r => {
+    if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); return r; }
+    return r.status >= 500 ? saved().then(s => s || r) : r;
+  });
+  net.catch(() => {});
+  const slow = new Promise(res => { setTimeout(res, PATIENCE); }).then(saved).then(r => r || net);
+  e.respondWith(Promise.race([net, slow]).catch(err => saved().then(r => { if (r) return r; throw err; })));
 });
 
 self.addEventListener('push', e => {

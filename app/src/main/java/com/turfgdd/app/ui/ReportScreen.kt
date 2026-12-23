@@ -88,21 +88,16 @@ private fun sharePdf(ctx: Context, f: File, title: String) {
     ctx.startActivity(Intent.createChooser(send, "Share report"))
 }
 
-/** Pages of a PDF as bitmaps, for the preview. */
-private fun renderPages(f: File, widthPx: Int): List<Bitmap> {
-    val out = ArrayList<Bitmap>()
+/** One page of a PDF as a bitmap, for the preview. Only the pages on the screen are kept, or a long report runs out of memory. */
+private fun renderPage(f: File, index: Int, widthPx: Int): Bitmap =
     ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-        PdfRenderer(fd).use { r ->
-            for (i in 0 until r.pageCount) r.openPage(i).use { p ->
-                val b = Bitmap.createBitmap(widthPx, (widthPx * p.height.toFloat() / p.width).toInt(), Bitmap.Config.ARGB_8888)
-                b.eraseColor(AColor.WHITE)
-                p.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                out += b
+        PdfRenderer(fd).use { r -> r.openPage(index).use { p ->
+            Bitmap.createBitmap(widthPx, (widthPx * p.height.toFloat() / p.width).toInt(), Bitmap.Config.ARGB_8888).also {
+                it.eraseColor(AColor.WHITE)
+                p.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             }
-        }
+        } }
     }
-    return out
-}
 
 @Composable
 private fun Group(title: String?, content: @Composable ColumnScope.() -> Unit) {
@@ -251,7 +246,6 @@ fun ReportDialog(all: AppData, zoneId: Long, onDismiss: () -> Unit) {
 @Composable
 private fun ReportPreview(f: File, pageCount: Int, title: String, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val pages by produceState<List<Bitmap>?>(null, f) { value = withContext(Dispatchers.IO) { runCatching { renderPages(f, 1240) }.getOrDefault(emptyList()) } }
     FullScreen(onBack = onClose) {
         Scaffold(
             topBar = {
@@ -263,11 +257,14 @@ private fun ReportPreview(f: File, pageCount: Int, title: String, onClose: () ->
             },
             containerColor = Color(0xFF8C938A),
         ) { pad ->
-            val list = pages
-            if (list == null) Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            else LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                items(list) { b -> Image(b.asImageBitmap(), null, Modifier.fillMaxWidth().widthIn(max = 820.dp).background(Color.White), contentScale = ContentScale.FillWidth) }
+                items(pageCount) { i ->
+                    val page by produceState<Bitmap?>(null, f, i) { value = withContext(Dispatchers.IO) { runCatching { renderPage(f, i, 1240) }.getOrNull() } }
+                    Box(Modifier.fillMaxWidth().widthIn(max = 820.dp).aspectRatio(PW / PH).background(Color.White), contentAlignment = Alignment.Center) {
+                        page?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillWidth) } ?: CircularProgressIndicator()
+                    }
+                }
             }
         }
     }

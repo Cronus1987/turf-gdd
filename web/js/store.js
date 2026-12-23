@@ -4,21 +4,26 @@ import { normalise, emptyData, fetchRecent, fetchArchive, addDays, localNow, ARC
 // ---------- IndexedDB ----------
 let dbp = null;
 function db() {
-  if (!dbp) dbp = new Promise((res, rej) => {
-    const r = indexedDB.open('turfpilot', 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('photos'); };
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  });
+  if (!dbp) {
+    const p = new Promise((res, rej) => {
+      const r = indexedDB.open('turfpilot', 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('photos'); };
+      r.onsuccess = () => { r.result.onclose = r.result.onversionchange = () => { if (dbp === p) dbp = null; }; res(r.result); };
+      r.onerror = () => { dbp = null; rej(r.error); };
+    });
+    dbp = p;
+  }
   return dbp;
 }
-async function tx(store, mode, fn) {
+async function tx(store, mode, fn, again = true) {
   const d = await db();
+  let t;
+  // Safari closes the database of an app that was in the background for a while: open it again.
+  try { t = d.transaction(store, mode); } catch (e) { if (!again) throw e; dbp = null; return tx(store, mode, fn, false); }
   return new Promise((res, rej) => {
-    const t = d.transaction(store, mode);
     const req = fn(t.objectStore(store));
     t.oncomplete = () => res(req && req.result);
-    t.onerror = () => rej(t.error);
+    t.onerror = t.onabort = () => rej(t.error || (req && req.error) || new Error('The database stopped'));
   });
 }
 export const kvGet = k => tx('kv', 'readonly', s => s.get(k));
@@ -42,12 +47,14 @@ export function onLocalChange(f) { onChange = f; }
 export async function init() {
   const [d, wx] = await Promise.all([kvGet('data'), kvGet('wx')]);
   set({ data: normalise(d), wx: wx || null, ready: true });
+  // Ask the browser not to clear the logs when the device runs low on space.
+  if (globalThis.navigator && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
 /** Local edit: saves and schedules a sync. */
 export function update(fn) {
   const next = normalise(fn(state.data));
   set({ data: next });
-  kvSet('data', next);
+  kvSet('data', next).catch(e => set({ error: `That change couldn't be saved on this device: ${e.message || e}` }));
   onChange();
 }
 /** Replaces data without scheduling a sync (used when applying cloud changes). */
