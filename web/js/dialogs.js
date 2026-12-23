@@ -7,8 +7,6 @@ import { StockAfterLine } from './stock.js';
 import { stockOf, oneApplication, stocktake, fmt } from './engine.js';
 import { FillFields } from './clipui.js';
 import { mowsFrom } from './clippings.js';
-import { MeasureMap } from './measure.js';
-import { mapCovers } from './mapmath.js';
 import { StressLogWarning } from './alerts.js';
 import { Hold, Stress, inputsFrom } from './engine.js';
 
@@ -286,10 +284,6 @@ export function ZoneDialog({ zone, lawn, showGrass = true, onSave, onClose }) {
   const [rate, setRate] = useState(zone.sprinklerMmHr > 0 ? num(zone.sprinklerMmHr, 1) : '');
   const [days, setDays] = useState(zone.waterDays || []);
   const r = parseNum(rate);
-  const [map, setMap] = useState(false);
-  const [corners, setCorners] = useState([]);
-  if (map) return html`<${MeasureMap} name=${name} place=${{ lat: lawn.latitude, lon: lawn.longitude }} corners=${corners} onClose=${() => setMap(false)}
-    onUse=${(m2, c) => { setArea(num(m2)); setCorners(c); setMap(false); }} />`;
   const save = () => onSave({ ...zone, name: name.trim(), areaM2: a, modelPreset: grass ? grass.id : '',
     baseTempC: !grass ? null : custom ? zb : grass.base, reapplyGdd: !grass ? null : custom ? zi : grass.threshold, mowHeightMm: zm,
     soil: soil.id, sprinklerMmHr: r > 0 ? r : 0, waterDays: [...days].sort() }, past);
@@ -298,7 +292,6 @@ export function ZoneDialog({ zone, lawn, showGrass = true, onSave, onClose }) {
     <button class="btn text" disabled=${!name.trim() || !(a > 0) || !customOk || !mowOk} onClick=${save}>Save</button>`}>
     <${TextField} label="Name" value=${name} onInput=${setName} />
     <${NumberField} label="Area" value=${area} onInput=${setArea} suffix="m²" />
-    ${mapCovers(lawn.latitude, lawn.longitude) && html`<button class="btn tonal" onClick=${() => setMap(true)}><${Icon} name="map-pin" />Measure on the map</button>`}
     ${zone.id > 0 && a > 0 && a !== zone.areaM2 && html`<label class="switch"><div class="grow">Correct past logs too<div class="tiny muted">On if the old area was wrong. Off if the zone changed size, so old logs keep the area and amounts they had.</div></div>
       <input type="checkbox" checked=${past} onChange=${e => setPast(e.target.checked)} /></label>`}
     ${showGrass && html`<${Select} label="Grass type" options=${[null, ...MODEL_PRESETS]} value=${grass}

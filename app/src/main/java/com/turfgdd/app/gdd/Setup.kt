@@ -45,12 +45,11 @@ data class GrassModel(val preset: String, val base: Double, val gdd: Double) {
     fun applyTo(s: Settings) = s.copy(modelPreset = preset, baseTempC = base, reapplyGdd = gdd)
 }
 
-/** One area in the setup. [corners] = its outline on the map, kept only until the setup is finished. Fields ending in 0 (and [model]) are what a zone had when the setup opened; blank for a new area. */
+/** One area in the setup. Fields ending in 0 (and [model]) are what a zone had when the setup opened; blank for a new area. */
 @Serializable
 data class SetupArea(
     val id: Long = 0, val name: String, val m: String = "", val g: String = "", val h: Double = 0.0,
     val m0: String? = null, val g0: String? = null, val h0: Double = 0.0, val model: GrassModel? = null,
-    val corners: List<MapPoint> = emptyList(),
 ) {
     /** The model this area will have: the picked grass, or the one it has now when the grass wasn't changed. */
     fun grass(): GrassModel {

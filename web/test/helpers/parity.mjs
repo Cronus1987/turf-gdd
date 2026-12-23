@@ -6,7 +6,6 @@ import * as I from '../../js/irrigation.js';
 import * as T from '../../js/today.js';
 import * as C from '../../js/clippings.js';
 import * as S from '../../js/setupplan.js';
-import * as M from '../../js/mapmath.js';
 import { clipLogs } from './clipseason.mjs';
 import { climate, weather, lawn } from './lawns.mjs';
 
@@ -28,15 +27,6 @@ export function setupLines(data, today, n) {
     `setupSettings=${[s.locationName, s.modelPreset, f(s.baseTempC), f(s.reapplyGdd), f(s.nTargetKgPer100m2), f(s.mowHeightMm), f(s.lawnAreaM2), s.askCatcher, f(s.catcherL), s.mowReminderSmart, s.notifyHour, s.primoNotify].join('|')}`,
     ...r.zones.map(z => `setupZone=${[ids.has(z.id) || z.id === 1 ? z.id : 'new', z.name, f(z.areaM2), z.modelPreset || '', f(z.baseTempC), f(z.reapplyGdd), z.soil || '', (z.waterDays || []).join('+'), f(z.sprinklerMmHr || 0), f(z.mowHeightMm), f(E.targetHeight(r, z)), !!z.removed].join('|')}`),
     `setupLogs=${[r.primo.length, ...r.inputs.map(e => f(E.entryArea(r, e)))].join('|')}`];
-}
-
-/** An outline tapped on the map near a different place for each lawn, some with crossing sides. */
-export function mapLines(n) {
-  const v = { ...M.toWorld({ lat: -28.5 - n / 7, lon: 141.5 + n / 5 }), zoom: 19 + n % 7 / 3 }, w = 390, h = 640;
-  const pts = [[60, 90], [300, 110 + n], [280 - n * 3, 500], [n % 4 ? 90 : 340, n % 4 ? 420 : 60], [40, 250]].slice(0, 2 + n % 4).map(([x, y]) => M.fromScreen(x, y, v, w, h));
-  const z = M.zoomAt(v, v.zoom + 1, 40, 500, w, h), fit = M.fitView(pts, w, h), level = M.photoLevel(v.zoom, 1 + n % 3), at = M.toScreen(pts[0], z, w, h);
-  return [`map=${[f(M.areaOf(pts)), M.measured(pts), M.crossed(pts), ...M.sidesOf(pts).map(f), f(at.x), f(at.y), f(fit.zoom), M.cornerIndex(pts, 180, 105 + n / 2, v, w, h, 12), M.cornerAt(pts, 65, 95, v, w, h, 24), level].join('|')}`,
-    `photos=${M.photosFor(v, level, w, h).map(t => `${t.x},${t.y}`).sort().join(' ')}`];
 }
 
 export function answers(data, wx, today, n) {
@@ -85,7 +75,7 @@ export function answers(data, wx, today, n) {
   for (const past of [false, true]) { const x = E.setZoneArea(data, zs[0].id, zs[0].areaM2 + 40, past);
     p('resized', [f(E.totalArea(x)), ...x.inputs.map(y => f(E.entryArea(x, y))), ...x.water.map(y => f(E.entryArea(x, y))), ...E.shedList(x).map(([q, s]) => q.id + f(s.left))]); }
   p('spray', E.sprayWindows(wx, data.settings, 7, `${today}T12:00`).map(x => x.date + x.morning + x.light.id + x.passed));
-  out.push(...setupLines(data, today, n), ...mapLines(n));
+  out.push(...setupLines(data, today, n));
   if (n < 5) out.push(...setupLines({ ...E.emptyData(), mows: data.mows, settings: { ...E.DEFAULT_SETTINGS, mowHeightMm: 18 } }, today, n));
   return out;
 }

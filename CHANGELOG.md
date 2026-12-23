@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.33
+- **Measure on the map is gone**, from the guided setup and from adding or editing a zone. Type the size, or use Length × width in the setup, as before. Sizes you already saved stay as they are.
+- The iPad fixes from 2.32 stay.
+
+Nothing to paste into Supabase for this one.
+
 ## 2.32
 **Measure on the map**
 - **Tap the corners of your lawn on a satellite photo** and the app works out the size. It's in the guided setup and in Settings > Lawn zones, when you add or edit a zone.

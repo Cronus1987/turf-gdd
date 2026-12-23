@@ -181,24 +181,17 @@ private fun StepPlace(x: SetupDraft, set: (SetupDraft) -> Unit) {
 @Composable
 private fun StepAreas(x: SetupDraft, set: (SetupDraft) -> Unit) {
     Title("What are you growing?", "Add a second area if you treat part of the lawn differently, such as front and back.")
-    var map by rememberSaveable { mutableIntStateOf(-1) } // the area being measured on the map
-    val loc = x.loc
     x.areas.forEachIndexed { i, a ->
-        AreaCard(a, loc, { map = i }, { b -> set(x.copy(areas = x.areas.mapIndexed { j, o -> if (j == i) b else o })) },
+        AreaCard(a, { b -> set(x.copy(areas = x.areas.mapIndexed { j, o -> if (j == i) b else o })) },
             if (a.id == 0L && x.areas.size > 1) ({ set(x.copy(areas = x.areas.filterIndexed { j, _ -> j != i })) }) else null)
     }
     FilledTonalButton(onClick = { set(x.copy(areas = x.areas + Setup.newArea(x.areas.size, x.areas.first()))) }, modifier = Modifier.fillMaxWidth()) {
         Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Add another area")
     }
-    val a = x.areas.getOrNull(map)
-    if (a != null && loc != null) MeasureMap(a.name, MapPoint(loc.latitude, loc.longitude), a.corners,
-        x.areas.filterIndexed { i, o -> i != map && o.corners.isNotEmpty() }.map { it.corners },
-        onUse = { m2, c -> set(x.copy(areas = x.areas.mapIndexed { i, o -> if (i == map) a.copy(m = num(m2.toDouble()), corners = c) else o })); map = -1 },
-        onClose = { map = -1 })
 }
 
 @Composable
-private fun AreaCard(a: SetupArea, loc: SetupPlace?, onMap: () -> Unit, set: (SetupArea) -> Unit, onRemove: (() -> Unit)?) {
+private fun AreaCard(a: SetupArea, set: (SetupArea) -> Unit, onRemove: (() -> Unit)?) {
     var calc by rememberSaveable { mutableStateOf(false) }
     var l by rememberSaveable { mutableStateOf("") }
     var w by rememberSaveable { mutableStateOf("") }
@@ -219,7 +212,6 @@ private fun AreaCard(a: SetupArea, loc: SetupPlace?, onMap: () -> Unit, set: (Se
                     Text(if (size > 0) "Use ${num(size, 0)} m²" else "Cancel")
                 }
             }
-            if (loc != null) MeasureButton(loc.latitude, loc.longitude, onMap)
             val own = a.g0?.takeIf { SetupGrass.of(it) == null }
             val label = { g: String -> when { g.isEmpty() -> "Choose your grass"; g == "custom" -> "My own numbers"; else -> SetupGrass.of(g)?.label ?: ModelPreset.of(g).label } }
             Dropdown("Grass", listOfNotNull(own) + SetupGrass.entries.map { it.id }, a.g, label, { set(a.copy(g = it, h = 0.0)) })
