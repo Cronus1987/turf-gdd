@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.35** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.36** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -10,7 +10,7 @@ Current version: **2.35** (see [CHANGELOG.md](CHANGELOG.md)).
 3. New versions install over the old one and keep your data.
 
 ## iPad (web app) and sync
-**Open the web app: [turf-pilot-dlg.netlify.app](https://turf-pilot-dlg.netlify.app)** (in Safari, tap Share > Add to Home Screen).
+**Open the web app: [turf-pilot.turfpilot.workers.dev](https://turf-pilot.turfpilot.workers.dev)** (in Safari, tap Share > Add to Home Screen).
 
 Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`), with the same features apart from the widget. A login backed by Supabase keeps the phone and the iPad in sync, and the iPad gets its reminders as push notifications from a scheduled Supabase function (`supabase/`). One-time setup: [docs/IPAD-SETUP.md](docs/IPAD-SETUP.md).
 

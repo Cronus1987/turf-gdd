@@ -42,7 +42,7 @@ object CloudConfig {
     const val URL = "https://hrzlvzqbbakltzvexzlu.supabase.co"
     const val KEY = "sb_publishable_jcWJQTljJZSruf4wX7_-ew_CKyfLj1_"
     /** The iPad web app. Password reset and email change links open here (it must be in Supabase's redirect URLs). */
-    const val WEB_APP_URL = "https://turf-pilot-dlg.netlify.app/"
+    const val WEB_APP_URL = "https://turf-pilot.turfpilot.workers.dev/"
     val configured: Boolean get() = !URL.startsWith("__") && !KEY.startsWith("__")
 }
 
