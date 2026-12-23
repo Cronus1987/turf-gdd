@@ -54,13 +54,14 @@ export function answers(data, wx, today, n) {
   p('allDues', dues.map(x => `${x.entry.id}:${x.date}:${(x.zones || []).join('+')}`).sort());
   const allN = e.nBudget(view); p('allN', [f(allN.applied), f(allN.expectedByNow)]);
   const up = E.mergeUpcoming(dues, E.planDues(e, data));
-  p('upcoming', [...up.dues.map(x => `${x.entry.id}>${x.plan ? x.plan.item.id : ''}`).sort(), ...up.planned.map(x => `p${x.item.id}`).sort()]);
+  p('upcoming', [...up.dues.map(x => `${x.entry.id}>${x.plan ? x.plan.item.id : ''}`).sort(), ...up.planned.map(x => `p${x.item.id}:${x.zones.join('+')}`).sort()]);
   const st = e.soilTiming(-32.25); p('soil', st && `${st.title}|${st.body}`);
   p('disease', E.diseaseRisk(data, wx, today).map(r => r.disease.id + r.days.map(x => x.level.id).join(',')));
   p('diseaseAlerts', E.diseaseAlerts(data, wx, today).map(x => x.key));
   p('shed', E.shedList(data).map(([q, s]) => q.id + s.status + f(s.left) + f(s.warnAt)));
   p('low', E.runningLow(data, dues.map(x => x.entry)).map(x => x.product.id + f(x.need)).sort());
-  p('plan', E.planDues(e, data).map(x => x.item.id + x.date));
+  const pv = E.planView(data, view, E.ALL_ZONES);
+  p('plan', [...E.planDues(e, data).map(x => `${x.item.id}${x.date}:${x.zones.join('+')}`), ...(data.plan || []).map(x => { const m = E.matchEntry(x, pv.inputs, E.planDate(e, x).date, pv.ids); return `${x.id}>${m ? m.id : ''}`; })]);
   const jobs = T.lawnJobs(data, wx, now);
   const line = j => [j.kind, j.keys.join('+'), j.date, j.title, j.detail, (j.zones || []).join('+'), !!j.moved, !!j.held, j.why || '', j.log ? `${j.log.zoneId}:${j.log.zones.join('+')}:${j.log.entry ? j.log.entry.id : ''}:${j.log.item ? j.log.item.id : ''}` : ''].join('|');
   for (const j of jobs.today) p('today', line(j));
@@ -100,13 +101,13 @@ function addMarks(data, wx, today, n) {
   data.marks = data.marks.map((m, i) => ({ ...m, id: 1.8e15 + i })); // the same every run
 }
 
-const N = 52;
+const N = +process.argv[3] || 52;
 for (let n = 0; n < N; n++) {
   const today = E.addDays('2026-01-04', n * 7 + (n * 3) % 5), wx = weather(days, today), data = lawn(n, today);
   addClippings(data, wx, today, n);
   if (n % 3 === 1 && data.zones.length) Object.assign(data, E.setZoneArea(data, E.zoneList(data)[0].id, 90, n % 2 === 0)); // logs made before the zone changed size
   addMarks(data, wx, today, n);
-  const name = String(n).padStart(2, '0');
+  const name = String(n).padStart(String(N - 1).length, '0');
   fs.writeFileSync(`${dir}/${name}.json`, JSON.stringify({ today, data, wx }));
   fs.writeFileSync(`${dir}/${name}.txt`, `${answers(data, wx, today, n).join('\n')}\n`);
 }

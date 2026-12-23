@@ -68,9 +68,11 @@ class SyncTest {
         val m = Records.merge(lawn, listOf(row("settings/main", cloud)), s, "2026-12-20T00:00:00Z", first = false, upgraded = true, syncedSettings = old)
         assertEquals(32.0, m.data.settings.pgrHeatC, 0.0)
         assertTrue(Records.changes(m.data, m.snap, false).isEmpty())
-        // Edited here since: ours wins.
+        // Edited here since: our change stays and the account's new setting still comes down.
         val mine = lawn.copy(settings = lawn.settings.copy(latitude = -34.0))
-        assertEquals(35.0, Records.merge(mine, listOf(row("settings/main", cloud)), s, null, false, true, old).data.settings.pgrHeatC, 0.0)
+        val both = Records.merge(mine, listOf(row("settings/main", cloud)), s, "2026-12-20T00:00:00Z", false, true, old)
+        assertEquals(32.0, both.data.settings.pgrHeatC, 0.0); assertEquals(-34.0, both.data.settings.latitude, 0.0)
+        assertEquals(setOf("settings/main"), Records.changes(both.data, both.snap, false).keys)
     }
 
     @Test fun movedAndRemovedJobsSyncAndUndo() {

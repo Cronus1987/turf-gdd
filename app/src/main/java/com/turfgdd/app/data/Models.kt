@@ -157,8 +157,11 @@ data class Product(
 /** True for a copy of a library product whose rate is still the brand's website rate. */
 val Product.rateFromWebsite: Boolean get() = libraryId != 0L && rate == libraryRate && rateUnit == libraryRateUnit
 
+/** Without what only makes sense on a user's own copy: where it came from and the stock in their shed. */
+fun Product.shared(): Product = copy(libraryId = 0, libraryRate = 0.0, libraryRateUnit = "", stockTracked = false, stockQty = 0.0, stockDate = "", stockAt = 0, lowStockAt = 0.0)
+
 /** A private, editable copy of a shared library product. */
-fun Product.copyOfLibrary(): Product = copy(id = newId(), libraryId = id, libraryRate = rate, libraryRateUnit = rateUnit)
+fun Product.copyOfLibrary(): Product = shared().copy(id = newId(), libraryId = id, libraryRate = rate, libraryRateUnit = rateUnit)
 
 /**
  * Library products this user sees: not ones they already have (same id, which is how the owner's own products

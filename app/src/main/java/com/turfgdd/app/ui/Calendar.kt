@@ -75,6 +75,7 @@ private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine, da
         add(j.date, CalEvent(if (j.kind == com.turfgdd.app.gdd.JobKind.MOW) cMow else cWater, j.text, true, zone = due(j.zones)))
     }
     // Season planner: items still to do (with Log it), and the PGR window opening and closing.
+    val view = com.turfgdd.app.gdd.planView(all, data, zoneId)
     data.plan.forEach { p ->
         val k = com.turfgdd.app.gdd.PlanKind.of(p.kind)
         if (k == com.turfgdd.app.gdd.PlanKind.PGR) {
@@ -84,7 +85,7 @@ private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine, da
             val due = engine.planDate(p).date
             val on = dates["plan-${p.id}"]
             val d = if (on != null) on.date else due // no date = removed on the Today card
-            if (d != null && com.turfgdd.app.gdd.matchEntry(p, data.inputs, due) == null)
+            if (d != null && com.turfgdd.app.gdd.matchEntry(p, view.inputs, due, view.ids) == null)
                 add(d, CalEvent(cInput, "Planned: ${k.label.lowercase()}" + (p.product.ifBlank { null }?.let { " ($it)" } ?: ""), true, zone = zt(p.zoneId), plan = p))
         }
     }

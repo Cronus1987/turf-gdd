@@ -61,7 +61,7 @@ fun EntryDialog(title: String, canSave: Boolean, onSave: () -> Unit, onDismiss: 
     )
 }
 
-internal fun String.d() = replace(',', '.').toDoubleOrNull()
+internal fun String.d() = parseNum(this)
 
 @Composable
 fun ZoneField(all: AppData, zoneId: Long, onChange: (Long) -> Unit) {
@@ -132,7 +132,7 @@ fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Doub
         onSave = {
             // One log per zone when the zones have their own catcher fill.
             onSave(com.turfgdd.app.gdd.Clip.mowsFrom(MowEntry(initial?.id ?: newId(), date.toString(), h!!, clippings, notes.trim(), zoneId, photos),
-                if (job || filled) each else listOf(zoneId), if (ask) fills else emptyMap(), initial?.catcherL ?: all.settings.catcherL))
+                if (job || filled) each else listOf(zoneId), if (ask) fills else emptyMap(), initial?.catcherL ?: all.settings.catcherL, newId()))
         }, onDismiss = onDismiss) {
         DateField("Date mowed", date, { date = it })
         if (zones.size > 1 && zoneId == zone) JobZones(all, zones) { zoneId = ALL_ZONES }
@@ -270,7 +270,7 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
         }, onDismiss = onDismiss) {
         fun fillFrom(p: Product) {
             productId = p.id; product = p.name; form = p.form; category = InputCategory.of(p.category)
-            if (p.rate > 0) rate = num(p.rate, 3)
+            rate = if (p.rate > 0) num(p.rate, 3) else "" // never the last product's rate
             unit = p.rateUnit; npk = p.npk; mode = p.reminderMode; interval = p.intervalDays.takeIf { it > 0 }?.toString() ?: ""
         }
         if (choices.isNotEmpty()) {

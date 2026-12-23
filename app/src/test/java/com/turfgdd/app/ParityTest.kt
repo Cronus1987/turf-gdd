@@ -55,13 +55,13 @@ class ParityTest {
         p("allDues", dues.map { "${it.entry.id}:${it.date}:${it.zones.joinToString("+")}" }.sorted())
         e.nBudget(view).let { p("allN", listOf(f(it.applied), f(it.expectedByNow))) }
         val (up, rest) = mergeUpcoming(dues, e.planDues(data))
-        p("upcoming", up.map { "${it.due.entry.id}>${s(it.plan?.item?.id)}" }.sorted() + rest.map { "p${it.item.id}" }.sorted())
+        p("upcoming", up.map { "${it.due.entry.id}>${s(it.plan?.item?.id)}" }.sorted() + rest.map { "p${it.item.id}:${it.zones.joinToString("+")}" }.sorted())
         p("soil", e.soilTiming(-32.25)?.let { "${it.title}|${it.body}" } ?: "null")
         p("disease", Diseases.risk(data, wx, today).map { r -> r.disease.id + r.days.joinToString(",") { it.level.name } })
         p("diseaseAlerts", Diseases.alerts(data, wx, today).map { it.key })
         p("shed", shedList(data).map { (q, i) -> "${q.id}${i.status.name}${f(i.left)}${f(i.warnAt)}" })
         p("low", runningLow(data, dues.map { it.entry }).map { "${it.product.id}${f(it.need)}" }.sorted())
-        p("plan", e.planDues(data).map { "${it.item.id}${it.date}" })
+        p("plan", e.planDues(data).map { "${it.item.id}${it.date}:${it.zones.joinToString("+")}" } + data.plan.map { x -> "${x.id}>" + s(planView(data, view, ALL_ZONES).let { v -> matchEntry(x, v.inputs, e.planDate(x).date, v.ids) }?.id) })
         val jobs = Today.jobs(data, wx, now)
         fun line(j: Job) = listOf(j.kind.name.lowercase(), j.keys.joinToString("+"), j.date, j.title, j.detail, j.zones.joinToString("+"), j.moved, j.held, j.why,
             if (j.kind == JobKind.WARN) "" else j.log.run { "$zoneId:${zones.joinToString("+")}:${s(entry?.id)}:${s(item?.id)}" }).joinToString("|")

@@ -1,5 +1,5 @@
 // Guided setup: when it shows, what it starts with and what its answers change. Same rules as gdd/Setup.kt on the phone.
-import { DEFAULT_ZONE_ID, ALL_ZONES, zoneList, multiZone, zoneModel, presetOf, coolSeason, mowProfile, targetHeight, stampAreas, setZoneArea, totalArea, newId, num } from './engine.js';
+import { DEFAULT_ZONE_ID, ALL_ZONES, zoneList, multiZone, zoneModel, presetOf, coolSeason, mowProfile, targetHeight, stampAreas, setZoneArea, totalArea, newId, num, parseNum } from './engine.js';
 import { isDefaultSettings, sharedSettings } from './records.js';
 
 /**
@@ -61,7 +61,7 @@ export function setupDraft(d) {
   };
 }
 
-const n = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(x) && x > 0 ? x : 0; };
+const n = v => { const x = parseNum(v ?? ''); return x > 0 ? x : 0; };
 
 /** What is missing on a step, or '' when it's fine to go on. */
 export function setupNeeds(step, x, today) {

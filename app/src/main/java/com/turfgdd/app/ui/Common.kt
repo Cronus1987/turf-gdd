@@ -31,9 +31,16 @@ fun LocalDate.pretty(): String = format(if (year == LocalDate.now().year) dayFmt
 
 fun num(v: Double, maxDp: Int = 2): String {
     if (v == Math.floor(v) && !v.isInfinite()) return v.toLong().toString()
-    val s = "%.${maxDp}f".format(v)
+    val s = "%.${maxDp}f".format(java.util.Locale.US, v) // a decimal point whatever the phone's language, because [parseNum] reads it back
     // Only trim zeros after a decimal point, or 30 becomes "3" and 20 becomes "2".
-    return if ('.' in s || ',' in s) s.trimEnd('0').trimEnd('.', ',') else s
+    return (if ('.' in s) s.trimEnd('0').trimEnd('.') else s).let { if (it == "-0") "0" else it }
+}
+
+private val thousands = Regex("""[1-9]\d{0,2}(,\d{3})+(\.\d+)?""")
+/** A number someone typed: a comma is a decimal point, unless it groups thousands (1,200). Null when it isn't a number. */
+fun parseNum(s: String): Double? {
+    val t = s.trim()
+    return (if (thousands.matches(t)) t.replace(",", "") else t.replace(',', '.')).toDoubleOrNull()?.takeIf { it.isFinite() }
 }
 
 fun relDays(d: LocalDate, today: LocalDate = LocalDate.now()): String {
@@ -188,10 +195,10 @@ fun NumberField(
     label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
     suffix: String? = null, supporting: String? = null, decimal: Boolean = true,
 ) {
-    val bad = value.isNotBlank() && value.replace(',', '.').toDoubleOrNull() == null
+    val bad = value.isNotBlank() && parseNum(value) == null
     OutlinedTextField(
         value = value,
-        onValueChange = { onChange(it.replace(',', '.')) },
+        onValueChange = onChange,
         label = { Text(label) },
         singleLine = true,
         isError = bad,

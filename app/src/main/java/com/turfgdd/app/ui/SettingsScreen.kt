@@ -548,20 +548,20 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
         var name by remember(z) { mutableStateOf(z.name) }
         var area by remember(z) { mutableStateOf(num(z.areaM2)) }
         var past by remember(z) { mutableStateOf(false) }
-        val a = area.toDoubleOrNull()
+        val a = area.d()
         // null = lawn default
         var grass by remember(z) { mutableStateOf(if (z.ownModel) ModelPreset.of(z.modelPreset) else null) }
         val own = z.applyTo(s)
         var zBase by remember(z) { mutableStateOf(num(own.baseTempC)) }
         var zInt by remember(z) { mutableStateOf(num(own.reapplyGdd)) }
-        val zb = zBase.toDoubleOrNull()?.takeIf { it in -5.0..20.0 }
-        val zi = zInt.toDoubleOrNull()?.takeIf { it in 20.0..2000.0 }
+        val zb = zBase.d()?.takeIf { it in -5.0..20.0 }
+        val zi = zInt.d()?.takeIf { it in 20.0..2000.0 }
         val customOk = grass != ModelPreset.CUSTOM || (zb != null && zi != null)
         var soil by remember(z) { mutableStateOf(Soil.of(z.soil)) }
         var rate by remember(z) { mutableStateOf(if (z.sprinklerMmHr > 0) num(z.sprinklerMmHr) else "") }
         var days by remember(z) { mutableStateOf(z.waterDays) }
         var zMow by remember(z) { mutableStateOf(z.mowHeightMm?.let { num(it) } ?: "") }
-        val zm = zMow.trim().let { t -> if (t.isEmpty()) null else t.toDoubleOrNull()?.takeIf { it in 1.0..200.0 } }
+        val zm = zMow.trim().let { t -> if (t.isEmpty()) null else t.d()?.takeIf { it in 1.0..200.0 } }
         val mowOk = zMow.isBlank() || zm != null
         AlertDialog(
             onDismissRequest = { editZone = null },
@@ -611,7 +611,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
                         modelPreset = g?.id ?: "",
                         baseTempC = when { g == null -> null; g == ModelPreset.CUSTOM -> zb; else -> g.base },
                         reapplyGdd = when { g == null -> null; g == ModelPreset.CUSTOM -> zi; else -> g.threshold },
-                        soil = soil.id, sprinklerMmHr = rate.toDoubleOrNull()?.takeIf { r -> r > 0 } ?: 0.0, waterDays = days.sorted(),
+                        soil = soil.id, sprinklerMmHr = rate.d()?.takeIf { r -> r > 0 } ?: 0.0, waterDays = days.sorted(),
                         mowHeightMm = zm,
                     ) }
                     Repo.update { d ->

@@ -9,6 +9,7 @@ import { rowsToProducts, readCsv } from '../js/importer.js';
 import { toCsv, productRows } from '../js/csv.js';
 import { reportModel, layoutReport, defaultOptions, toPdf, textWidth } from '../js/report.js';
 import { parseNum, refilled } from '../js/ui.js';
+import { setupDraft, applySetup } from '../js/setupplan.js';
 
 const TODAY = '2026-12-23';
 const zones = [1, 2, 3].map(id => ({ id, name: ['Front', 'Back', 'Side'][id - 1], areaM2: 50 }));
@@ -102,3 +103,7 @@ test('the water used by a zone comes from its area when it was watered', () => {
   assert.ok(Math.abs(R.perZone[0].irrKl - 5 / 3) < 1e-9);
 });
 test('small negative numbers do not print as minus nothing', () => { assert.equal(E.num(-0.004, 2), '0'); assert.equal(E.num(-0.3, 0), '0'); });
+test('a size typed as 1,200 in the setup is not 1.2 m²', () => {
+  const x = setupDraft(E.emptyData()); x.areas[0] = { ...x.areas[0], name: 'Front', g: 'couch_220', m: '1,200' };
+  assert.equal(E.zoneList(applySetup(E.emptyData(), x))[0].areaM2, 1200);
+});
