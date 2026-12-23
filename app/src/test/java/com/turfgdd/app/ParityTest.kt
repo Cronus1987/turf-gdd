@@ -68,6 +68,8 @@ class ParityTest {
         for (j in jobs.today) p("today", line(j))
         for (j in jobs.next) p("next", line(j))
         p("paused", "${jobs.paused}")
+        for (id in listOf(null, data.zoneList()[0].id)) for (j in calendarJobs(jobs, id)) p("calendar", listOf(j.kind.name.lowercase(), j.date, j.text, dueZones(data, j.zones)))
+        p("byDay", groupLogs(data.inputs, { it.date }, { it.product }).map { g -> "${g.date}:${g.items.joinToString("+") { it.id.toString() }}" })
         for (j in jobs.today.filter { it.kind != JobKind.WARN }.take(3)) p("move", Today.moveOptions(data, wx, j, now).joinToString(";") { "${it.date}/${it.note}/${it.best}" })
         for (seen in listOf(emptySet(), setOf("heat-${today.plusDays(1)}"))) p("summary", Today.summary(data, wx, seen, now)?.let { "${it.title}|${it.body}|${it.keys.joinToString("+")}" } ?: "none")
         p("dates", on.map { (k, x) -> "$k:${x.date}:${x.moved}:${x.skipped}:${x.due?.date ?: ""}" }.sorted())

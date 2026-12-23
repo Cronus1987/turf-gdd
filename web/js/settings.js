@@ -1,6 +1,7 @@
-import { html, useState, useEffect, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, Modal, toast } from './ui.js';
+import { html, useState, useEffect, useWide, Unfolded, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, Modal, toast } from './ui.js';
 import { newId, removeZone, setZoneArea, stampAreas, nSeasonMonth, plannerMonth, num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel, mowProfile, mowRangeText, DISEASES, DEFAULT_DOLLAR_SPOT_PCT } from './engine.js';
-import { state, update, replaceData } from './store.js';
+import { state, update, replaceData, today } from './store.js';
+import { backupName, isBackup } from './logview.js';
 import { signOut, syncNow, changeEmail, setNewPassword, confirmPassword, deleteAccount, sb, reloadLibrary } from './sync.js';
 import { publishLibrary } from './library.js';
 import { pushSupported, enablePush, disablePush, currentSubscription, requestServer, lastRun, isIos, isStandalone } from './push.js';
@@ -65,9 +66,9 @@ function AccountDialog({ title, okText, danger, canOk, onOk, onClose, children }
     setBusy(true); setErr(null);
     try { await onOk(); onClose(); } catch (e) { setErr(e.message || String(e)); setBusy(false); }
   };
-  return html`<${Modal} title=${title} onClose=${() => { if (!busy) onClose(); }} actions=${html`
+  return html`<${Modal} title=${title} keep onClose=${onClose} actions=${html`
     <button class="btn text" disabled=${busy} onClick=${onClose}>Cancel</button>
-    <button class="btn text" style=${danger ? 'color:var(--danger)' : ''} disabled=${busy || !canOk} onClick=${ok}>${busy ? 'Working…' : okText}</button>`}>
+    <button class=${danger ? 'btn danger' : 'btn save'} disabled=${busy || !canOk} onClick=${ok}>${busy ? 'Working…' : okText}</button>`}>
     <div class="col">${children}${err && html`<div class="small" style="color:var(--danger)">${err}</div>`}</div><//>`;
 }
 
@@ -207,21 +208,24 @@ export function SettingsScreen({ data, onLocationChanged, onSetup }) {
   const [zone, setZone] = useState(null);
   const [pending, setPending] = useState(null);
   const [delZone, setDelZone] = useState(null);
+  const wide = useWide();
+  const [open, setOpen] = useState(null); // wide screens: the part shown on the right
   const times = [...Array(40).keys()].map(i => (i + 8) * 30);
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `turf-pilot-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = backupName(today()); a.click();
   };
   const importJson = e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    f.text().then(t => { try { const d = JSON.parse(t); if (!d.settings) throw new Error(); setPending(d); } catch (_) { toast("That isn't a Turf Pilot .json backup"); } });
+    f.text().then(t => { try { const d = JSON.parse(t); if (!isBackup(d)) throw new Error(); setPending(d); } catch (_) { toast("That isn't a Turf Pilot .json backup"); } });
   };
-  return html`<div class="grid two masonry">
-    ${state.session && html`<${SyncCard} />`}
-    ${state.session && html`<${LibraryCard} />`}
-    <button class="rp-entry" style="margin:0 0 12px" onClick=${onSetup}><${Icon} name="sprout" /><div class="grow">Guided setup<div class="small">Go through location, grass, soil and reminders again</div></div><${Icon} name="chevron-right" /></button>
-    <${PushCard} s=${s} />
-    <${LocationCard} s=${s} onLocationChanged=${onLocationChanged} />
+  const guided = html`<button class="rp-entry" onClick=${onSetup}><${Icon} name="sprout" /><div class="grow">Guided setup<div class="small">Go through location, grass, soil and reminders again</div></div><${Icon} name="chevron-right" /></button>`;
+  // Each part has its own title and icon. The ones that are their own component carry a copy for the list on wide screens.
+  const parts = html`
+    ${state.session && html`<${SyncCard} title="Account & sync" icon="cloud" summary=${state.session.user.email} />`}
+    ${state.session && html`<${LibraryCard} title="Shared product library" icon="users" summary="Products everyone can pick" />`}
+    <${PushCard} s=${s} title="Notifications" icon="bell" summary=${`Summary at ${fmtMin(s.notifyHour * 60)}`} />
+    <${LocationCard} s=${s} onLocationChanged=${onLocationChanged} title="Location" icon="map-pin" summary=${s.locationName} />
     <${Card} title="GDD model" fold="set-model" folded summary=${`${preset.short}, reapply at ${num(s.reapplyGdd)} GDD`} icon="flask-conical">
       ${multiZone(data) && html`<p class="small muted">This is the lawn default. Give a zone its own grass under Lawn zones.</p>`}
       <${Select} label="Grass type" options=${MODEL_PRESETS} value=${preset} display=${p => p.label}
@@ -235,8 +239,8 @@ export function SettingsScreen({ data, onLocationChanged, onSetup }) {
     <${Card} title="Lawn zones" fold="set-zones" folded summary=${zoneList(data).map(z => z.name).join(', ')} icon="layers" action=${html`<button class="btn text" onClick=${() => setZone({ id: 0, name: '', areaM2: 50 })}>Add</button>`}>
       <p class="small muted">Split your lawn into zones (e.g. front and back) if you treat them differently. Each zone has its own area, grass type, PGR cycle, watering plan and logs. Entries logged to "All zones" count for every zone.</p>
       ${zoneList(data).map(z => html`<div class="list-item"><div class="grow"><div>${z.name}</div><div class="small muted">${num(z.areaM2)} m²${multiZone(data) ? ' · ' + zoneGrassLabel(z, s) : ''} · ${soilOf(z.soil).label} soil${z.sprinklerMmHr > 0 ? ` · ${num(z.sprinklerMmHr, 1)} mm/h` : ''}</div></div>
-        <button class="iconbtn" onClick=${() => setZone(z)}><${Icon} name="pencil" /></button>
-        ${zoneList(data).length > 1 && html`<button class="iconbtn" aria-label="Delete zone" onClick=${() => setDelZone(z)}><${Icon} name="trash-2" /></button>`}</div>`)}
+        <button class="iconbtn" aria-label=${`Edit ${z.name}`} onClick=${() => setZone(z)}><${Icon} name="pencil" /></button>
+        ${zoneList(data).length > 1 && html`<button class="iconbtn" aria-label=${`Delete ${z.name}`} onClick=${() => setDelZone(z)}><${Icon} name="trash-2" /></button>`}</div>`)}
     <//>
     <${Card} title="Nitrogen budget" fold="set-nitrogen" folded summary=${`${num(s.nTargetKgPer100m2 > 0 ? s.nTargetKgPer100m2 : DEFAULT_N_TARGET)} kg N/100 m² a year`} icon="leaf">
       <${SettingNumber} label="Yearly target" value=${s.nTargetKgPer100m2} suffix="kg N / 100 m²" min=${0} max=${10}
@@ -298,7 +302,8 @@ export function SettingsScreen({ data, onLocationChanged, onSetup }) {
       <div class="col small"><a href="https://etd.auburn.edu/handle/10415/6777" target="_blank" rel="noopener">Auburn University GDD study</a>
         <a href="https://issuu.com/leadingedgepubs/docs/ms-turfgrass-2019-winter/s/10319291" target="_blank" rel="noopener">Parkes & Reasor article</a>
         <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com (CC BY 4.0)</a></div>
-    <//>
+    <//>`.filter(Boolean);
+  const dialogs = html`
     ${zone && html`<${ZoneDialog} zone=${zone} lawn=${s} showGrass=${multiZone(data) || !zone.id} onClose=${() => setZone(null)} onSave=${(z, past) => {
       update(d => {
         const list = zoneList(d).length && d.zones.some(x => !x.removed) ? d.zones : [...d.zones, ...zoneList(d)];
@@ -309,7 +314,12 @@ export function SettingsScreen({ data, onLocationChanged, onSetup }) {
     ${delZone && html`<${Confirm} title=${`Delete ${delZone.name}?`} okText="Delete" text="Its logs stay in your history under All areas, but no longer count for your other zones. Anything planned just for this zone is deleted."
       onOk=${() => update(d => removeZone(d, delZone.id))} onClose=${() => setDelZone(null)} />`}
     ${pending && html`<${Confirm} title="Restore backup?" text=${restoreText(data, pending, !!state.session)} okText="Restore"
-      onOk=${() => { update(() => normalise(pending)); toast('Backup restored'); }} onClose=${() => setPending(null)} />`}
-  </div>`;
+      onOk=${() => { update(() => normalise(pending)); toast('Backup restored'); }} onClose=${() => setPending(null)} />`}`;
+  if (!wide) return html`<div class="grid two masonry">${parts[0] && state.session && parts.splice(0, 2)}${guided}${parts}${dialogs}</div>`;
+  const cur = parts.find(p => p.props.title === open) || parts[0];
+  return html`<div class="split settings">
+    <div class="set-list">${guided}<div class="card">${parts.map(p => html`<button class=${'set-item' + (p === cur ? ' on' : '')} aria-current=${p === cur ? 'true' : null} onClick=${() => { setOpen(p.props.title); window.scrollTo(0, 0); }}>
+      <${Icon} name=${p.props.icon} /><span class="grow"><span class="strong">${p.props.title}</span><span class="small muted">${p.props.summary}</span></span><${Icon} name="chevron-right" /></button>`)}</div></div>
+    <div class="set-open" key=${cur.props.title}><${Unfolded.Provider} value=${true}>${cur}<//></div>${dialogs}</div>`;
 }
 export { replaceData };

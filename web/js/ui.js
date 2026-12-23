@@ -1,10 +1,20 @@
 // Shared UI building blocks (Preact + htm, no build step).
-import { html, useState, useEffect, useRef, useMemo } from '../vendor/preact-htm.mjs';
+import { html, useState, useEffect, useRef, useMemo, useContext, createContext } from '../vendor/preact-htm.mjs';
 import { ICONS } from './icons.js';
 import { photoUrl, addPhoto } from './store.js';
 import { num } from './engine.js';
 
 export { html, useState, useEffect, useRef, useMemo };
+
+/** Whether the screen is wide enough for a side menu and two columns (an iPad held sideways or bigger). */
+export const WIDE = '(min-width: 1000px)';
+export function useWide() {
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
+  useEffect(() => { const m = window.matchMedia(WIDE), f = () => setWide(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  return wide;
+}
+/** Inside this, cards that fold show open and without the arrow: Settings on a wide screen shows one at a time. */
+export const Unfolded = createContext(false);
 
 export function Icon({ name, style }) {
   return html`<span class="icon" style=${style} dangerouslySetInnerHTML=${{ __html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>` }}></span>`;
@@ -21,6 +31,7 @@ function saveFold(key, open) { folds = { ...readFolds(), [key]: open }; try { lo
  * `folded` = starts folded.
  */
 export function Card({ title, icon, action, cls = '', children, style, fold, folded, summary, summaryColor }) {
+  if (useContext(Unfolded)) fold = null;
   const [open, setOpen] = useState(() => !fold || (readFolds()[fold] ?? !folded));
   if (!fold) return html`<section class=${'card ' + cls} style=${style}>
     ${title && html`<h3>${icon && html`<${Icon} name=${icon} />`}<span>${title}</span>${action && html`<span class="act">${action}</span>`}</h3>`}
@@ -63,10 +74,28 @@ export function Toaster() {
     && html`<button onClick=${() => { msg.action.run(); setMsg(null); }}>${msg.action.label}</button>`}</div>` : null;
 }
 
-export function Modal({ title, onClose, children, actions }) {
-  useEffect(() => { document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = ''; }; }, []);
-  return html`<div class="modal-bg" onClick=${e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div class="modal" role="dialog">
+const dialogs = []; // open ones, the last on top
+/** A dialog. `keep` = a form: only its buttons close it, so a stray tap or the Escape key can't lose what was typed. */
+export function Modal({ title, onClose, children, actions, keep }) {
+  const box = useRef(), close = useRef(); close.current = keep ? null : onClose;
+  useEffect(() => {
+    const me = {}, from = document.activeElement; dialogs.push(me);
+    document.body.style.overflow = 'hidden'; box.current.focus({ preventScroll: true });
+    const key = e => {
+      if (dialogs[dialogs.length - 1] !== me) return;
+      if (e.key === 'Escape' && close.current) close.current();
+      if (e.key !== 'Tab') return; // stay inside the dialog
+      const f = [...box.current.querySelectorAll('button, input, select, textarea, a[href]')].filter(x => !x.disabled && x.offsetParent);
+      const at = document.activeElement, first = f[0], last = f[f.length - 1];
+      if (first && e.shiftKey && (at === first || at === box.current || !box.current.contains(at))) { e.preventDefault(); last.focus(); }
+      else if (first && !e.shiftKey && (at === last || !box.current.contains(at))) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('keydown', key); dialogs.splice(dialogs.indexOf(me), 1); if (!dialogs.length) document.body.style.overflow = '';
+      if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); };
+  }, []);
+  return html`<div class="modal-bg" onClick=${e => { if (e.target === e.currentTarget && !keep) onClose(); }}>
+    <div class="modal" role="dialog" aria-modal="true" aria-label=${title} tabindex="-1" ref=${box}>
       <div class="hd">${title}</div>
       <div class="bd">${children}</div>
       <div class="ft">${actions || html`<button class="btn text" onClick=${onClose}>Close</button>`}</div>
@@ -74,9 +103,9 @@ export function Modal({ title, onClose, children, actions }) {
 }
 
 export function EntryDialog({ title, canSave, onSave, onClose, children }) {
-  return html`<${Modal} title=${title} onClose=${onClose} actions=${html`
+  return html`<${Modal} title=${title} onClose=${onClose} keep actions=${html`
     <button class="btn text" onClick=${onClose}>Cancel</button>
-    <button class="btn text" disabled=${!canSave} onClick=${onSave}>Save</button>`}>${children}<//>`;
+    <button class="btn save" disabled=${!canSave} onClick=${onSave}>Save</button>`}>${children}<//>`;
 }
 
 export function Confirm({ title, text, okText = 'Delete', onOk, onClose }) {
@@ -112,7 +141,7 @@ export function Select({ label, options, value, display = String, onChange }) {
     </select></label>`;
 }
 export function Segments({ options, value, onChange, labels = x => x }) {
-  return html`<div class="seg">${options.map(o => html`<button class=${o === value ? 'on' : ''} onClick=${() => onChange(o)}>${labels(o)}</button>`)}</div>`;
+  return html`<div class="seg">${options.map(o => html`<button class=${o === value ? 'on' : ''} aria-pressed=${o === value} onClick=${() => onChange(o)}>${labels(o)}</button>`)}</div>`;
 }
 export function Switch({ title, sub, checked, onChange }) {
   return html`<label class="switch"><div class="grow"><div>${title}</div>${sub && html`<div class="small muted">${sub}</div>`}</div>
@@ -137,13 +166,13 @@ export function Photo({ name, size, onOpen }) {
   const [u, setU] = useState(null);
   useEffect(() => { let live = true; photoUrl(name).then(x => { if (live) setU(x); }); return () => { live = false; }; }, [name]);
   const st = size ? { width: size + 'px', height: size + 'px' } : null;
-  return u ? html`<img src=${u} style=${st} onClick=${e => { e.stopPropagation(); onOpen && onOpen(u); }} />` : html`<div class="ph" style=${st}></div>`;
+  return u ? html`<img src=${u} alt="Photo from this log" style=${st} onClick=${e => { e.stopPropagation(); onOpen && onOpen(u); }} />` : html`<div class="ph" style=${st}></div>`;
 }
 let viewerSet = null;
 export function PhotoViewer() {
   const [u, setU] = useState(null);
   useEffect(() => { viewerSet = setU; }, []);
-  return u ? html`<div class="viewer" onClick=${() => setU(null)}><img src=${u} /><button class="iconbtn"><${Icon} name="x" /></button></div>` : null;
+  return u ? html`<div class="viewer" onClick=${() => setU(null)}><img src=${u} alt="" /><button class="iconbtn" aria-label="Close photo"><${Icon} name="x" /></button></div>` : null;
 }
 export function PhotoStrip({ photos, size }) {
   if (!photos || !photos.length) return null;
@@ -162,8 +191,8 @@ export function PhotoEditor({ photos, onChange }) {
   };
   return html`<div><div class="label muted">Photos</div><div class="photos">
     ${photos.map(p => html`<div class="wrap" key=${p}><${Photo} name=${p} onOpen=${u => viewerSet && viewerSet(u)} />
-      <button class="rm" onClick=${() => onChange(photos.filter(x => x !== p))}>✕</button></div>`)}
-    <button class="ph add" onClick=${() => ref.current.click()}>${busy ? html`<div class="spin"></div>` : html`<${Icon} name="camera" />`}</button>
+      <button class="rm" aria-label="Remove photo" onClick=${() => onChange(photos.filter(x => x !== p))}>✕</button></div>`)}
+    <button class="ph add" aria-label="Add photos" onClick=${() => ref.current.click()}>${busy ? html`<div class="spin"></div>` : html`<${Icon} name="camera" />`}</button>
     <input ref=${ref} type="file" accept="image/*" multiple style="display:none" onChange=${pick} />
   </div></div>`;
 }

@@ -287,9 +287,9 @@ export function ZoneDialog({ zone, lawn, showGrass = true, onSave, onClose }) {
   const save = () => onSave({ ...zone, name: name.trim(), areaM2: a, modelPreset: grass ? grass.id : '',
     baseTempC: !grass ? null : custom ? zb : grass.base, reapplyGdd: !grass ? null : custom ? zi : grass.threshold, mowHeightMm: zm,
     soil: soil.id, sprinklerMmHr: r > 0 ? r : 0, waterDays: [...days].sort() }, past);
-  return html`<${Modal} title=${zone.id ? 'Edit zone' : 'Add zone'} onClose=${onClose} actions=${html`
+  return html`<${Modal} title=${zone.id ? 'Edit zone' : 'Add zone'} keep onClose=${onClose} actions=${html`
     <button class="btn text" onClick=${onClose}>Cancel</button>
-    <button class="btn text" disabled=${!name.trim() || !(a > 0) || !customOk || !mowOk} onClick=${save}>Save</button>`}>
+    <button class="btn save" disabled=${!name.trim() || !(a > 0) || !customOk || !mowOk} onClick=${save}>Save</button>`}>
     <${TextField} label="Name" value=${name} onInput=${setName} />
     <${NumberField} label="Area" value=${area} onInput=${setArea} suffix="m²" />
     ${zone.id > 0 && a > 0 && a !== zone.areaM2 && html`<label class="switch"><div class="grow">Correct past logs too<div class="tiny muted">On if the old area was wrong. Off if the zone changed size, so old logs keep the area and amounts they had.</div></div>

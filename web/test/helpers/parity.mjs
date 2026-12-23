@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import * as E from '../../js/engine.js';
 import * as I from '../../js/irrigation.js';
 import * as T from '../../js/today.js';
+import * as V from '../../js/logview.js';
 import * as C from '../../js/clippings.js';
 import * as S from '../../js/setupplan.js';
 import { clipLogs } from './clipseason.mjs';
@@ -65,6 +66,8 @@ export function answers(data, wx, today, n) {
   for (const j of jobs.today) p('today', line(j));
   for (const j of jobs.next) p('next', line(j));
   p('paused', jobs.paused);
+  for (const id of [null, E.zoneList(data)[0].id]) for (const j of V.calendarJobs(jobs, id)) p('calendar', [j.kind, j.date, j.text, V.dueZones(data, j.zones)]);
+  p('byDay', V.groupLogs(data.inputs, x => x.product).map(g => `${g.date}:${g.items.map(x => x.id).join('+')}`));
   for (const j of jobs.today.filter(x => x.kind !== 'warn').slice(0, 3)) p('move', T.moveOptions(data, wx, now, j).map(o => `${o.date}/${o.note}/${o.best}`).join(';'));
   for (const seen of [[], [`heat-${E.addDays(today, 1)}`]]) { const m = T.morningSummary(data, wx, now, new Set(seen)); p('summary', m ? `${m.title}|${m.body}|${m.keys.join('+')}` : 'none'); }
   p('dates', [...on].map(([k, x]) => `${k}:${x.date}:${x.moved}:${x.skipped}:${x.due ? x.due.date : ''}`).sort());

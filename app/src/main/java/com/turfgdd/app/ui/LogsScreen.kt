@@ -1,16 +1,24 @@
 package com.turfgdd.app.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.turfgdd.app.data.*
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.dues
+import com.turfgdd.app.gdd.groupLogs
 import com.turfgdd.app.gdd.clamp01
 import com.turfgdd.app.gdd.nBudget
 import com.turfgdd.app.gdd.mowPlan
@@ -27,7 +36,7 @@ import com.turfgdd.app.gdd.targetHeight
 data class EditTarget(val tab: Int, val id: Long?, val zone: Long? = null)
 
 @Composable
-fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit, onReport: () -> Unit = {}, onLogPlan: (PlanItem) -> Unit = {}) {
+fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit, onLogPlan: (PlanItem) -> Unit = {}, onDone: (String, () -> Unit) -> Unit = { _, _ -> }) {
     // logical ids: 0 Primo, 1 Mowing, 2 Inputs, 3 Water, 4 Products, 5 Calendar, 6 Planner
     val tabs = listOf(
         Triple(5, "Calendar", Icons.Filled.CalendarMonth), Triple(6, "Planner", Icons.Filled.Event), Triple(0, "PGR", Icons.Filled.Spa),
@@ -35,7 +44,20 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
         Triple(3, "Water", Icons.Filled.WaterDrop), Triple(4, "Products", Icons.Filled.Inventory2),
     )
     fun zl(id: Long) = if (all.showZoneNames) all.zoneName(id) else null
-    var toDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    val wide = wideLayout()
+    var picked by rememberSaveable(tab) { mutableStateOf<Long?>(null) } // wide screens: the log shown on the right
+    fun open(id: Long) { if (wide) picked = id else onEdit(EditTarget(tab, id)) }
+    fun deletePrimo(p: PrimoApp) { Repo.update { d -> d.copy(primo = d.primo.filter { it.id != p.id }) }
+        onDone("PGR log deleted") { Repo.update { d -> if (d.primo.any { it.id == p.id }) d else d.copy(primo = d.primo + p) } } }
+    fun deleteMow(m: MowEntry) { Repo.update { d -> d.copy(mows = d.mows.filter { it.id != m.id }) }
+        onDone("Mow deleted") { Repo.update { d -> if (d.mows.any { it.id == m.id }) d else d.copy(mows = d.mows + m) } } }
+    fun deleteInput(e: InputEntry) { Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != e.id }) }
+        onDone("${e.product} deleted") { Repo.update { d -> if (d.inputs.any { it.id == e.id }) d else d.copy(inputs = d.inputs + e) } } }
+    fun deleteWater(w: WaterEntry) { Repo.update { d -> d.copy(water = d.water.filter { it.id != w.id }) }
+        onDone("Irrigation log deleted") { Repo.update { d -> if (d.water.any { it.id == w.id }) d else d.copy(water = d.water + w) } } }
+    fun deleteProduct(p: Product) { Repo.update { d -> d.copy(products = d.products.filter { it.id != p.id }) }
+        onDone("${p.name} deleted") { Repo.update { d -> if (d.products.any { it.id == p.id }) d else d.copy(products = d.products + p) } } }
+    fun rain(date: String) = engine.day(date.toDate()).rain?.takeIf { it >= 0.5 }?.let { "${num(it, 0)} mm rain that day" }
     var pq by remember { mutableStateOf("") }
     val library by Cloud.library.collectAsStateWithLifecycle()
     var libView by remember { mutableStateOf<Product?>(null) }
@@ -55,43 +77,47 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
         else StocktakeDialog(p, com.turfgdd.app.gdd.stockOf(p, all), save) { stockEdit = null }
     }
     Column(Modifier.fillMaxSize()) {
-        ReportButton(onReport)
-        PrimaryScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0), edgePadding = 8.dp) {
+        PrimaryScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0), edgePadding = 8.dp, divider = {}) {
             tabs.forEach { (id, t, ic) ->
                 Tab(selected = tab == id, onClick = { onTab(id) }, text = { Text(t) }, icon = { Icon(ic, null) })
             }
         }
+        HorizontalDivider() // the row's own line stops at the last tab on a wide screen
         if (tab == 5) { CalendarView(data, all, zoneId, engine, onLogPlan); return@Column }
         if (tab == 6) { PlannerView(data, all, zoneId, engine, onLogPlan); return@Column }
         val dates = rememberJobDates(all)
-        Box(Modifier.fillMaxSize()) {
+        val listState = key(tab) { rememberLazyListState() }
+        // The log on the right of a wide screen: the picked one, or the newest.
+        val primo = data.primo.sortedByDescending { it.date }; val mows = data.mows.sortedByDescending { it.date }
+        val inputs = data.inputs.sortedByDescending { it.date }; val waters = data.water.sortedByDescending { it.date }
+        val gaps = remember(data, engine) { com.turfgdd.app.gdd.pgrIntervals(engine, data) }
+        val active = dates.dues(engine.activeDues(data)).associateBy { it.due.entry.id }
+        val products = if (tab == 4) searchProducts(all.products, pq) else emptyList()
+        val ids = when (tab) { 0 -> primo.map { it.id }; 1 -> mows.map { it.id }; 2 -> inputs.map { it.id }; 4 -> products.map { it.id }; else -> waters.map { it.id } }
+        val shown = if (!wide) null else picked?.takeIf { it in ids } ?: ids.firstOrNull()
+        Row(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxHeight()) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 160.dp),
+                state = listState,
+                contentPadding = PaddingValues(16.dp, 12.dp, if (shown == null) 16.dp else 8.dp, if (sideMenu()) 96.dp else 160.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 when (tab) {
                     0 -> {
-                        val list = data.primo.sortedByDescending { it.date }
-                        if (list.isEmpty()) item { EmptyState(Icons.Filled.Spa, "No applications yet", "Tap + to log your PGR application and rate.") }
+                        if (primo.isEmpty()) item { EmptyState(Icons.Filled.Spa, "No applications yet", "Tap + to log your PGR application and rate.") }
                         else {
-                            val gaps = com.turfgdd.app.gdd.pgrIntervals(engine, data)
                             item { PrimoSummary(data, engine, gaps) }
-                            items(list, key = { it.id }) { p ->
-                                LogCard(
-                                    Icons.Filled.Spa, p.date.toDate().pretty(),
-                                    "${num(p.rateMlPer100m2)} mL/100 m² over ${num(p.areaM2)} m² · ${num(p.rateMlPer100m2 * p.areaM2 / 100, 1)} mL product",
-                                    listOfNotNull(zl(p.zoneId), com.turfgdd.app.gdd.intervalNote(gaps.by[p.id]), p.notes.ifBlank { null }).joinToString("\n").ifBlank { null },
-                                    photos = p.photos,
-                                    onClick = { onEdit(EditTarget(0, p.id)) },
-                                    onDelete = { toDelete = "this application" to { Repo.update { d -> d.copy(primo = d.primo.filter { it.id != p.id }) } } },
-                                )
+                            items(groupLogs(primo, { it.date }), key = { it.key }) { g ->
+                                DayCard(Icons.Filled.Spa, g.date.toDate().pretty(), g.items.map { p ->
+                                    DayRow(p.id, zl(p.zoneId), "${num(p.rateMlPer100m2)} mL/100 m² over ${num(p.areaM2)} m² · ${num(p.rateMlPer100m2 * p.areaM2 / 100, 1)} mL product",
+                                        listOfNotNull(com.turfgdd.app.gdd.intervalNote(gaps.by[p.id]), p.notes.ifBlank { null }).joinToString("\n"), p.photos, { open(p.id) }, { deletePrimo(p) })
+                                }, shown)
                             }
                         }
                     }
                     1 -> {
-                        val list = data.mows.sortedByDescending { it.date }
-                        if (list.isEmpty()) item { EmptyState(Icons.Filled.ContentCut, "No mows logged", "Tap + to record when you mowed and the height of cut.") }
+                        if (mows.isEmpty()) item { EmptyState(Icons.Filled.ContentCut, "No mows logged", "Tap + to record when you mowed and the height of cut.") }
                         else {
                             item {
                                 val guide = if (data.allAreas || !engine.hasWeather) null else {
@@ -100,30 +126,20 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                                 }
                                 MowSummary(com.turfgdd.app.gdd.mowDays(data, engine.today), data.allAreas, guide)
                             }
-                            items(list, key = { it.id }) { m ->
-                                LogCard(
-                                    Icons.Filled.ContentCut, m.date.toDate().pretty(),
-                                    "${num(m.heightMm)} mm" + if (m.catcher != null) " · " + com.turfgdd.app.gdd.Clip.fillText(m.catcher) else if (m.clippingsCollected) " · clippings collected" else " · clippings returned",
-                                    listOfNotNull(zl(m.zoneId), m.notes.ifBlank { null }).joinToString(" · ").ifBlank { null },
-                                    photos = m.photos,
-                                    onClick = { onEdit(EditTarget(1, m.id)) },
-                                    onDelete = { toDelete = "this mow" to { Repo.update { d -> d.copy(mows = d.mows.filter { it.id != m.id }) } } },
-                                )
+                            items(groupLogs(mows, { it.date }), key = { it.key }) { g ->
+                                DayCard(Icons.Filled.ContentCut, g.date.toDate().pretty(), g.items.map { m ->
+                                    DayRow(m.id, zl(m.zoneId), "${num(m.heightMm)} mm · ${clippingsText(m)}", m.notes, m.photos, { open(m.id) }, { deleteMow(m) })
+                                }, shown)
                             }
                         }
                     }
                     2 -> {
-                        val list = data.inputs.sortedByDescending { it.date }
-                        if (list.isEmpty()) item { EmptyState(Icons.Filled.Science, "No inputs logged", "Tap + to log fertiliser, wetting agents, herbicides and amendments, with optional reminders.") }
-                        val active = dates.dues(engine.activeDues(data)).associateBy { it.due.entry.id }
-                        if (list.isNotEmpty()) item { InputSummary(data, all, library.items, engine) }
-                        items(list, key = { it.id }) { e ->
-                            val due = active[e.id]
-                            InputCard(e, due, engine, zl(e.zoneId), all, library.items,
-                                onClick = { onEdit(EditTarget(2, e.id)) },
-                                onDelete = { toDelete = "this entry" to { Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != e.id }) } } },
-                                onToggleDone = { Repo.update { d -> d.copy(inputs = d.inputs.map { if (it.id == e.id) it.copy(reminderDone = !it.reminderDone) else it }) } },
-                            )
+                        if (inputs.isEmpty()) item { EmptyState(Icons.Filled.Science, "No inputs logged", "Tap + to log fertiliser, wetting agents, herbicides and amendments, with optional reminders.") }
+                        else item { InputSummary(data, all, library.items, engine) }
+                        items(groupLogs(inputs, { it.date }, { it.product }), key = { it.key }) { g ->
+                            DayCard(if (g.items[0].form == InputForm.LIQUID) Icons.Filled.Opacity else Icons.Filled.Grain, g.items[0].product, g.items.map { e ->
+                                DayRow(e.id, zl(e.zoneId), "${num(e.rate, 3)} ${e.rateUnit} · ${e.form.lowercase()}", inputFacts(e, all, library.items), e.photos, { open(e.id) }, { deleteInput(e) })
+                            }, shown, sub = g.date.toDate().pretty(), bottom = { Reminders(g.items, active, all, engine) })
                         }
                     }
                     4 -> {
@@ -131,11 +147,11 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                         val only = shedOnly && shed.isNotEmpty()
                         val shared = if (only) emptyList() else visibleLibrary(all.products, library.items)
                         val list = if (only) searchProducts(shed.map { it.first }, pq).sortedBy { p -> shed.indexOfFirst { it.first.id == p.id } }
-                            else searchProducts(all.products, pq)
+                            else products
                         val libList = searchProducts(shared, pq)
                         val total = all.products.size + shared.size
                         if (total > 0) item(key = "product-search") {
-                            OutlinedTextField(pq, { pq = it }, placeholder = { Text("Search $total products") },
+                            OutlinedTextField(pq, { pq = it }, placeholder = { Text("Search $total product${if (total == 1) "" else "s"}") },
                                 leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         }
                         if (shed.isNotEmpty()) item(key = "shed-filter") {
@@ -170,28 +186,14 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                                     p.price.takeIf { it > 0 && p.packSize > 0 }?.let { "$${num(it, 2)} per ${num(p.packSize)} ${p.packUnit}" },
                                     data.inputs.count { it.productId == p.id }.takeIf { it > 0 }?.let { "Used $it time${if (it == 1) "" else "s"}" },
                                 ).joinToString(" · ").ifBlank { null },
-                                onClick = { onEdit(EditTarget(4, p.id)) },
-                                onDelete = { toDelete = "this product" to { Repo.update { d -> d.copy(products = d.products.filter { it.id != p.id }) } } },
+                                onClick = { open(p.id) },
+                                onDelete = if (wide) null else ({ deleteProduct(p) }),
+                                on = shown == p.id,
                                 tag = if (p.rateFromWebsite) "Check label" else null,
                                 stock = st?.status,
                                 bottom = {
-                                    Row(Modifier.padding(top = 6.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            if (st != null) stockLine(p, st) + if (all.settings.pgrProductId == p.id) " · PGR" else "" else "Stock not tracked",
-                                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
-                                            color = when (st?.status) {
-                                                com.turfgdd.app.gdd.StockStatus.OUT, com.turfgdd.app.gdd.StockStatus.LOW -> Palette.danger
-                                                null -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                else -> MaterialTheme.colorScheme.onSurface
-                                            },
-                                        )
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (st != null) AssistChip(onClick = { stockEdit = p to true }, label = { Text("Bought more") },
-                                            leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)) })
-                                        AssistChip(onClick = { stockEdit = p to false }, label = { Text(if (st != null) "Stocktake" else "Track stock") },
-                                            leadingIcon = { Icon(Icons.Filled.Inventory2, null, Modifier.size(18.dp)) })
-                                    }
+                                    StockText(p, st, all)
+                                    if (!wide) StockChips(st != null, { stockEdit = p to true }, { stockEdit = p to false })
                                 },
                             )
                         }
@@ -226,28 +228,97 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
                         }
                     }
                     else -> {
-                        val list = data.water.sortedByDescending { it.date }
-                        if (list.isEmpty()) item { EmptyState(Icons.Filled.WaterDrop, "No irrigation logged", "Log irrigation in mm so the water balance on the home screen is accurate. Rainfall is added automatically.") }
-                        items(list, key = { it.id }) { w ->
-                            val rain = engine.day(w.date.toDate()).rain
-                            LogCard(Icons.Filled.WaterDrop, w.date.toDate().pretty(), "${num(w.mm)} mm irrigation" + (rain?.takeIf { it >= 0.5 }?.let { " · ${num(it, 0)} mm rain that day" } ?: ""),
-                                listOfNotNull(zl(w.zoneId), w.notes.ifBlank { null }).joinToString(" · ").ifBlank { null },
-                                photos = w.photos,
-                                onClick = { onEdit(EditTarget(3, w.id)) },
-                                onDelete = { toDelete = "this entry" to { Repo.update { d -> d.copy(water = d.water.filter { it.id != w.id }) } } })
+                        if (waters.isEmpty()) item { EmptyState(Icons.Filled.WaterDrop, "No irrigation logged", "Log irrigation in mm so the water balance on the home screen is accurate. Rainfall is added automatically.") }
+                        items(groupLogs(waters, { it.date }), key = { it.key }) { g ->
+                            DayCard(Icons.Filled.WaterDrop, g.date.toDate().pretty(), g.items.map { w ->
+                                DayRow(w.id, zl(w.zoneId), listOfNotNull("${num(w.mm)} mm irrigation", rain(w.date)).joinToString(" · "), w.notes, w.photos, { open(w.id) }, { deleteWater(w) })
+                            }, shown)
                         }
                     }
                 }
             }
             ExtendedFloatingActionButton(
+                expanded = expandedWhileReading(listState), // only the + while scrolling down, so it covers less
                 onClick = { onEdit(EditTarget(tab, null)) },
                 icon = { Icon(Icons.Filled.Add, null) },
                 text = { Text(when (tab) { 0 -> "Log PGR"; 1 -> "Log mow"; 2 -> "Log input"; 4 -> "Add product"; else -> "Log irrigation" }) },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
             )
         }
+        if (shown != null) Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)) {
+            when (tab) {
+                0 -> primo.first { it.id == shown }.let { p ->
+                    LogDetail(Icons.Filled.Spa, p.date.toDate().pretty(), "PGR", listOf("Zone" to zl(p.zoneId), "Rate" to "${num(p.rateMlPer100m2)} mL/100 m²", "Area" to "${num(p.areaM2)} m²",
+                        "Product used" to "${num(p.rateMlPer100m2 * p.areaM2 / 100, 1)} mL", "Interval" to com.turfgdd.app.gdd.intervalNote(gaps.by[p.id])), p.notes, p.photos, { onEdit(EditTarget(0, p.id)) }, { deletePrimo(p) })
+                }
+                1 -> mows.first { it.id == shown }.let { m ->
+                    LogDetail(Icons.Filled.ContentCut, m.date.toDate().pretty(), "Mow", listOf("Zone" to zl(m.zoneId), "Height of cut" to "${num(m.heightMm)} mm",
+                        "Clippings" to clippingsText(m).removePrefix("clippings ").replaceFirstChar { it.uppercase() }), m.notes, m.photos, { onEdit(EditTarget(1, m.id)) }, { deleteMow(m) })
+                }
+                2 -> inputs.first { it.id == shown }.let { e ->
+                    val cost = com.turfgdd.app.gdd.inputCost(e, findProduct(all.products, library.items, e.productId), all.entryArea(e))
+                    LogDetail(if (e.form == InputForm.LIQUID) Icons.Filled.Opacity else Icons.Filled.Grain, e.product, e.date.toDate().pretty(), listOf("Zone" to zl(e.zoneId),
+                        "Type" to InputCategory.of(e.category).label, "Rate" to "${num(e.rate, 3)} ${e.rateUnit}", "Area" to "${num(all.entryArea(e))} m²", "NPK" to e.npk,
+                        "Nitrogen" to com.turfgdd.app.gdd.nPer100(e, all.entryArea(e))?.let { "${num(it, 3)} kg N/100 m²" }, "Cost" to cost?.let { "$${num(it, 2)}" }),
+                        e.notes, e.photos, { onEdit(EditTarget(2, e.id)) }, { deleteInput(e) }) { Reminders(listOf(e), active, all, engine) }
+                }
+                4 -> products.first { it.id == shown }.let { p ->
+                    val st = com.turfgdd.app.gdd.stockOf(p, all); val used = all.inputs.count { it.productId == p.id }
+                    LogDetail(if (p.form == InputForm.LIQUID) Icons.Filled.Opacity else Icons.Filled.Grain, p.name, p.brand, listOf("Type" to InputCategory.of(p.category).label, "NPK" to p.npk,
+                        "Usual rate" to p.rate.takeIf { it > 0 }?.let { "${num(it, 3)} ${p.rateUnit}" }, "Price" to p.price.takeIf { it > 0 && p.packSize > 0 }?.let { "$${num(it, 2)} per ${num(p.packSize)} ${p.packUnit}" },
+                        "Used" to if (used == 0) "Not yet" else "$used time${if (used == 1) "" else "s"}"), p.notes, emptyList(), { onEdit(EditTarget(4, p.id)) }, { deleteProduct(p) }) {
+                        StockText(p, st, all)
+                        StockChips(st != null, { stockEdit = p to true }, { stockEdit = p to false })
+                    }
+                }
+                else -> waters.first { it.id == shown }.let { w ->
+                    LogDetail(Icons.Filled.WaterDrop, w.date.toDate().pretty(), "Irrigation", listOf("Zone" to zl(w.zoneId), "Amount" to "${num(w.mm)} mm", "Rain" to rain(w.date)),
+                        w.notes, w.photos, { onEdit(EditTarget(3, w.id)) }, { deleteWater(w) })
+                }
+            }
+        }
+        }
     }
-    toDelete?.let { (what, action) -> ConfirmDelete(what, action) { toDelete = null } }
+}
+
+private fun clippingsText(m: MowEntry) = m.catcher?.let { com.turfgdd.app.gdd.Clip.fillText(it) } ?: if (m.clippingsCollected) "clippings collected" else "clippings returned"
+
+private fun inputFacts(e: InputEntry, all: AppData, library: List<Product>): String {
+    val area = all.entryArea(e)
+    return listOfNotNull(InputCategory.of(e.category).label, e.npk.ifBlank { null }?.let { "NPK $it" }, com.turfgdd.app.gdd.nPer100(e, area)?.let { "${num(it, 3)} kg N/100 m²" },
+        com.turfgdd.app.gdd.inputCost(e, findProduct(all.products, library, e.productId), area)?.let { "$${num(it, 2)}" }, e.notes.ifBlank { null }).joinToString(" · ")
+}
+
+/** True at the top of a list and while scrolling back up it. */
+@Composable
+private fun expandedWhileReading(state: LazyListState): Boolean {
+    var last by remember(state) { mutableStateOf(0 to 0) }
+    var up by remember(state) { mutableStateOf(true) }
+    LaunchedEffect(state) {
+        snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }.collect { now ->
+            if (now != last) { up = now.first < last.first || (now.first == last.first && now.second < last.second); last = now }
+        }
+    }
+    return up || (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < 40)
+}
+
+@Composable
+private fun StockText(p: Product, st: com.turfgdd.app.gdd.StockInfo?, all: AppData) {
+    Text(if (st != null) stockLine(p, st) + (if (all.settings.pgrProductId == p.id) " · PGR" else "") else "Stock not tracked",
+        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp, end = 12.dp),
+        color = when (st?.status) {
+            com.turfgdd.app.gdd.StockStatus.OUT, com.turfgdd.app.gdd.StockStatus.LOW -> Palette.danger
+            null -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.colorScheme.onSurface
+        })
+}
+
+@Composable
+private fun StockChips(tracked: Boolean, onBought: () -> Unit, onCount: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (tracked) AssistChip(onClick = onBought, label = { Text("Bought more") }, leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)) })
+        AssistChip(onClick = onCount, label = { Text(if (tracked) "Stocktake" else "Track stock") }, leadingIcon = { Icon(Icons.Filled.Inventory2, null, Modifier.size(18.dp)) })
+    }
 }
 
 @Composable
@@ -300,13 +371,14 @@ private fun MowSummary(m: com.turfgdd.app.gdd.MowDays, allAreas: Boolean, guide:
 
 @Composable
 private fun LogCard(icon: ImageVector, title: String, line: String, extra: String?, onClick: () -> Unit, onDelete: (() -> Unit)?,
-                    trailing: (@Composable () -> Unit)? = null, photos: List<String> = emptyList(),
+                    photos: List<String> = emptyList(),
                     bottom: (@Composable ColumnScope.() -> Unit)? = null, tag: String? = null, onCopy: (() -> Unit)? = null,
-                    stock: com.turfgdd.app.gdd.StockStatus? = null) {
+                    stock: com.turfgdd.app.gdd.StockStatus? = null, on: Boolean = false) {
     Card(
         Modifier.fillMaxWidth().clickable(onClick = onClick),
+        border = if (on) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -323,7 +395,6 @@ private fun LogCard(icon: ImageVector, title: String, line: String, extra: Strin
                     Text(line, style = MaterialTheme.typography.bodyMedium)
                     if (extra != null) Text(extra, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                trailing?.invoke()
                 if (onDelete != null) IconButton(onClick = onDelete) { Icon(Icons.Filled.DeleteOutline, "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 else if (onCopy != null) IconButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, "Copy to my products", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -333,48 +404,127 @@ private fun LogCard(icon: ImageVector, title: String, line: String, extra: Strin
     }
 }
 
+/** One log on a [DayCard]: a tap opens it. */
+private class DayRow(val id: Long, val zone: String?, val line: String, val extra: String, val photos: List<String>, val onClick: () -> Unit, val onDelete: () -> Unit)
+
+/** Everything logged on one day in one card. [shown] = the log open on the right of a wide screen, which also has its Delete. */
 @Composable
-private fun InputCard(e: InputEntry, onCard: com.turfgdd.app.gdd.CardDue?, engine: Engine, zoneLabel: String?, all: AppData, library: List<Product>,
-                      onClick: () -> Unit, onDelete: () -> Unit, onToggleDone: () -> Unit) {
-    val cat = InputCategory.of(e.category)
-    val n = com.turfgdd.app.gdd.nPer100(e, all.entryArea(e))
-    val cost = com.turfgdd.app.gdd.inputCost(e, findProduct(all.products, library, e.productId), all.entryArea(e))
-    LogCard(
-        if (e.form == InputForm.LIQUID) Icons.Filled.Opacity else Icons.Filled.Grain,
-        e.product,
-        "${e.date.toDate().pretty()} · ${num(e.rate, 3)} ${e.rateUnit} · ${e.form.lowercase()}",
-        listOfNotNull(zoneLabel, cat.label, e.npk.ifBlank { null }?.let { "NPK $it" }, n?.let { "${num(it, 3)} kg N/100 m²" },
-            cost?.let { "$${num(it, 2)}" }, e.notes.ifBlank { null }).joinToString(" · "),
-        onClick, onDelete, photos = e.photos,
-        bottom = {
-            if (onCard != null) {
-                Spacer(Modifier.height(8.dp))
-                val due = onCard.due
-                val date = onCard.date
-                val overdue = date != null && !date.isAfter(engine.today)
-                Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        LinearProgressIndicator(
-                            progress = { clamp01(due.progress).toFloat() },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = if (overdue) Palette.danger else MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            (if (date == null) "" else if (overdue) "Due now · " else "${if (onCard.moved) "Moved to" else if (onCard.skipped) "Skipped this time, next" else "Next:"} ${date.pretty()} (${relDays(date, engine.today)}) · ") + due.basis,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (overdue) Palette.danger else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(onClick = onToggleDone) { Text("Dismiss") }
-                }
-            } else if (e.reminderDone) {
-                Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Reminder dismissed", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = onToggleDone) { Text("Restore") }
+private fun DayCard(icon: ImageVector, title: String, rows: List<DayRow>, shown: Long?, sub: String? = null, bottom: (@Composable ColumnScope.() -> Unit)? = null) {
+    val wide = shown != null
+    val sep = if (rows.any { '\n' in it.extra }) "\n" else " · "
+    if (rows.size == 1) {
+        val r = rows[0]
+        LogCard(icon, title, listOfNotNull(sub, r.line).joinToString(" · "), listOfNotNull(r.zone, r.extra.ifBlank { null }).joinToString(sep).ifBlank { null },
+            r.onClick, if (wide) null else r.onDelete, photos = r.photos, bottom = bottom, on = shown == r.id)
+        return
+    }
+    val same = rows.all { it.line == rows[0].line }
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp, end = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LogIcon(icon)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    listOfNotNull(sub, rows[0].line.takeIf { same }).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), style = MaterialTheme.typography.bodyMedium) }
                 }
             }
-        },
-    )
+            if (wide && same && rows.all { it.extra.isBlank() && it.photos.isEmpty() }) FlowRow(Modifier.padding(start = 48.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rows.forEach { r -> FilterChip(selected = shown == r.id, onClick = r.onClick, label = { Text(r.zone ?: title) }) }
+            } else {
+                Spacer(Modifier.height(6.dp))
+                rows.forEach { r ->
+                    HorizontalDivider(Modifier.padding(start = 48.dp, end = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth().padding(end = if (wide) 12.dp else 0.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (shown == r.id) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable(onClick = r.onClick).heightIn(min = 48.dp).padding(start = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            Text(r.zone ?: title, style = MaterialTheme.typography.titleSmall)
+                            if (!same) Text(r.line, style = MaterialTheme.typography.bodyMedium)
+                            if (r.extra.isNotBlank()) Text(r.extra, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (r.photos.isNotEmpty()) PhotoStrip(r.photos, 56.dp)
+                        }
+                        if (!wide) IconButton(onClick = r.onDelete) { Icon(Icons.Filled.DeleteOutline, "Delete ${r.zone ?: title}", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
+            }
+            bottom?.invoke(this)
+        }
+    }
+}
+
+@Composable
+private fun LogIcon(icon: ImageVector) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+        Icon(icon, null, Modifier.padding(8.dp).size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}
+
+/** The right side of Logs on a wide screen: one log in full. Rows without a value are left out. */
+@Composable
+private fun LogDetail(icon: ImageVector, title: String, sub: String, rows: List<Pair<String, String?>>, notes: String, photos: List<String>,
+                      onEdit: () -> Unit, onDelete: () -> Unit, extra: (@Composable ColumnScope.() -> Unit)? = null) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LogIcon(icon)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(title, style = MaterialTheme.typography.titleLarge)
+                    if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = muted)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            rows.filter { !it.second.isNullOrBlank() }.forEach { (k, v) ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.padding(vertical = 10.dp)) {
+                    Text(k, Modifier.width(130.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
+                    Text(v!!, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                }
+            }
+            if (notes.isNotBlank()) {
+                Text("Notes", style = MaterialTheme.typography.labelLarge, color = muted, modifier = Modifier.padding(top = 8.dp))
+                Text(notes, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (photos.isNotEmpty()) { Spacer(Modifier.height(8.dp)); PhotoStrip(photos, 140.dp) }
+            extra?.invoke(this)
+            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onEdit) { Icon(Icons.Filled.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Edit") }
+                TextButton(onClick = onDelete, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Icon(Icons.Filled.DeleteOutline, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Delete")
+                }
+            }
+        }
+    }
+}
+
+/** The reminders of one card. Zones due on the same day share a line. */
+@Composable
+private fun Reminders(items: List<InputEntry>, active: Map<Long, com.turfgdd.app.gdd.CardDue>, all: AppData, engine: Engine) {
+    fun setDone(ids: List<Long>, done: Boolean) = Repo.update { d -> d.copy(inputs = d.inputs.map { if (it.id in ids) it.copy(reminderDone = done) else it }) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    items.mapNotNull { active[it.id] }.groupBy { listOf(it.date, it.moved, it.skipped, it.due.basis) }.values.forEach { l ->
+        val on = l[0]; val due = on.due; val date = on.date
+        val overdue = date != null && !date.isAfter(engine.today)
+        // The zones still due, unless the card already says so.
+        val zones = l.flatMap { it.due.zones }.takeIf { it.isNotEmpty() }?.let { com.turfgdd.app.gdd.dueZones(all, it) }
+            ?.takeIf { items.size > 1 || it != all.zoneName(items[0].zoneId) }
+        Row(Modifier.padding(top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                LinearProgressIndicator(progress = { clamp01(due.progress).toFloat() }, modifier = Modifier.fillMaxWidth(),
+                    color = if (overdue) Palette.danger else MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(4.dp))
+                Text((if (zones != null) "$zones · " else "") +
+                    (if (date == null) "" else if (overdue) "Due now · " else "${if (on.moved) "Moved to" else if (on.skipped) "Skipped this time, next" else "Next:"} ${date.pretty()} (${relDays(date, engine.today)}) · ") + due.basis,
+                    style = MaterialTheme.typography.labelSmall, color = if (overdue) Palette.danger else muted)
+            }
+            TextButton(onClick = { setDone(l.map { it.due.entry.id }, true) }) { Text("Dismiss") }
+        }
+    }
+    val off = items.filter { it.reminderDone && it.id !in active }.map { it.id }
+    if (off.isNotEmpty()) Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Reminder dismissed", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f), color = muted)
+        TextButton(onClick = { setDone(off, false) }) { Text("Restore") }
+    }
 }

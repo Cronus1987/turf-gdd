@@ -88,7 +88,12 @@ object Repo {
     fun exportJson(): String = json.encodeToString(_data.value)
 
     /** Reads a saved or exported copy of the data. */
-    fun parse(text: String): AppData = json.decodeFromString<AppData>(text)
+    fun parse(text: String): AppData {
+        // Settings alone would replace every log with nothing.
+        val o = json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject
+        require(o != null && "settings" in o && "mows" in o && "primo" in o) { "Not a Turf Pilot backup" }
+        return json.decodeFromString<AppData>(text)
+    }
 
     fun importJson(text: String): Result<Unit> = runCatching {
         val imported = parse(text)

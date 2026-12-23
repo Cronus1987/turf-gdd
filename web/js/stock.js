@@ -38,9 +38,9 @@ export function BoughtMoreDialog({ product: p, onSave, onClose }) {
   const [packs, setPacks] = useState('1');
   const [amount, setAmount] = useState('');
   const add = byPack ? (parseNum(packs) != null ? parseNum(packs) * p.packSize : null) : parseNum(amount);
-  return html`<${Modal} title=${`Bought more ${p.name}`} onClose=${onClose} actions=${html`
+  return html`<${Modal} title=${`Bought more ${p.name}`} keep onClose=${onClose} actions=${html`
     <button class="btn text" onClick=${onClose}>Cancel</button>
-    <button class="btn text" disabled=${!(add > 0)} onClick=${() => onSave(boughtMore(p, add))}>Add</button>`}>
+    <button class="btn save" disabled=${!(add > 0)} onClick=${() => onSave(boughtMore(p, add))}>Add</button>`}>
     ${byPack ? html`<${NumberField} label="Packs" value=${packs} onInput=${setPacks} suffix=${`× ${num(p.packSize)} ${unitOf(p)}`}
         supporting=${add > 0 ? `Adds ${fmtAmount(add, unitOf(p))}` : null} />`
       : html`<${NumberField} label="Amount bought" value=${amount} onInput=${setAmount} suffix=${unitOf(p)} supporting="Set a pack size on the product to add whole packs" />`}
@@ -51,9 +51,9 @@ export function StocktakeDialog({ product: p, all, onSave, onClose }) {
   const cur = stockOf(p, all);
   const [amount, setAmount] = useState(cur ? num(Math.max(0, cur.left), 3) : '');
   const v = parseNum(amount);
-  return html`<${Modal} title=${`Stocktake: ${p.name}`} onClose=${onClose} actions=${html`
+  return html`<${Modal} title=${`Stocktake: ${p.name}`} keep onClose=${onClose} actions=${html`
     <button class="btn text" onClick=${onClose}>Cancel</button>
-    <button class="btn text" disabled=${!(v >= 0)} onClick=${() => onSave(stocktake(p, v))}>Save</button>`}>
+    <button class="btn save" disabled=${!(v >= 0)} onClick=${() => onSave(stocktake(p, v))}>Save</button>`}>
     <p class="small muted">How much is in the shed right now? Logs from now on come off this amount.</p>
     <${NumberField} label="In the shed" value=${amount} onInput=${setAmount} suffix=${unitOf(p)} supporting=${p.packSize > 0 ? `One pack is ${num(p.packSize)} ${unitOf(p)}` : null} />
   <//>`;

@@ -65,16 +65,15 @@ fun HomeScreen(
         if (!multi) emptyList() else allData.zoneList().mapIndexed { i, z -> Triple(z, ZoneColors[i % ZoneColors.size], engine.cycle(allData.forZone(z))) }
     }
     val selId = allData.currentZone().id
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Spacer(Modifier.height(4.dp))
+    // The cards, in the order they stack on a phone. A wide screen puts what to do and what's coming on the left, and the
+    // state of the lawn on the right.
+    val todayPart: @Composable ColumnScope.() -> Unit = {
         setupCard?.invoke()
         // ---------- today's jobs for every zone, worked out the same way as the morning summary ----------
         val jobs = remember(allData, wx, today, hour) { com.turfgdd.app.gdd.Today.jobs(allData, wx) }
         TodayCard(jobs, allData, wx, today, onLog = onLogJob, onAll = onOpenInputs, onDone = onDone)
-
+    }
+    val statePart: @Composable ColumnScope.() -> Unit = {
         if (allData.settings.backupLate()) BackupWarning(allData.settings)
 
         ClipSuggestions(allData, engine, onDone = onDone)
@@ -164,11 +163,13 @@ fun HomeScreen(
 
         // ---------- disease risk ----------
         DiseaseCard(allData, wx)
-
+    }
+    val forecastPart: @Composable ColumnScope.() -> Unit = {
         if (engine.hasWeather) {
             ForecastCard(engine, wx, data.settings)
         }
-
+    }
+    val nitrogenPart: @Composable ColumnScope.() -> Unit = {
         // ---------- seasonal: nitrogen and soil timing ----------
         if (engine.hasWeather) {
             // ---------- nitrogen ----------
@@ -202,7 +203,10 @@ fun HomeScreen(
                     (if (nb.missingNpk > 0) " ${nb.missingNpk} fertiliser log(s) have no NPK." else ""))
                 }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-
+        }
+    }
+    val timingPart: @Composable ColumnScope.() -> Unit = {
+        if (engine.hasWeather) {
             // ---------- seasonal timing ----------
             engine.soilTiming(s.latitude)?.let { t ->
                 SectionCard(title = t.title, icon = Icons.Filled.Thermostat,
@@ -211,9 +215,12 @@ fun HomeScreen(
                 }
             }
         }
-
+    }
+    val radarPart: @Composable ColumnScope.() -> Unit = {
         // ---------- rain radar (Windy), right at the bottom ----------
         RadarCard(s.latitude, s.longitude, s.locationName)
+    }
+    val foot: @Composable () -> Unit = {
         Text(
             "${s.locationName} · ${s.grassName()} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD" +
                 (wx?.recentFetched?.takeIf { it > 0 }?.let {
@@ -222,7 +229,18 @@ fun HomeScreen(
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(96.dp))
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(4.dp))
+        if (wideLayout()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1.05f), verticalArrangement = Arrangement.spacedBy(12.dp)) { todayPart(); forecastPart(); nitrogenPart(); radarPart() }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { statePart(); timingPart() }
+            }
+        } else { todayPart(); statePart(); forecastPart(); nitrogenPart(); timingPart(); radarPart() }
+        foot()
+        Spacer(Modifier.height(if (sideMenu()) 24.dp else 96.dp))
     }
 }
 

@@ -47,6 +47,20 @@ fun relDays(d: LocalDate, today: LocalDate = LocalDate.now()): String {
     }
 }
 
+/** Room for two columns: a tablet held sideways, or a phone opened out. */
+@Composable
+fun wideLayout(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.run { screenWidthDp >= 840 && screenHeightDp >= 480 }
+
+/** The menu goes down the side when there is room for two columns, and on a phone held sideways, where a bar takes too much height. */
+@Composable
+fun sideMenu(): Boolean = wideLayout() || androidx.compose.ui.platform.LocalConfiguration.current.run { screenHeightDp < 480 && screenWidthDp > screenHeightDp }
+
+/** Inside this, cards that fold show open and without the arrow: Settings on a wide screen shows one at a time. */
+val LocalUnfolded = compositionLocalOf { false }
+
+/** For forms: a stray tap beside the dialog doesn't close it and lose what was typed. */
+val FormDialog = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false)
+
 /**
  * Makes a [SectionCard] fold to one line, [summary], with a tap on its heading. [key] = the name this phone remembers it
  * by, [folded] = starts folded.
@@ -109,7 +123,7 @@ fun SectionCard(
     fold: Fold? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (fold != null) {
+    if (fold != null && !LocalUnfolded.current) {
         FoldingCard(modifier, title.orEmpty(), icon, action, container, fold, content)
         return
     }
