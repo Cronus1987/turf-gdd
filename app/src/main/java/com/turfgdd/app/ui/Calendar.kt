@@ -96,8 +96,8 @@ private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine, da
 @Composable
 fun rememberJobDates(all: AppData): Map<String, JobDate> {
     val wx by com.turfgdd.app.data.Repo.weather.collectAsState()
-    val hour = java.time.LocalTime.now().hour // spray windows pass during the day
-    return remember(all, wx, LocalDate.now(), hour) { com.turfgdd.app.gdd.Today.dates(all, wx) }
+    val now = LocalNow.current // spray windows pass during the day
+    return remember(all, wx, now) { com.turfgdd.app.gdd.Today.dates(all, wx) }
 }
 
 @Composable

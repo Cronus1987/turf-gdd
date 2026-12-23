@@ -86,16 +86,19 @@ fun StressCard(engine: Engine, data: AppData) {
 fun StressLogWarning(all: AppData, zoneId: Long, date: LocalDate, hold: com.turfgdd.app.gdd.Hold?) {
     if (hold == null || !all.settings.stressAlerts) return
     val wx by com.turfgdd.app.data.Repo.weather.collectAsState()
-    val s = remember(all, zoneId) {
-        val z = all.zoneList().firstOrNull { it.id == zoneId } ?: all.currentZone()
-        all.forZone(z).settings
+    val today = LocalNow.current.toLocalDate()
+    if (date.isBefore(today)) return
+    // "All zones" goes by the grass that can take the least: cool-season areas hold sooner.
+    val (engine, forecasts) = remember(all, zoneId, wx, today) {
+        val e = Engine(wx, all.settings, today)
+        val zs = all.zoneList().filter { it.id == zoneId }.ifEmpty { if (zoneId == com.turfgdd.app.data.ALL_ZONES) all.zoneList() else listOf(all.currentZone()) }
+        e to zs.map { z -> Stress.forecast(e, all.forZone(z).settings) }
     }
-    val engine = remember(wx, s) { Engine(wx, s) }
-    if (date.isBefore(engine.today)) return
-    val days = remember(engine, s) { Stress.forecast(engine, s) }
-    val c = Stress.clash(hold, date, days) ?: return
+    fun on(d: LocalDate) = forecasts.mapNotNull { Stress.clash(hold, d, it) }.minByOrNull { it.date }
+    val c = on(date) ?: return
     val (ic, tint) = stressIcon(c)
-    val next = Stress.nextClear(hold, date, days, engine.forSettings(s).forecastEnd?.minusDays(Stress.AFTER_DAYS))
+    val end = engine.forecastEnd?.minusDays(Stress.AFTER_DAYS)
+    val next = generateSequence(date.plusDays(1)) { it.plusDays(1) }.takeWhile { end != null && !it.isAfter(end) }.firstOrNull { on(it) == null }
     AlertBanner(
         AlertLevel.CAUTION,
         "Stress day ${if (c.date == date) "on this date" else c.date.pretty()}: hold ${hold.label}",

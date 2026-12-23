@@ -79,7 +79,9 @@ object Repo {
     fun update(transform: (AppData) -> AppData) {
         val next = transform(_data.value)
         _data.value = next
-        writeAtomic(dataFile, json.encodeToString(next))
+        try { writeAtomic(dataFile, json.encodeToString(next)) } catch (e: java.io.IOException) {
+            _error.value = "That change couldn't be saved on this phone. Free up some space, then change something again to save it all."
+        }
         Cloud.onLocalChange()
     }
 
@@ -133,7 +135,7 @@ object Repo {
                     }
                 }
                 _weather.value = next
-                writeAtomic(wxFile, compact.encodeToString(next))
+                runCatching { writeAtomic(wxFile, compact.encodeToString(next)) }
                 _error.value = null
                 Result.success(Unit)
             } catch (e: Exception) {

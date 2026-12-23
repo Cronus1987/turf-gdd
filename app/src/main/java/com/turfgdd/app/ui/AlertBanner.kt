@@ -6,7 +6,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,13 +53,19 @@ fun com.turfgdd.app.data.Settings.backupLate(now: Long = System.currentTimeMilli
 @Composable
 fun BackupWarning(s: com.turfgdd.app.data.Settings) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Column {
         AlertBanner(AlertLevel.CAUTION, "The weekly backup has stopped working",
             (if (s.lastAutoBackup > 0) "The last one was on ${java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(s.lastAutoBackup))}." else "None has been saved yet.") +
                 " If Back up now fails, choose the folder again in Settings › Backup.")
         TextButton(onClick = {
-            val r = com.turfgdd.app.data.Storage.autoBackup(ctx)
+            busy = true
+            scope.launch {
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.turfgdd.app.data.Storage.autoBackup(ctx) }
+            busy = false
             android.widget.Toast.makeText(ctx, if (r.isSuccess) "Backed up" else "Backup failed: ${r.exceptionOrNull()?.message}", android.widget.Toast.LENGTH_LONG).show()
-        }) { Text("Back up now") }
+            }
+        }, enabled = !busy) { Text("Back up now") }
     }
 }

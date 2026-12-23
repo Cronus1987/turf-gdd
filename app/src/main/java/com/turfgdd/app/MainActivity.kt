@@ -49,10 +49,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val data by Repo.data.collectAsStateWithLifecycle()
             TurfTheme(data.settings.themeMode, data.settings.dynamicColor) {
-                App(onLocationChanged = {
+                var now by remember { mutableStateOf(hourNow()) }
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { now = hourNow() }
+                LaunchedEffect(Unit) { while (true) { delay(30_000); now = hourNow() } }
+                CompositionLocalProvider(LocalNow provides now) { App(onLocationChanged = {
                     locationJob?.cancel()
                     locationJob = lifecycleScope.launch { delay(1500); Repo.refreshWeather(force = true) }
-                })
+                }) }
             }
         }
     }
@@ -82,16 +85,23 @@ class MainActivity : ComponentActivity() {
         var report by remember { mutableStateOf(false) }
         var mowJob by remember { mutableStateOf<com.turfgdd.app.gdd.Job?>(null) }
         var repeatLog by remember { mutableStateOf<com.turfgdd.app.gdd.Job?>(null) }
-        var planLog by remember { mutableStateOf<com.turfgdd.app.data.PlanItem?>(null) }
-        val onLogPlan: (com.turfgdd.app.data.PlanItem) -> Unit = { p ->
-            if (com.turfgdd.app.gdd.PlanKind.of(p.kind) == com.turfgdd.app.gdd.PlanKind.PGR) edit = EditTarget(0, null, p.zoneId) else planLog = p
+        var planLog by remember { mutableStateOf<PlanLog?>(null) }
+        // zones = the ones a Today job still has to do, when that isn't everything the item is for
+        fun logPlan(p: com.turfgdd.app.data.PlanItem, zoneId: Long = p.zoneId, zones: List<Long> = listOf(zoneId)) {
+            if (com.turfgdd.app.gdd.PlanKind.of(p.kind) == com.turfgdd.app.gdd.PlanKind.PGR) edit = EditTarget(0, null, zoneId) else planLog = PlanLog(p, zoneId, zones)
         }
+        val onLogPlan: (com.turfgdd.app.data.PlanItem) -> Unit = { logPlan(it) }
         val snackbar = remember { SnackbarHostState() }
+        /** A short message with an Undo button. */
+        val onDone: (String, () -> Unit) -> Unit = { msg, undo -> scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar(msg, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
+        } }
         fun watered(mm: Int, zones: List<Long>) {
             val base = com.turfgdd.app.data.newId()
             Repo.update { it.copy(water = it.water + zones.mapIndexed { i, z ->
                 com.turfgdd.app.data.WaterEntry(base + i, java.time.LocalDate.now().toString(), mm.toDouble(), "Watering plan", z, areaM2 = it.areaFor(z)) }) }
-            scope.launch { snackbar.showSnackbar("Logged $mm mm of irrigation") }
+            onDone("Logged $mm mm of irrigation") { Repo.update { d -> d.copy(water = d.water.filter { it.id !in base until base + zones.size }) } }
         }
         // "Log it" on the Today card: the usual log dialog, filled in for the job.
         val onLogJob: (com.turfgdd.app.gdd.Job) -> Unit = { j ->
@@ -101,15 +111,11 @@ class MainActivity : ComponentActivity() {
                 j.kind == JobKind.PGR -> edit = EditTarget(0, null, log.zoneId)
                 j.kind == JobKind.MOW -> { mowJob = j; edit = EditTarget(1, null, log.zoneId) }
                 log.entry != null -> repeatLog = j
-                log.item != null -> onLogPlan(log.item)
+                log.item != null -> logPlan(log.item, log.zoneId, log.zones)
             }
         }
-        /** A short message with an Undo button. */
-        val onDone: (String, () -> Unit) -> Unit = { msg, undo -> scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            if (snackbar.showSnackbar(msg, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
-        } }
-        val engine = remember(wx, data.settings.baseTempC, data.settings.modelPreset) { Engine(wx, data.settings) }
+        val day = LocalNow.current.toLocalDate()
+        val engine = remember(wx, data.settings.baseTempC, data.settings.modelPreset, day) { Engine(wx, data.settings, day) }
 
         // A new lawn starts with the setup. On an account, only once its saved lawn has had the chance to come down.
         val prefs = remember { getSharedPreferences("setup", MODE_PRIVATE) }
@@ -227,11 +233,11 @@ class MainActivity : ComponentActivity() {
 
         if (report) ReportDialog(allData, vzId, onDismiss = { report = false })
 
-        planLog?.let { p ->
+        planLog?.let { (p, zoneId, zones) ->
             val close = { planLog = null }
             InputDialog(
-                p.toEntry(engine.today),
-                allData, p.zoneId, library.items, emptyList(),
+                com.turfgdd.app.gdd.reapply(allData, p.toEntry(engine.today), zones).copy(zoneId = zoneId, id = remember(p.id) { com.turfgdd.app.data.newId() }),
+                allData, zoneId, library.items, emptyList(),
                 onSave = { es, np ->
                     Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != es[0].id } + es, products = d.products + listOfNotNull(np),
                         plan = d.plan.map { if (it.id == p.id) it.copy(loggedId = es[0].id) else it }) }
@@ -239,6 +245,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onDismiss = close,
                 title = "Log planned ${com.turfgdd.app.gdd.PlanKind.of(p.kind).label.lowercase()}",
+                zones = zones,
             )
         }
 
@@ -304,6 +311,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/** A planned item being logged, and the zones it's for. */
+private data class PlanLog(val item: com.turfgdd.app.data.PlanItem, val zoneId: Long, val zones: List<Long>)
 
 @Composable
 private fun ZoneSwitcher(all: com.turfgdd.app.data.AppData, value: Long, onChange: (Long) -> Unit) {

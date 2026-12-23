@@ -49,13 +49,16 @@ fun Segments(options: List<String>, selected: String, onSelect: (String) -> Unit
 
 @Composable
 fun EntryDialog(title: String, canSave: Boolean, onSave: () -> Unit, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    var adding by remember { mutableIntStateOf(0) } // photos
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            CompositionLocalProvider(LocalPhotoBusy provides { adding += it }) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            }
         },
-        confirmButton = { Button(onClick = onSave, enabled = canSave) { Text("Save") } },
+        confirmButton = { Button(onClick = onSave, enabled = canSave && adding == 0) { Text(if (adding > 0) "Adding photo…" else "Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         properties = FormDialog,
     )
@@ -395,8 +398,10 @@ fun ProductDialog(initial: Product?, all: AppData, onSave: (Product, Boolean) ->
     var stock by remember { mutableStateOf(stockStart) }
     var warnAt by remember { mutableStateOf(initial?.lowStockAt?.takeIf { it > 0 }?.let { num(it, 3) } ?: "") }
     var isPgr by remember { mutableStateOf(initial != null && all.settings.pgrProductId == initial.id) }
+    // Something typed that isn't a number would save as nothing.
+    val numbersOk = (listOf(rate, price, pack) + if (tracked) listOf(warnAt) else emptyList()).all { it.isBlank() || it.d() != null }
     val stockOk = !tracked || (stock.d()?.let { it >= 0 } ?: false)
-    EntryDialog(if (initial == null) "Add product" else "Edit product", name.isNotBlank() && stockOk,
+    EntryDialog(if (initial == null) "Add product" else "Edit product", name.isNotBlank() && stockOk && numbersOk,
         onSave = {
             var p = Product(initial?.id ?: newId(), name.trim(), form, category.name, npk.trim(), rate.d() ?: 0.0, unit,
                 price.d() ?: 0.0, pack.d() ?: 0.0, packUnit, mode, interval.toIntOrNull() ?: 0, notes.trim(), brand.trim(),

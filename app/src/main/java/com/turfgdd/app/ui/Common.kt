@@ -54,6 +54,10 @@ fun relDays(d: LocalDate, today: LocalDate = LocalDate.now()): String {
     }
 }
 
+/** The date and hour now. The app keeps it going, so nothing shows yesterday's jobs or a spray window that has passed. */
+val LocalNow = compositionLocalOf { hourNow() }
+fun hourNow(): java.time.LocalDateTime = java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+
 /** Room for two columns: a tablet held sideways, or a phone opened out. */
 @Composable
 fun wideLayout(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.run { screenWidthDp >= 840 && screenHeightDp >= 480 }
@@ -194,6 +198,7 @@ fun DateField(label: String, date: LocalDate?, onChange: (LocalDate) -> Unit, mo
 fun NumberField(
     label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
     suffix: String? = null, supporting: String? = null, decimal: Boolean = true,
+    error: Boolean = false, keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
 ) {
     val bad = value.isNotBlank() && parseNum(value) == null
     OutlinedTextField(
@@ -201,10 +206,11 @@ fun NumberField(
         onValueChange = onChange,
         label = { Text(label) },
         singleLine = true,
-        isError = bad,
+        isError = bad || error,
         suffix = suffix?.let { { Text(it) } },
         supportingText = supporting?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
+        keyboardActions = keyboardActions,
         modifier = modifier.fillMaxWidth(),
     )
 }

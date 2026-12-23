@@ -77,23 +77,30 @@ fun PhotoViewer(name: String, onDismiss: () -> Unit) {
     }
 }
 
+/** Tells the form around a photo picker how many photos are still being added (+1, -1), so Save waits for them. */
+val LocalPhotoBusy = compositionLocalOf<(Int) -> Unit> { {} }
+
 /** Editable photo list for entry dialogs: gallery picker + camera. */
 @Composable
 fun PhotoEditor(photos: List<String>, onChange: (List<String>) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    val current by rememberUpdatedState(photos)
+    val form = LocalPhotoBusy.current
+    var adding by remember { mutableIntStateOf(0) }
+    val latest = remember { arrayOf(photos) }
+    SideEffect { latest[0] = photos }
+    fun change(l: List<String>) { latest[0] = l; onChange(l) } // two can finish before the form is drawn again
     fun add(uri: Uri) {
-        busy = true
+        adding++; form(1)
         scope.launch {
-            val n = withContext(Dispatchers.IO) { Storage.importPhoto(ctx, uri) }
-            if (n != null) onChange(current + n)
-            busy = false
+            try {
+                val n = withContext(Dispatchers.IO) { Storage.importPhoto(ctx, uri) }
+                if (n != null) change(latest[0] + n) else android.widget.Toast.makeText(ctx, "Couldn't add that photo", android.widget.Toast.LENGTH_LONG).show()
+            } finally { adding--; form(-1) }
         }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris -> uris.forEach { add(it) } }
-    var camUri by remember { mutableStateOf<Uri?>(null) }
+    var camUri by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Uri?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) camUri?.let { add(it) } }
 
     Text("Photos", style = MaterialTheme.typography.labelLarge)
@@ -103,12 +110,12 @@ fun PhotoEditor(photos: List<String>, onChange: (List<String>) -> Unit) {
             Box {
                 PhotoThumb(p, 64.dp)
                 Box(Modifier.align(Alignment.TopEnd).padding(2.dp).size(22.dp).clip(CircleShape).background(Color(0x99000000))
-                    .clickable { onChange(photos - p) }, contentAlignment = Alignment.Center) {
+                    .clickable { change(latest[0] - p) }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Close, "Remove", tint = Color.White, modifier = Modifier.size(14.dp))
                 }
             }
         }
-        if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        if (adding > 0) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
         FilledTonalIconButton(onClick = {
             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }) { Icon(Icons.Filled.AddPhotoAlternate, "Add from gallery") }

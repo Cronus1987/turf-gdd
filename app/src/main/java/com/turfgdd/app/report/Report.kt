@@ -150,7 +150,9 @@ class ReportModel(val all: AppData, wx: WeatherCache?, val o: ReportOptions, val
     val perZone: List<ZoneRow>? = if (split && o.breakdown) zoneSets!!.map { st ->
         val zd = st.d
         val zi = zd.inputs.filter { inR(it.date) }; val zm = zd.mows.filter { inR(it.date) }.sortedBy { it.date }; val zw = zd.water.filter { inR(it.date) }
-        ZoneRow(st, nOf(zi) { 1.0 }, mowStats(zm), zw.sumOf { it.mm }, zw.size, zw.sumOf { it.mm * st.z.areaM2 } / 1000)
+        // An all-areas run is shared by size, in the lawn as it was watered.
+        fun kl(e: WaterEntry) = e.mm * all.entryArea(e) * (if (e.zoneId == ALL_ZONES) st.z.areaM2 / all.totalAreaM2 else 1.0)
+        ZoneRow(st, nOf(zi) { 1.0 }, mowStats(zm), zw.sumOf { it.mm }, zw.size, zw.sumOf(::kl) / 1000)
     } else null
 
     fun photoList(): List<PhotoItem> {

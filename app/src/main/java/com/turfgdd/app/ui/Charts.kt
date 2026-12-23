@@ -293,5 +293,3 @@ fun CycleGauge(fraction: Double, color: Color, track: Color, modifier: Modifier 
     }
 }
 
-@Suppress("unused")
-private fun approxEq(a: Double, b: Double) = abs(a - b) < 1e-9

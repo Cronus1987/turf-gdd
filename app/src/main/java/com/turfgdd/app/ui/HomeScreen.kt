@@ -57,11 +57,11 @@ fun HomeScreen(
 ) {
     val s = data.settings
     val today = engine.today
-    val hour = java.time.LocalTime.now().hour // spray windows pass during the day
-    val cycle = remember(data, wx) { engine.cycle(data) }
+    val hour = LocalNow.current.hour // spray windows pass during the day
+    val cycle = remember(data, engine) { engine.cycle(data) }
     val onCard = rememberJobDates(allData).cycle(cycle, allData.currentZone().id)
     val multi = allData.multiZone
-    val zoneCycles = remember(allData, wx) {
+    val zoneCycles = remember(allData, engine) {
         if (!multi) emptyList() else allData.zoneList().mapIndexed { i, z -> Triple(z, ZoneColors[i % ZoneColors.size], engine.cycle(allData.forZone(z))) }
     }
     val selId = allData.currentZone().id
@@ -136,7 +136,7 @@ fun HomeScreen(
         if (engine.hasWeather) {
             val t = engine.day(today)
             val last7 = engine.range(today.minusDays(7), today.minusDays(1))
-            val plan = remember(data, wx, allData.zones) { com.turfgdd.app.gdd.Irrigation.plan(engine, data, allData.currentZone()) }
+            val plan = remember(data, engine, allData.zones) { com.turfgdd.app.gdd.Irrigation.plan(engine, data, allData.currentZone()) }
             val soil = t.soil ?: last7.lastOrNull { it.soil != null }?.soil
             val gp7 = engine.avgGp(7)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
