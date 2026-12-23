@@ -86,6 +86,61 @@ class Review5Test {
         assertEquals(m.data.settings, again.data.settings)
     }
 
+    /** A phone or iPad syncing the way Cloud.syncOnce does. */
+    private class Device(var data: AppData = AppData(), var st: CloudState = CloudState()) {
+        fun sync(cloud: MutableMap<String, JsonObject>, now: String, saved: Boolean = true, answered: Boolean = true) {
+            val first = st.cursor == null
+            val m = Records.merge(data, cloud.values.filter { first || it["updated_at"]!!.jsonPrimitive.content >= st.cursor!! }.sortedBy { it["updated_at"]!!.jsonPrimitive.content },
+                st.snap, st.cursor, first, false, st.syncedSettings, st.sent)
+            data = m.data
+            if (m.maxTs != null) st = st.copy(cursor = m.maxTs, snap = m.snap, syncedSettings = m.settings, sent = m.sent)
+            val changes = Records.changes(data, m.snap, first)
+            if (changes.isNotEmpty()) st = st.sending(m.snap, changes)
+            if (saved) changes.forEach { (k, v) -> cloud[k] = buildJsonObject {
+                put("kind", k.substringBefore('/')); put("id", k.substringAfter('/')); put("data", v ?: JsonObject(emptyMap())); put("deleted", v == null); put("updated_at", now) } }
+            if (answered) st = st.answered(m.snap, changes, m.settings, m.maxTs)
+        }
+    }
+
+    @Test fun anUploadThatWasSavedButNeverAnsweredCanStillBeUndone() {
+        val cloud = HashMap<String, JsonObject>(); val a = Device()
+        a.sync(cloud, "2026-12-20T00:00:00Z")
+        a.data = a.data.copy(mows = listOf(MowEntry(5, "2026-12-20", 20.0)), settings = a.data.settings.copy(notifyHour = 9))
+        a.sync(cloud, "2026-12-20T01:00:00Z", answered = false)
+        assertEquals(2, cloud.size)
+        a.data = a.data.copy(mows = emptyList(), settings = a.data.settings.copy(notifyHour = 7))
+        a.sync(cloud, "2026-12-20T02:00:00Z")
+        assertTrue(a.data.mows.isEmpty()); assertTrue(cloud["mow/5"]!!["deleted"]!!.jsonPrimitive.boolean)
+        assertEquals(7, a.data.settings.notifyHour); assertEquals(7, cloud["settings/main"]!!["data"]!!.jsonObject["notifyHour"]!!.jsonPrimitive.int)
+    }
+
+    /** Three devices change things at random with a bad connection. In the end they all match and nobody's own change is lost. */
+    @Test fun devicesAlwaysEndUpTheSame() {
+        val rnd = kotlin.random.Random(5)
+        repeat(300) { round ->
+            val cloud = HashMap<String, JsonObject>(); val dev = List(3) { Device() }
+            var time = java.time.Instant.parse("2026-12-20T00:00:00Z"); fun now(): String { time = time.plusMillis(1 + rnd.nextLong(20_000)); return time.toString().let { if ('.' in it) it else it.dropLast(1) + ".000Z" } }
+            dev.forEach { it.sync(cloud, now()) }
+            var id = 100L; val own = HashMap<String, Double?>(); val by = HashMap<String, MutableSet<Int>>()
+            repeat(80) {
+                val i = rnd.nextInt(3); val d = dev[i]; val v = rnd.nextInt(1, 24).toDouble()
+                when (rnd.nextInt(10)) {
+                    0, 1 -> { own["set/$i"] = v; d.data = d.data.copy(settings = d.data.settings.run { when (i) { 0 -> copy(notifyHour = v.toInt()); 1 -> copy(mowReminderDays = v.toInt()); else -> copy(pgrHeatC = v) } }) }
+                    2, 3 -> { val m = MowEntry(id++, "2026-12-20", v); own["mow/${m.id}"] = v; by["mow/${m.id}"] = mutableSetOf(i); d.data = d.data.copy(mows = d.data.mows + m) }
+                    4, 5 -> d.data.mows.randomOrNull(rnd)?.let { m -> val del = rnd.nextBoolean(); own["mow/${m.id}"] = if (del) null else v; by.getValue("mow/${m.id}") += i
+                        d.data = d.data.copy(mows = if (del) d.data.mows - m else d.data.mows.map { if (it.id == m.id) it.copy(heightMm = v) else it }) }
+                    6 -> d.sync(cloud, now(), saved = false, answered = false)
+                    7 -> d.sync(cloud, now(), saved = true, answered = false)
+                    else -> d.sync(cloud, now())
+                }
+            }
+            repeat(2) { dev.forEach { it.sync(cloud, now()) } }
+            assertEquals("round $round", 1, dev.map { it.data.mows.sortedBy { m -> m.id } to it.data.settings }.toSet().size)
+            for ((k, v) in own) if (k.startsWith("set/")) assertEquals("round $round $k", v!!, dev[0].data.settings.run { when (k) { "set/0" -> notifyHour.toDouble(); "set/1" -> mowReminderDays.toDouble(); else -> pgrHeatC } }, 0.0)
+                else if (by[k]!!.size == 1) assertEquals("round $round $k", v, dev[0].data.mows.firstOrNull { "mow/${it.id}" == k }?.heightMm)
+        }
+    }
+
     @Test fun thousandsOfRowsMergeQuickly() {
         val d = AppData(mows = (1..4000L).map { MowEntry(it, "2026-01-01", 20.0) }, zones = zones)
         val rows = Records.toRecords(d).map { (k, v) -> row(k, v) }

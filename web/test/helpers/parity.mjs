@@ -1,5 +1,5 @@
 // Writes made-up lawns and the web engine's answers for them, so ParityTest.kt can check that the Android engine gives
-// exactly the same ones. Run: node web/test/helpers/parity.mjs <folder>, then PARITY_DIR=<folder> ./gradlew testDebugUnitTest
+// exactly the same ones. Run: node web/test/helpers/parity.mjs <folder> [how many lawns], then PARITY_DIR=<folder> ./gradlew testDebugUnitTest
 import fs from 'node:fs';
 import * as E from '../../js/engine.js';
 import * as I from '../../js/irrigation.js';
@@ -8,7 +8,7 @@ import * as V from '../../js/logview.js';
 import * as C from '../../js/clippings.js';
 import * as S from '../../js/setupplan.js';
 import { clipLogs } from './clipseason.mjs';
-import { climate, weather, lawn } from './lawns.mjs';
+import { climate, weather, lawn, stretch } from './lawns.mjs';
 
 const dir = process.argv[2];
 if (!dir) throw new Error('Give a folder to write to');
@@ -42,7 +42,7 @@ export function answers(data, wx, today, n) {
     p('dues', e.activeDues(d).map(x => `${x.entry.id}:${x.date}:${f(x.progress)}`).sort());
     const nb = e.nBudget(d); p('n', [nb.seasonStart, f(nb.applied), f(nb.expectedByNow), nb.status]);
     const m = E.mowPlan(e, d, E.targetHeight(data, zn)); p('mow', [f(m.heightNowMm), m.next, f(m.intervalDays), m.stress, f(m.raiseToMm)]);
-    const w = I.waterPlan(e.forSettings(d.settings), d, zn); p('water', [f(w.depletion), ...w.days.map(x => f(x.mm) + (x.held ? 'h' : '') + (x.minutes ?? ''))]);
+    const w = I.waterPlan(e.forSettings(d.settings), d, zn); p('water', !w ? 'none' : [f(w.depletion), ...w.days.map(x => f(x.mm) + (x.held ? 'h' : '') + (x.minutes ?? ''))]);
     const cl = C.zoneClippings(e, data, zn);
     p('clip', cl ? [cl.cycles, f(cl.interval), f(cl.cut), f(cl.usual), cl.measured, ...cl.mows.map(x => `${x.id}:${f(x.gdd)}:${f(x.pct)}:${x.current}`)] : 'none');
     p('clipSuggest', cl && cl.suggest ? `${f(cl.suggest.to)}|${C.suggestText(cl.interval0, cl.suggest)}` : 'none');
@@ -103,9 +103,10 @@ function addMarks(data, wx, today, n) {
 
 const N = +process.argv[3] || 52;
 for (let n = 0; n < N; n++) {
-  const today = E.addDays('2026-01-04', n * 7 + (n * 3) % 5), wx = weather(days, today), data = lawn(n, today);
+  const today = E.addDays('2026-01-04', (n * 7 + (n * 3) % 5) % 720), wx = weather(days, today), data = lawn(n, today);
   addClippings(data, wx, today, n);
   if (n % 3 === 1 && data.zones.length) Object.assign(data, E.setZoneArea(data, E.zoneList(data)[0].id, 90, n % 2 === 0)); // logs made before the zone changed size
+  if (n >= 52) stretch(data, wx, today); // more lawns than usual: odd ones too
   addMarks(data, wx, today, n);
   const name = String(n).padStart(String(N - 1).length, '0');
   fs.writeFileSync(`${dir}/${name}.json`, JSON.stringify({ today, data, wx }));

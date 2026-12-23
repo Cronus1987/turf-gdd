@@ -15,14 +15,14 @@ globalThis.location = { hash: '', origin: 'https://app.test', pathname: '/' };
 globalThis.document = { visibilityState: 'visible', addEventListener() {} };
 
 // ---------- pretend Supabase ----------
-let offline = false, authEvent = null, refuse = null, authHook = null, authCalls = [];
+let offline = false, authEvent = null, refuse = null, lost = null, authHook = null, authCalls = [];
 let files = new Set(), cloud = [], clock = Date.parse('2026-12-22T00:00:00Z'), onPull = null;
 const stamp = () => new Date(clock += 60000).toISOString();
 const put = (kind, id, data, deleted = false) => { cloud = cloud.filter(r => r.kind !== kind || r.id !== String(id)); cloud.push({ kind, id: String(id), data, deleted, updated_at: stamp() }); };
 const query = table => {
   let since = '', from = 0, to = 1e9, floor = '';
   const q = { select: () => q, order: () => q, range: (a, b) => { from = a; to = b; return q; }, gte: (_, v) => { floor = v; return q; }, gt: (_, v) => { since = v; return q; },
-    upsert: async rows => { if (refuse) return { error: new Error(refuse) }; rows.forEach(r => put(r.kind, r.id, structuredClone(r.data), r.deleted)); return {}; },
+    upsert: async rows => { if (refuse) return { error: new Error(refuse) }; rows.forEach(r => put(r.kind, r.id, structuredClone(r.data), r.deleted)); return lost ? { error: new Error(lost) } : {}; },
     then: (ok, no) => (async () => {
       const data = table === 'records' ? structuredClone(cloud.filter(r => r.updated_at > since && r.updated_at >= floor).sort((a, b) => (a.updated_at < b.updated_at ? -1 : 1)).slice(from, to + 1)) : [];
       if (table === 'records' && onPull) { const f = onPull; onPull = null; await new Promise(r => setTimeout(r, 5)); f(); }
@@ -197,6 +197,23 @@ test('two devices that change different settings keep both changes', async () =>
   }
 });
 
+test('settings changed on two devices that never uploaded any keep both changes', async () => {
+  await start(); // standard settings don't upload
+  put('settings', 'main', { ...sharedSettings(E.DEFAULT_SETTINGS), pgrHeatC: 31 });
+  store.update(d => ({ ...d, settings: { ...d.settings, notifyHour: 9 } }));
+  await sync();
+  assert.equal(store.state.data.settings.pgrHeatC, 31); assert.equal(cloud.find(r => r.kind === 'settings').data.notifyHour, 9);
+});
+test('an upload that was saved but never answered can still be undone', async () => {
+  await start();
+  store.update(d => ({ ...d, mows: [mow(5)], settings: { ...d.settings, notifyHour: 9 } }));
+  lost = 'No answer'; await syncNow(); lost = null;
+  assert.ok(cloud.some(r => r.id === '5')); assert.equal(store.state.sync.error, 'No answer');
+  store.update(d => ({ ...d, mows: [], settings: { ...d.settings, notifyHour: 7 } }));
+  await sync();
+  assert.deepEqual(store.state.data.mows, []); assert.equal(cloud.find(r => r.id === '5').deleted, true);
+  assert.equal(store.state.data.settings.notifyHour, 7); assert.equal(cloud.find(r => r.kind === 'settings').data.notifyHour, 7);
+});
 test('a first sync of thousands of logs is quick', async () => {
   await start();
   for (let i = 1; i <= 6000; i++) cloud.push({ kind: 'mow', id: String(i), data: mow(i), deleted: false, updated_at: stamp() });

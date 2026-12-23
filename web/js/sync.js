@@ -238,9 +238,13 @@ async function syncOnce() {
     const lh = local === undefined ? undefined : h(local);
     if (first) {
       if (r.kind === 'settings' && !r.deleted && isDefaultSettings(r.data) && !isDefaultSettings(local)) continue;
-    } else if (lh !== m.snap[key]) { // edited here since the last sync: ours wins and is pushed below
-      if (r.kind === 'settings' && !r.deleted && m.snap[key]) {
-        recsNow.set(key, mergeSettings(JSON.parse(m.snap[key]), local, r.data)); changed.add(r.kind);
+    } else if (lh !== m.snap[key] || (r.kind === 'settings' && m.sent)) { // edited here since the last sync: ours wins and is pushed below
+      if (r.kind === 'settings' && !r.deleted) { // never synced yet = they were still the standard ones, which don't upload
+        const base = m.snap[key] ? JSON.parse(m.snap[key]) : sharedSettings(DEFAULT_SETTINGS);
+        // Ours that got there although no answer came back count as synced, so changing them back works.
+        for (const [k, v] of Object.entries(m.sent || {})) if (stable(v) === stable(r.data[k])) base[k] = v;
+        m.sent = null;
+        recsNow.set(key, mergeSettings(base, local, r.data)); changed.add(r.kind);
         m.snap[key] = h(r.data);
       }
       continue;
@@ -265,10 +269,16 @@ async function syncOnce() {
   for (const key of Object.keys(m.snap)) if (!recs.has(key)) {
     const i = key.indexOf('/'); rows.push({ user_id: uid, kind: key.slice(0, i), id: key.slice(i + 1), data: {}, deleted: true });
   }
+  // Until the answer comes, nobody knows whether these got there. '' keeps them marked as edited here, deleted ones too.
+  if (rows.length) {
+    for (const r of rows) if (r.kind === 'settings') m.sent = r.data; else m.snap[`${r.kind}/${r.id}`] = '';
+    await saveMeta();
+  }
   for (let i = 0; i < rows.length; i += 500) {
     const { error } = await sb.from('records').upsert(rows.slice(i, i + 500), { onConflict: 'user_id,kind,id' });
     if (error) throw error;
   }
+  m.sent = null;
   for (const r of rows) { const key = `${r.kind}/${r.id}`; if (r.deleted) delete m.snap[key]; else m.snap[key] = h(r.data); }
   m.cursor = m.cursor || new Date(0).toISOString();
   m.schema = SCHEMA;

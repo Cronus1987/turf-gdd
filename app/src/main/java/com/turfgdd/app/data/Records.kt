@@ -92,19 +92,21 @@ object Records {
     private fun mergeSettings(base: JsonObject, local: JsonObject, remote: JsonObject): JsonObject =
         JsonObject(local + remote + base.keys.filter { it in local && !sameValue(base[it], local[it]) }.associateWith { local.getValue(it) })
 
-    /** [settings] = the settings as last synced, for the next merge. */
-    class Merged(val data: AppData, val snap: Map<String, String>, val maxTs: String?, val settings: JsonObject?)
+    /** [settings] = the settings as last synced, and [sent] = ones uploaded without an answer, for the next merge. */
+    class Merged(val data: AppData, val snap: Map<String, String>, val maxTs: String?, val settings: JsonObject?, val sent: JsonObject?)
 
     /**
      * Applies downloaded rows to [start]. A record edited on this phone since the last sync is left alone (ours wins and
      * is uploaded next); settings keep the changes of both. [first] = first sync of this account here. [upgraded] =
-     * everything was read again because the app was updated. [syncedSettings] = the settings as last synced.
+     * everything was read again because the app was updated. [syncedSettings] = the settings as last synced. [sent] = settings
+     * that were uploaded without an answer.
      */
     fun merge(start: AppData, rows: List<JsonObject>, oldSnap: Map<String, String>, cursor: String?,
-              first: Boolean, upgraded: Boolean = false, syncedSettings: JsonObject? = null): Merged {
+              first: Boolean, upgraded: Boolean = false, syncedSettings: JsonObject? = null, sent: JsonObject? = null): Merged {
         val snap = HashMap(oldSnap)
         var maxTs = cursor
         var base = syncedSettings
+        var unsure = sent
         val recs = LinkedHashMap(toRecords(start))
         val full = json.encodeToJsonElement(start.settings).jsonObject
         val changed = HashSet<String>()
@@ -120,10 +122,14 @@ object Records {
             val data = if (deleted) null else asSaved(kind, raw, if (kind == "settings") JsonObject(full + local!!.jsonObject) else full) ?: continue
             if (first) {
                 if (kind == "settings" && isDefaultSettings(raw.jsonObject) && !isDefaultSettings(local!!.jsonObject)) continue
-            } else if (local?.let { hash(it) } != snap[key]) {
-                val b = base
-                if (kind == "settings" && b != null && hash(b) == snap[key]) {
-                    recs[key] = mergeSettings(b, local!!.jsonObject, data!!.jsonObject); changed += kind
+            } else if (local?.let { hash(it) } != snap[key] || (kind == "settings" && unsure != null)) {
+                // Never synced yet = they were still the standard ones, which don't upload.
+                val b = if (snap[key] == null) defaultShared else base
+                if (kind == "settings" && b != null && (snap[key] == null || hash(b) == snap[key])) {
+                    // Ours that got there although no answer came back count as synced, so changing them back works.
+                    val was = JsonObject(b + unsure.orEmpty().filter { (k, v) -> sameValue(v, data!!.jsonObject[k]) })
+                    unsure = null
+                    recs[key] = mergeSettings(was, local!!.jsonObject, data!!.jsonObject); changed += kind
                     snap[key] = hash(data); base = data.jsonObject
                 }
                 continue
@@ -135,7 +141,7 @@ object Records {
                 if (kind == "settings") base = data.jsonObject
             }
         }
-        return Merged(if (changed.isEmpty()) start else withRecords(start, recs, changed), snap, maxTs, base)
+        return Merged(if (changed.isEmpty()) start else withRecords(start, recs, changed), snap, maxTs, base, unsure)
     }
 
     /** What to upload: changed records with their data, and null for ones deleted on this phone. */

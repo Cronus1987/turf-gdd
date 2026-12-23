@@ -10,7 +10,6 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.util.Locale
 
 /**
  * The phone and the iPad must give the same answers. web/test/helpers/parity.mjs writes made-up lawns with the web
@@ -20,7 +19,7 @@ class ParityTest {
     @Serializable data class Case(val today: String, val data: AppData, val wx: WeatherCache)
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
-    private fun f(v: Double?) = if (v == null) "null" else "%.3f".format(Locale.ROOT, v).let { if (it == "-0.000") "0.000" else it }
+    private fun f(v: Double?) = if (v == null) "null" else if (!v.isFinite()) "$v" else java.math.BigDecimal(v).setScale(3, java.math.RoundingMode.HALF_UP).toPlainString().let { if (it == "-0.000") "0.000" else it }
     private fun s(v: Any?) = v?.toString() ?: ""
 
     private fun answers(data: AppData, wx: WeatherCache, today: LocalDate, n: Int): List<String> {
@@ -41,8 +40,8 @@ class ParityTest {
             p("n", listOf(nb.seasonStart, f(nb.applied), f(nb.expectedByNow), nb.status))
             val m = e.mowPlan(d, targetHeight(data, zn))
             p("mow", listOf(f(m.heightNowMm), m.next, f(m.intervalDays), m.stress?.name, f(m.raiseToMm)))
-            val w = Irrigation.plan(e.forSettings(d.settings), d, zn)!!
-            p("water", listOf(f(w.depletion)) + w.days.map { f(it.mm.toDouble()) + (if (it.held != null) "h" else "") + (it.minutes ?: "") })
+            val w = Irrigation.plan(e.forSettings(d.settings), d, zn)
+            p("water", if (w == null) listOf("none") else listOf(f(w.depletion)) + w.days.map { f(it.mm.toDouble()) + (if (it.held != null) "h" else "") + (it.minutes ?: "") })
             val cl = Clip.zone(e, data, zn)
             p("clip", if (cl == null) listOf("none") else listOf(cl.cycles, f(cl.interval), f(cl.cut), f(cl.usual), cl.measured) + cl.mows.map { "${it.id}:${f(it.gdd)}:${f(it.pct)}:${it.current}" })
             p("clipSuggest", cl?.suggest?.let { "${f(it.to)}|${Clip.suggestText(cl.interval0, it)}" } ?: "none")
@@ -111,12 +110,14 @@ class ParityTest {
         assumeTrue("PARITY_DIR not set", !dir.isNullOrBlank())
         val files = File(dir!!).listFiles { x -> x.extension == "json" }!!.sorted()
         assertTrue("no lawns in $dir", files.size >= 50)
+        val wrong = ArrayList<String>() // the first difference on each lawn
         for (file in files) {
             val c = json.decodeFromString<Case>(file.readText())
             val web = File(dir, file.nameWithoutExtension + ".txt").readLines()
-            val phone = answers(c.data, c.wx, LocalDate.parse(c.today), file.nameWithoutExtension.toInt())
-            web.indices.forEach { i -> assertEquals("lawn ${file.nameWithoutExtension} on ${c.today}", web[i], phone.getOrNull(i)) }
-            assertEquals(web.size, phone.size)
+            val phone = try { answers(c.data, c.wx, LocalDate.parse(c.today), file.nameWithoutExtension.toInt()) } catch (e: Exception) { listOf("$e at ${e.stackTrace.take(4)}") }
+            val i = (0 until maxOf(web.size, phone.size)).firstOrNull { web.getOrNull(it) != phone.getOrNull(it) } ?: continue
+            wrong += "lawn ${file.nameWithoutExtension} on ${c.today}\n  iPad:  ${web.getOrNull(i)}\n  phone: ${phone.getOrNull(i)}"
         }
+        assertTrue("${wrong.size} of ${files.size} lawns differ:\n${wrong.take(30).joinToString("\n")}", wrong.isEmpty())
     }
 }

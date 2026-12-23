@@ -1,7 +1,7 @@
 // Made-up Dubbo-like weather and lawns for the tests. The same seed always gives the same data.
 import * as E from '../../js/engine.js';
 
-let seed = 1;
+let seed = +process.env.SEED || 1;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const pick = a => a[Math.floor(rnd() * a.length)];
 const gauss = () => { let s = 0; for (let i = 0; i < 6; i++) s += rnd(); return (s - 3) / 0.707; };
@@ -65,4 +65,44 @@ export function lawn(n, today) {
       reminderMode: pick(['AUTO', 'MANUAL', 'NONE']), intervalDays: pick([0, 21]), reminderDone: rnd() < 0.1, productId: p.id }; }),
     water: some(12, () => ({ ...log(), date: ago(30), mm: pick([5, 10, 15]) })),
     plan: E.starterPlan(E.seasonStartOf(today, -32), rnd() < 0.3, 1.4, 0) };
+}
+
+/** Makes a lawn and its weather odder: other climates and settings, old or patchy weather, more zones, half-filled logs and a changed plan. */
+export function stretch(data, wx, today) {
+  const s = data.settings, grasses = E.MODEL_PRESETS.map(m => m.id);
+  const r = (a, b, d = 0) => round(a + rnd() * (b - a), d);
+  Object.assign(s, { modelPreset: pick(grasses), latitude: pick([-32.25, -12, -43, 0, 35, 60]), notifyHour: r(0, 23), nTargetKgPer100m2: pick([0, 0.5, 3]), nSeasonStartMonth: r(0, 12),
+    warnPercent: r(50, 100), maxWindKmh: r(5, 40), amStartMin: pick([300, 420]), amEndMin: pick([480, 720]), pmStartMin: pick([900, 1140]), pmEndMin: pick([1200, 1410]),
+    stressAlerts: rnd() < 0.8, herbHeatC: r(20, 40), pgrHeatC: r(20, 40), liquidHeatC: r(20, 40), granularHeatC: r(20, 45), frostC: r(-5, 5), diseaseAlerts: rnd() < 0.8, dollarSpotPct: r(5, 60),
+    primoNotify: rnd() < 0.8, inputNotify: rnd() < 0.8, weatherAlerts: rnd() < 0.8, soilAlerts: rnd() < 0.8, waterNotify: rnd() < 0.8, mowReminderDays: pick([0, 1, 7, 30]), mowReminderSmart: rnd() < 0.6,
+    mowHeightMm: pick([0, 6, 40, 90]), lawnAreaM2: pick([0.5, 87.3, 12000]), catcherL: pick([10, 55]), primoPricePerL: pick([0, 80]) });
+  const m = E.presetOf(s.modelPreset); s.baseTempC = m.id === 'custom' ? r(-5, 15, 1) : m.base; s.reapplyGdd = m.id === 'custom' ? r(20, 900) : m.threshold;
+  if (data.zones.length && rnd() < 0.4) for (let i = 0, n = r(1, 5); i < n; i++) data.zones.push({ id: 50 + i, name: `Extra ${i}`, areaM2: r(1, 900, 2), modelPreset: pick(['', ...grasses.slice(0, -1)]), soil: pick(['', 'loam', 'sandy', 'clay', 'sandyloam']), sprinklerMmHr: pick([0, 7.3]), waterDays: pick([[], [1], [0, 1, 2, 3, 4, 5, 6]]), mowHeightMm: pick([null, 12, 60]) });
+  const ids = [0, ...data.zones.map(z => z.id), ...(rnd() < 0.1 ? [999] : [])];
+  for (const k of ['primo', 'mows', 'inputs', 'water']) for (const e of data[k]) {
+    if (rnd() < 0.5) e.zoneId = pick(ids);
+    if (rnd() < 0.1) e.date = pick([today, E.addDays(today, -1), E.addDays(today, -14), E.addDays(today, -400), E.addDays(today, 3)]);
+  }
+  for (const e of data.inputs) { if (rnd() < 0.3) e.areaM2 = r(1, 500, 1); if (rnd() < 0.1) e.rate = 0; if (rnd() < 0.2) e.productId = 0; if (rnd() < 0.2) e.intervalDays = r(1, 400); }
+  for (const e of data.water) { if (rnd() < 0.3) e.areaM2 = r(1, 500, 1); if (rnd() < 0.3) e.mm = r(0.5, 60, 1); }
+  data.plan = data.plan.flatMap(p => {
+    const q = { ...p, zoneId: pick(ids) }, x = rnd();
+    if (x < 0.1) return [];
+    if (x < 0.4) { const a = pick(data.products); Object.assign(q, { productId: a.id, product: a.name, category: a.category, form: a.form, rate: a.rate, rateUnit: a.rateUnit, npk: a.npk }); }
+    if (x > 0.7) q.date = E.addDays(today, r(-30, 30));
+    if (q.kind === 'PGR' && x > 0.7) q.endDate = E.addDays(q.date, r(0, 200));
+    if (x > 0.9 && data.inputs.length) q.loggedId = pick(data.inputs).id;
+    return x > 0.95 ? [q, { ...q, id: q.id + 5e5 }] : [q];
+  });
+  if (rnd() < 0.15) data.settings.pgrProductId = 12345;
+  // Weather: another climate, a gap, an old download or hardly any of it.
+  const by = pick([0, 0, -8, 9, -20]);
+  if (by) { for (const d of [...wx.archive, ...wx.recent]) { d.tMax = round(d.tMax + by, 1); d.tMin = round(d.tMin + by, 1); if (d.soil != null) d.soil = round(d.soil + by, 2); } for (const h of wx.hourly) h.temp = round(h.temp + by, 1); }
+  const w = rnd();
+  if (w < 0.1) wx.hourly = [];
+  else if (w < 0.2) for (const d of wx.recent) { delete d.soil; delete d.et0; delete d.rainProb; }
+  else if (w < 0.3) wx.recent = wx.recent.filter(() => rnd() < 0.8);
+  else if (w < 0.4) { const n = r(1, 20); wx.recent = wx.recent.filter(d => d.date <= E.addDays(today, 15 - n)); wx.hourly = wx.hourly.filter(h => h.time.slice(0, 10) <= E.addDays(today, 15 - n)); }
+  else if (w < 0.5) wx.archive = wx.archive.slice(0, pick([0, 30, 400]));
+  else if (w < 0.55) { wx.archive = []; wx.recent = []; wx.hourly = []; }
 }
