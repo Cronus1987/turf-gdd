@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.36
+- **The iPad app has a new address**: [turf-pilot.turfpilot.workers.dev](https://turf-pilot.turfpilot.workers.dev), on Cloudflare instead of Netlify. Add it to the Home Screen again and sign in. Your logs come from your account.
+- The phone app's password reset and email change links open the new address.
+
+Nothing to paste into Supabase for this one, but the new address has to be in Authentication > URL Configuration.
+
 ## 2.35
 A fifth review of the whole app. No new features, only faults fixed.
 

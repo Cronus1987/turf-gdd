@@ -12,18 +12,18 @@ This sets up the free cloud account that keeps the phone and iPad in sync, the f
    - Open the function's **Details** (or **Settings**) and turn **off** "Verify JWT" / "Enforce JWT verification", then save. (The function checks its own secret key instead.)
 4. Go to **Authentication**, then **Sign In / Providers**, then **Email**, and turn **off** "Confirm email". This lets you sign in straight after creating your account. (Optional: once both devices are signed in, turn off "Allow new users to sign up" under Authentication settings so nobody else can create an account.)
 
-## 2. Netlify (hosts the iPad app)
-1. Sign up at [netlify.com](https://www.netlify.com) with **GitHub**.
-2. **Add new site**, then **Import an existing project**, then **GitHub**, and pick **turf-gdd**. When GitHub asks, allow Netlify access to that repository.
-3. Leave the settings as they are (they come from `netlify.toml`) and press **Deploy**.
-4. Optional: under **Site configuration**, change the site name to something easy, such as `turf-pilot-keith`, so the address becomes `https://turf-pilot-keith.netlify.app`.
+## 2. Cloudflare (hosts the iPad app)
+1. Sign up at [cloudflare.com](https://dash.cloudflare.com/sign-up) and open **Workers & Pages**.
+2. **Create application**, connect **GitHub**, choose **Only select repositories**, and pick **turf-gdd**.
+3. Name it exactly `turf-pilot`, set the build command to `exit 0`, leave the deploy command as `npx wrangler deploy`, and deploy. The rest comes from `wrangler.jsonc`.
+4. Under **Workers & Pages > Account details > Subdomain**, choose the middle part of the address. The app is then at `https://turf-pilot.<subdomain>.workers.dev`.
 
-Netlify redeploys by itself whenever the app changes on GitHub.
+Cloudflare publishes by itself whenever the app changes on GitHub.
 
 ## 2b. Account emails (password reset, change email)
 1. In Supabase, go to **Authentication**, then **URL Configuration**.
-   - Set **Site URL** to your Netlify address, for example `https://turf-pilot-dlg.netlify.app`.
-   - Under **Redirect URLs**, add the same address with `/**` on the end, for example `https://turf-pilot-dlg.netlify.app/**`, and save.
+   - Set **Site URL** to your Cloudflare address, for example `https://turf-pilot.turfpilot.workers.dev`.
+   - Under **Redirect URLs**, add the same address with `/**` on the end, for example `https://turf-pilot.turfpilot.workers.dev/**`, and save.
 2. Supabase's built-in email only sends to members of your Supabase team, and only a few an hour. That's fine for your own account. **Before other people use the app**, connect a free email service so their reset links arrive:
    - Sign up for a free sender such as [Resend](https://resend.com) or [Brevo](https://www.brevo.com) and get its SMTP details (host, port, username, password).
    - In Supabase, go to **Authentication**, then **Emails**, then **SMTP Settings**, turn on **Enable custom SMTP**, fill in those details, and save.
@@ -33,7 +33,7 @@ Netlify redeploys by itself whenever the app changes on GitHub.
 2. Open **Settings**, then **Account & sync**, then **Create account** with your email and a password. Your existing logs upload.
 
 ## 4. iPad
-1. Open your Netlify address in **Safari**.
+1. Open your Cloudflare address in **Safari**.
 2. Tap **Share**, then **Add to Home Screen**, then **Add**.
 3. Open Turf Pilot from the Home Screen and **Sign in** with the same email and password. Your logs appear.
 4. Go to **Settings**, then **Notifications on this device**, then **Turn on notifications**, and allow them. Tap **Test**: a notification should arrive within 2 minutes.
@@ -96,6 +96,12 @@ Nothing to do in Supabase. The morning summary doesn't use clippings, so there's
 ## Updating to 2.35 (fifth review)
 1. **Edge Functions**, then `send-reminders`, then **Code**: replace everything with the new [`index.ts`](../supabase/functions/send-reminders/index.ts) (or the parts in `paste/` on a phone) and press **Deploy**. Leave "Verify JWT" off. No SQL changes this time.
 2. Until you do this, the iPad's morning summary can drop a planned job for the whole lawn once one zone is done.
+
+## Moving from Netlify to Cloudflare (2.36)
+1. On the iPad, open the old app with internet on so everything syncs, then turn off its notifications.
+2. In Supabase, set **Site URL** to the new address and add it with `/**` to **Redirect URLs** (step 2b).
+3. Open the new address in Safari, add it to the Home Screen, sign in and turn on notifications. Then delete the old icon.
+4. Install 2.36 on the phone. After that the Netlify site can be deleted.
 
 ## How it works
 - Each log entry, product, zone and the shared settings is one row in the `records` table. Row-level security means an account can only read and write its own rows. Photos go to a private `photos` storage bucket.
