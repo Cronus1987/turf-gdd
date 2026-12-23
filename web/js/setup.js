@@ -4,8 +4,6 @@ import { num, fmt, fmtMin, plannerMonth, mowProfile, mowRangeText, presetOf, DEF
 import { SOILS, soilOf, WATER_DOW, bucketFor } from './irrigation.js';
 import { update } from './store.js';
 import { PlaceSearch } from './settings.js';
-import { MeasureMap } from './measure.js';
-import { ESRI_KEY } from './config.js';
 import { pushSupported, enablePush, currentSubscription, isIos, isStandalone } from './push.js';
 import { SETUP_GRASSES, setupDraft, setupNeeds, applySetup, newArea, needsSetup, setupGrassName, setupNTarget, areaModel, areaHeight, areaCool } from './setupplan.js';
 
@@ -16,7 +14,7 @@ const Option = ({ on, title, sub, onClick }) => html`<button class=${'su-opt' + 
   <span class="grow"><b>${title}</b>${sub && html`<span class="small muted">${sub}</span>`}</span>${on && html`<${Icon} name="check" />`}</button>`;
 const Say = ({ children }) => html`<div class="su-say"><${Icon} name="sprout" /><span>${children}</span></div>`;
 
-function AreaCard({ a, onChange, onRemove, onMap }) {
+function AreaCard({ a, onChange, onRemove }) {
   const [calc, setCalc] = useState(null); // { l, w } while working out length × width
   const size = calc && parseFloat(String(calc.l).replace(',', '.')) * parseFloat(String(calc.w).replace(',', '.'));
   const list = a.g0 && !SETUP_GRASSES.some(g => g.id === a.g0) ? [{ id: a.g0, label: a.g0 === 'custom' ? 'My own numbers' : presetOf(a.g0).label }, ...SETUP_GRASSES] : SETUP_GRASSES;
@@ -27,7 +25,6 @@ function AreaCard({ a, onChange, onRemove, onMap }) {
       ${!calc && html`<button class="btn tonal" style="min-height:44px" onClick=${() => setCalc({ l: '', w: '' })}>Length × width</button>`}</div>
     ${calc && html`<div class="su-calc"><${NumberField} label="Length, m" value=${calc.l} onInput=${l => setCalc({ ...calc, l })} /><${NumberField} label="Width, m" value=${calc.w} onInput=${w => setCalc({ ...calc, w })} />
       <button class="btn tonal" style="min-height:44px" onClick=${() => { if (size > 0) onChange({ m: num(size, 1) }); setCalc(null); }}>${size > 0 ? `Use ${num(size, 0)} m²` : 'Cancel'}</button></div>`}
-    ${onMap && html`<button class="btn tonal" onClick=${onMap}><${Icon} name="map-pin" />Measure on the map</button>`}
     <label class="field"><span>Grass</span><select value=${a.g} onChange=${e => onChange({ g: e.target.value, h: 0 })}>
       <option value="">Choose your grass</option>${list.map(g => html`<option value=${g.id}>${g.label}</option>`)}</select></label>
     ${m && html`<p class="small muted" style="margin:0">PGR every ${num(m.reapplyGdd)} GDD, counted from ${num(m.baseTempC)}°C. ${areaCool(a) ? 'Cool-season' : 'Warm-season'} grass.</p>`}
@@ -40,7 +37,6 @@ export function SetupScreen({ data, today, onLeave }) {
   const [x, setX] = useState(() => setupDraft(data));
   const [step, setStep] = useState(fresh ? 0 : 1);
   const [back, setBack] = useState(false); // came from "Change" on the last step
-  const [map, setMap] = useState(-1); // the area being measured on the map
   const [push, setPush] = useState(null); // null = not known yet, 'on', 'off' or 'none' (this browser can't)
   const [busy, setBusy] = useState(false);
   const [pushErr, setPushErr] = useState('');
@@ -70,10 +66,7 @@ export function SetupScreen({ data, today, onLeave }) {
     <${PlaceSearch} onChoose=${(name, latitude, longitude) => set({ loc: { name, latitude, longitude } })} />
     ${x.loc && html`<${Say}><b>${x.loc.name}</b>. Your growing season starts in ${season}, so the season planner starts then.<//>`}`;
   if (step === 2) body = html`<h1>What are you growing?</h1><p class="muted">Add a second area if you treat part of the lawn differently, such as front and back.</p>
-    ${x.areas.map((a, i) => html`<${AreaCard} key=${i} a=${a} onChange=${p => setArea(i, p)} onRemove=${!a.id && x.areas.length > 1 ? () => set({ areas: x.areas.filter((_, j) => j !== i) }) : null}
-      onMap=${ESRI_KEY ? () => setMap(i) : null} />`)}
-    ${map >= 0 && html`<${MeasureMap} name=${x.areas[map].name} place=${{ lat: x.loc.latitude, lon: x.loc.longitude }} corners=${x.areas[map].corners}
-      others=${x.areas.filter((a, i) => i !== map && a.corners).map(a => a.corners)} onClose=${() => setMap(-1)} onUse=${(m2, corners) => { setArea(map, { m: num(m2), corners }); setMap(-1); }} />`}
+    ${x.areas.map((a, i) => html`<${AreaCard} key=${i} a=${a} onChange=${p => setArea(i, p)} onRemove=${!a.id && x.areas.length > 1 ? () => set({ areas: x.areas.filter((_, j) => j !== i) }) : null} />`)}
     <button class="btn tonal" onClick=${() => set({ areas: [...x.areas, newArea(x.areas.length, x.areas[0])] })}><${Icon} name="plus" />Add another area</button>`;
   if (step === 3) body = html`<h1>Soil and watering</h1><p class="muted">Squeeze a handful of damp soil. What happens?</p>
     ${SOILS.map(s => html`<${Option} on=${x.soil === s.id} title=${SQUEEZE[s.id][0]} sub=${SQUEEZE[s.id][1]} onClick=${() => set({ soil: s.id })} />`)}

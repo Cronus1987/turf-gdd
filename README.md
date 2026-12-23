@@ -27,15 +27,6 @@ A new lawn starts with five short steps: location, areas (name, size, grass), so
 - **Settings > Guided setup** runs it again, filled in with your current settings. It only changes the answers you change, and never your logs.
 - Yearly nitrogen: couch keeps the TifTuf maximum (1.4 kg/100 m²). Other grasses get the lower of the published figures from [UC IPM](https://ipm.ucanr.edu/TOOLS/TURF/MAINTAIN/fertrate.html), [NC State](https://content.ces.ncsu.edu/caring-for-your-lawn-and-the-environment) and the [University of Maryland](https://extension.umd.edu/node/3112): buffalo, kikuyu and zoysia 1.0, tall fescue and Kentucky bluegrass 1.3, ryegrass 1.5.
 
-## Measure on the map
-In the guided setup and in **Settings > Lawn zones** (adding or editing a zone), **Measure on the map** opens a satellite photo. Find your lawn with the location button or by moving the map, tap it to zoom in, then tap each corner. The size and the length of each side update as you go.
-
-- Drag a corner to move it, tap a side to add a corner there, and use Undo to step back. In the setup, areas you've already measured show as dashed outlines.
-- The photos are Esri's World Imagery, mostly from the last year or two (Dubbo's is January 2026). Country towns look blurrier than cities. Google's map terms don't allow measuring from its photos.
-- They need a free ArcGIS Location Platform key (`web/js/config.js` and `gdd/MapMath.kt`), which lasts a year. Without one the button is hidden. The free allowance is 2 million tiles a month.
-- Only the size is saved. The outline is forgotten when you finish, and it never syncs. The photo server does see which part of the map is being looked at.
-- It measures flat ground from above, so a steep bank is a little bigger than it says. Trees can hide an edge.
-
 ## Home screen
 Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge with Log PGR, the Log mow / input / irrigation buttons, today's tiles (min/max, soil temp, growth potential, next watering), spray conditions, Stress watch (heat and frost), disease risk, the 14-day forecast, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
 

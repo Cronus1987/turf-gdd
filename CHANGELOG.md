@@ -1,10 +1,8 @@
 # Changelog
 
 ## 2.33
-**Newer satellite photos**
-- **Measure on the map now uses Esri's photos**, mostly from the last year or two. The NSW Government ones were too old: Dubbo's were from 2009, Orange's from 2012.
-- **It works across Australia**, not just around NSW.
-- Country towns look blurrier than they did, because the newer photos are taken from space instead of a plane. Drag the corners once you've placed them, and check a side against a tape measure if you need it exact.
+- **Measure on the map is gone**, from the guided setup and from adding or editing a zone. Type the size, or use Length × width in the setup, as before. Sizes you already saved stay as they are.
+- The iPad fixes from 2.32 stay.
 
 Nothing to paste into Supabase for this one.
 
