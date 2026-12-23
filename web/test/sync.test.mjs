@@ -15,7 +15,7 @@ globalThis.location = { hash: '', origin: 'https://app.test', pathname: '/' };
 globalThis.document = { visibilityState: 'visible', addEventListener() {} };
 
 // ---------- pretend Supabase ----------
-let cloud = [], clock = Date.parse('2026-12-22T00:00:00Z'), onPull = null;
+let files = new Set(), cloud = [], clock = Date.parse('2026-12-22T00:00:00Z'), onPull = null;
 const stamp = () => new Date(clock += 60000).toISOString();
 const put = (kind, id, data, deleted = false) => { cloud = cloud.filter(r => r.kind !== kind || r.id !== String(id)); cloud.push({ kind, id: String(id), data, deleted, updated_at: stamp() }); };
 const query = table => {
@@ -29,7 +29,7 @@ const query = table => {
     })().then(ok, no) };
   return q;
 };
-globalThis.window = { supabase: { createClient: () => ({ from: query, rpc: async () => ({ data: false }), auth: {}, storage: { from: () => ({ upload: async () => ({}) }) } }) } };
+globalThis.window = { supabase: { createClient: () => ({ from: query, rpc: async () => ({ data: false }), auth: {}, storage: { from: () => ({ upload: async n => { files.add(n); return {}; }, remove: async l => { l.forEach(n => files.delete(n)); return { data: l }; } }) } }) } };
 
 const store = await import('../js/store.js');
 const { syncNow } = await import('../js/sync.js');
@@ -103,6 +103,65 @@ test('a record edited while a long download is running is not missed, and nor is
   await sync();
   assert.equal(new Set(store.state.data.mows.map(m => m.id)).size, 2500);
   assert.equal(store.state.data.mows.find(m => m.id === 5).heightMm, 30);
+});
+
+const signIn = uid => { store.set({ session: { user: { id: uid } } }); };
+
+test("signing in to another account leaves the first account's logs out of it, and they come back with the first", async () => {
+  await start(); const a = store.state.session.user.id;
+  store.update(d => ({ ...d, mows: [mow(1)], settings: { ...d.settings, themeMode: 2, latitude: -30 } })); await sync();
+  store.update(d => ({ ...d, mows: [...d.mows, mow(2)] })); // not uploaded yet when the person signs out
+  const mine = cloud;
+  cloud = []; signIn(`u${++user}`); const b = store.state.session.user.id;
+  put('water', 9, water(9)); await sync();
+  assert.ok(!cloud.some(r => r.kind === 'mow'), "account B doesn't get account A's mow");
+  assert.deepEqual(store.state.data.mows, []);
+  assert.deepEqual(store.state.data.water.map(w => w.id), [9]);
+  assert.equal(store.state.data.settings.themeMode, 2, 'the theme belongs to the device');
+  assert.notEqual(store.state.data.settings.latitude, -30);
+  cloud = mine; signIn(a); await sync();
+  assert.deepEqual(store.state.data.mows.map(m => m.id).sort(), [1, 2]);
+  assert.deepEqual(store.state.data.water, []);
+  assert.ok(cloud.some(r => r.kind === 'mow' && r.id === '2' && !r.deleted), 'the log that was waiting is uploaded');
+  assert.ok(!cloud.some(r => r.deleted));
+  assert.notEqual(a, b);
+});
+
+test('logs made before the first sign-in ever still go to that account', async () => {
+  stores.kv.clear(); cloud = [];
+  store.set({ session: null, data: { ...E.emptyData(), mows: [mow(3)] } });
+  signIn(`u${++user}`); await sync();
+  assert.ok(cloud.some(r => r.kind === 'mow' && r.id === '3'));
+});
+
+test('a photo no log uses any more leaves the cloud a week later, not straight away', async () => {
+  await start(); const uid = store.state.session.user.id, real = Date.now;
+  try {
+    stores.photos.set('p_1.jpg', 'x'); stores.photos.set('p_2.jpg', 'y');
+    store.update(d => ({ ...d, mows: [{ ...mow(1), photos: ['p_1.jpg', 'p_2.jpg'] }] })); await sync();
+    assert.ok(files.has(`${uid}/p_1.jpg`));
+    store.update(d => ({ ...d, mows: [{ ...mow(1), photos: ['p_2.jpg'] }] })); await sync();
+    assert.ok(files.has(`${uid}/p_1.jpg`), 'kept, in case it is undone');
+    Date.now = () => real() + 6 * 86400000; await sync(); assert.ok(files.has(`${uid}/p_1.jpg`));
+    Date.now = () => real() + 8 * 86400000; await sync();
+    assert.ok(!files.has(`${uid}/p_1.jpg`)); assert.ok(!stores.photos.has('p_1.jpg'));
+    assert.ok(files.has(`${uid}/p_2.jpg`)); assert.ok(stores.photos.has('p_2.jpg'));
+  } finally { Date.now = real; }
+});
+
+test('a photo that comes back within the week is kept', async () => {
+  await start(); const uid = store.state.session.user.id, real = Date.now;
+  try {
+    stores.photos.set('p_3.jpg', 'x');
+    const log = { ...mow(1), photos: ['p_3.jpg'] };
+    store.update(d => ({ ...d, mows: [log] })); await sync();
+    store.update(d => ({ ...d, mows: [] })); await sync();
+    store.update(d => ({ ...d, mows: [log] })); await sync();
+    Date.now = () => real() + 8 * 86400000; await sync();
+    assert.ok(files.has(`${uid}/p_3.jpg`));
+    store.update(d => ({ ...d, mows: [] })); await sync(); // the week starts again
+    assert.ok(files.has(`${uid}/p_3.jpg`));
+  } finally { Date.now = real; }
 });
 
 test('a deletion made on the other device is applied', async () => {

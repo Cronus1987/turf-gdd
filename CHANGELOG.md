@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.34
+**New layouts**
+- **iPad and tablets held sideways** get a menu down the side. Home has two columns: what to do and the forecast on the left, the state of the lawn on the right.
+- **Logs** show the list on the left and the picked log in full on the right. **Settings** shows the list of parts beside the one you picked. **Calendar** fits the month on one screen beside the day.
+- **Phones**: logs from the same day share a card, the + button shrinks while you scroll down, and small buttons are easier to hit. A phone held sideways gets the side menu too.
+- **Deleting a log** happens straight away, with an Undo button for a few seconds.
+- **Create report** is now only the page button at the top of Logs.
+
+**Fixes**
+- **iPad weather** no longer stops updating until the app is closed.
+- **Forms stay open** until you tap Save, Cancel or the ×, so a tap beside one doesn't lose what you typed. On Android, turning the phone keeps it too.
+- **Changing accounts** no longer mixes two lawns. The first account's logs are put aside on the device and come back when you sign in to it again.
+- **Calendar** names the zones still due, and shows the coming mowing and watering days.
+- **Android stays signed in** when the server is busy. Only a refused sign-in signs you out.
+- **Deleted photos** are removed from your account after a week.
+- **iPad backups** use your own date in the file name.
+- A damaged data file on Android can no longer load as an empty lawn.
+- The logs spreadsheet names your PGR product.
+
+Nothing to paste into Supabase for this one.
+
 ## 2.33
 - **Measure on the map is gone**, from the guided setup and from adding or editing a zone. Type the size, or use Length × width in the setup, as before. Sizes you already saved stay as they are.
 - The iPad fixes from 2.32 stay.

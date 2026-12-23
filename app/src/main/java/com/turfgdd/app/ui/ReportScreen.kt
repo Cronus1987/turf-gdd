@@ -104,20 +104,6 @@ private fun renderPages(f: File, widthPx: Int): List<Bitmap> {
     return out
 }
 
-/** The green "Create report" row at the top of Logs. */
-@Composable
-fun ReportButton(onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Description, null)
-            Spacer(Modifier.width(10.dp))
-            Text("Create report", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Text("Share a PDF ›", style = MaterialTheme.typography.labelMedium)
-        }
-    }
-}
-
 @Composable
 private fun Group(title: String?, content: @Composable ColumnScope.() -> Unit) {
     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {

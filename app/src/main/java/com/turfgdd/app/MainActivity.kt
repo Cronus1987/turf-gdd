@@ -104,6 +104,11 @@ class MainActivity : ComponentActivity() {
                 log.item != null -> onLogPlan(log.item)
             }
         }
+        /** A short message with an Undo button. */
+        val onDone: (String, () -> Unit) -> Unit = { msg, undo -> scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar(msg, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
+        } }
         val engine = remember(wx, data.settings.baseTempC, data.settings.modelPreset) { Engine(wx, data.settings) }
 
         // A new lawn starts with the setup. On an account, only once its saved lawn has had the chance to come down.
@@ -153,7 +158,19 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        val side = sideMenu()
+        Row(Modifier.fillMaxSize()) {
+        if (side) NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+            Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(if (wideLayout()) 12.dp else 0.dp, if (wideLayout()) androidx.compose.ui.Alignment.Top else androidx.compose.ui.Alignment.CenterVertically)) {
+                if (wideLayout()) Spacer(Modifier.height(56.dp))
+                Screen.entries.forEach { sc ->
+                    NavigationRailItem(selected = screen == sc, onClick = { screen = sc }, icon = { Icon(sc.icon, null) }, label = { Text(if (sc == Screen.HOME) "Home" else sc.title) })
+                }
+            }
+        }
         Scaffold(
+            // The side menu already keeps clear of the left edge.
+            modifier = Modifier.weight(1f).then(if (side) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier),
             topBar = {
                 TopAppBar(
                     title = {
@@ -174,7 +191,7 @@ class MainActivity : ComponentActivity() {
                 )
             },
             bottomBar = {
-                NavigationBar {
+                if (!side) NavigationBar {
                     Screen.entries.forEach { sc ->
                         NavigationBarItem(selected = screen == sc, onClick = { screen = sc },
                             icon = { Icon(sc.icon, null) }, label = { Text(if (sc == Screen.HOME) "Home" else sc.title) })
@@ -197,20 +214,15 @@ class MainActivity : ComponentActivity() {
                             onWatered = { mm -> watered(mm, listOf(if (allData.multiZone) allData.currentZone().id else com.turfgdd.app.data.ALL_ZONES)) },
                             onLogJob = onLogJob,
                             setupCard = if (skipped == "card" && Setup.untouched(allData)) ({ SetupCard(onOpen = { setup = true }, onHide = { skip("hidden") }) }) else null,
-                            onDone = { msg, undo -> scope.launch {
-                                snackbar.currentSnackbarData?.dismiss()
-                                if (snackbar.showSnackbar(msg, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
-                            } },
+                            onDone = onDone,
                         )
                     }
-                    Screen.TRENDS -> ChartsScreen(view, wx, engine, allData.zoneList().firstOrNull { it.id == vzId } ?: allData.currentZone(), allData, onDone = { msg, undo -> scope.launch {
-                            snackbar.currentSnackbarData?.dismiss()
-                            if (snackbar.showSnackbar(msg, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
-                        } })
-                    Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) }, onReport = { report = true }, onLogPlan = onLogPlan)
+                    Screen.TRENDS -> ChartsScreen(view, wx, engine, allData.zoneList().firstOrNull { it.id == vzId } ?: allData.currentZone(), allData, onDone = onDone)
+                    Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) }, onLogPlan = onLogPlan, onDone = onDone)
                     Screen.SETTINGS -> SettingsScreen(allData, onLocationChanged, onSetup = { setup = true })
                 }
             }
+        }
         }
 
         if (report) ReportDialog(allData, vzId, onDismiss = { report = false })

@@ -55,7 +55,7 @@ object Storage {
 
     /** Removes photo files no entry refers to (older than a day, so photos in an open dialog are safe). */
     fun cleanOrphans(ctx: Context, d: AppData) {
-        val keep = referencedPhotos(d)
+        val keep = referencedPhotos(d) + Accounts.photos(ctx.filesDir)
         photoDir(ctx).listFiles()?.forEach {
             if (it.name !in keep && System.currentTimeMillis() - it.lastModified() > 86_400_000) it.delete()
         }

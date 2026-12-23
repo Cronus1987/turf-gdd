@@ -105,4 +105,38 @@ class SyncTest {
         assertEquals(one, one.removeZone(1)) // the last zone stays
         assertEquals(listOf(1L), one.forZone(one.currentZone()).primo.map { it.id })
     }
+
+    @Test fun anotherAccountStartsWithoutTheFirstOnesLogs() {
+        val mine = lawn.copy(mows = lawn.mows + MowEntry(3, "2026-12-20", 20.0, photos = listOf("p_3.jpg")), settings = lawn.settings.copy(themeMode = 2, selectedZoneId = 1))
+        val a = CloudState(userId = "a", cursor = "2026-12-20T00:00:00Z", snap = snap(lawn), uploaded = setOf("p_1.jpg"))
+        val b = CloudState(userId = "b", accessToken = "t", refreshToken = "r")
+        val toB = Accounts.switch(tmp.root, a, mine, b)
+        assertTrue(toB.data.mows.isEmpty()); assertTrue(toB.data.zones.isEmpty())
+        assertEquals(2, toB.data.settings.themeMode); assertEquals(Settings().latitude, toB.data.settings.latitude, 0.0)
+        assertEquals("b", toB.state.userId); assertNull(toB.state.cursor); assertTrue(toB.state.signedIn)
+        assertEquals(setOf("p_3.jpg"), Accounts.photos(tmp.root)) // not cleaned up while they are put aside
+        val back = Accounts.switch(tmp.root, toB.state, toB.data, CloudState(userId = "a", refreshToken = "r2"))
+        assertEquals(mine.mows, back.data.mows); assertEquals(a.snap, back.state.snap); assertEquals("r2", back.state.refreshToken)
+        assertEquals(setOf("mow/3"), Records.changes(back.data, back.state.snap, false).keys) // the one that was waiting uploads
+    }
+
+    @Test fun onlyARefusedSignInSignsOut() {
+        listOf(400, 401, 403).forEach { assertTrue(Cloud.signedOutBy(it)) }
+        listOf(404, 408, 429, 500, 503, 200).forEach { assertFalse(Cloud.signedOutBy(it)) }
+    }
+
+    @Test fun unusedPhotosLeaveTheCloudAfterAWeek() {
+        val day = 86_400_000L
+        val g = Records.unusedPhotos(setOf("a", "b"), emptyMap(), setOf("b"), 100 * day)
+        assertEquals(mapOf("a" to 100 * day), g)
+        assertTrue(Records.photosToDrop(g, 106 * day).isEmpty())
+        assertEquals(listOf("a"), Records.photosToDrop(Records.unusedPhotos(setOf("a", "b"), g, setOf("b"), 107 * day), 107 * day))
+        assertTrue(Records.unusedPhotos(setOf("a", "b"), g, setOf("a", "b"), 107 * day).isEmpty()) // the log came back
+    }
+
+    @Test fun aFileWithOnlySettingsIsNotABackup() {
+        assertTrue(Storage.readData("{\"settings\":{}}".toByteArray()).isFailure)
+        assertTrue(Storage.readData("{}".toByteArray()).isFailure)
+        assertTrue(Repo.importJson("{\"settings\":{}}").isFailure)
+    }
 }

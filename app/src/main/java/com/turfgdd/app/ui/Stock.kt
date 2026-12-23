@@ -77,8 +77,9 @@ fun BoughtMoreDialog(p: Product, onSave: (Product) -> Unit, onDismiss: () -> Uni
                     supporting = "Set a pack size on the product to add whole packs")
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(p.boughtMore(add!!)) }, enabled = add != null && add > 0) { Text("Add") } },
+        confirmButton = { Button(onClick = { onSave(p.boughtMore(add!!)) }, enabled = add != null && add > 0) { Text("Add") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        properties = FormDialog,
     )
 }
 
@@ -98,7 +99,8 @@ fun StocktakeDialog(p: Product, current: StockInfo?, onSave: (Product) -> Unit, 
                     supporting = if (p.packSize > 0) "One pack is ${num(p.packSize)} ${p.packUnit}" else null)
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(p.stocktake(v!!)) }, enabled = v != null && v >= 0) { Text("Save") } },
+        confirmButton = { Button(onClick = { onSave(p.stocktake(v!!)) }, enabled = v != null && v >= 0) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        properties = FormDialog,
     )
 }

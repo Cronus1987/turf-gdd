@@ -127,6 +127,7 @@ private fun AccountDialog(
     var err by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
+        properties = FormDialog,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

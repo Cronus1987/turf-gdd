@@ -61,6 +61,8 @@ data class CloudState(
     val schema: String = "",
     val syncedSettings: JsonObject? = null,
     val uploaded: Set<String> = emptySet(),
+    /** Photos in the cloud that no log uses any more, and when that was first seen. */
+    val gone: Map<String, Long> = emptyMap(),
     val lastSync: Long = 0,
     val lastError: String? = null,
 ) {
@@ -189,7 +191,17 @@ object Cloud {
     private fun startSession(s: CloudState) {
         val old = _state.value
         if (old.userId != s.userId) _library.value = _library.value.copy(owner = false, at = 0)
-        // Same account as before on this phone: keep sync progress. New account: start fresh.
+        // Another account's logs are on this phone: put them aside, so they don't upload to this one.
+        if (old.userId.isNotEmpty() && old.userId != s.userId) {
+            val n = Accounts.switch(appCtx.filesDir, old, Repo.data.value, s)
+            // If the app is closed half way, the first account must not take the empty lawn for deletions.
+            save(old.startOver().copy(accessToken = "", refreshToken = "", expiresAt = 0))
+            Repo.update { n.data }
+            save(n.state)
+            Accounts.used(appCtx.filesDir, s.userId)
+            return
+        }
+        // Same account as before on this phone: keep sync progress. First account: its logs here upload to it.
         save(if (old.userId == s.userId) old.copy(email = s.email, accessToken = s.accessToken, refreshToken = s.refreshToken,
             expiresAt = s.expiresAt, lastError = null) else s)
     }
@@ -199,7 +211,8 @@ object Cloud {
             val body = buildJsonObject { put("email", email); put("password", password) }.toString().toByteArray()
             val r = http("POST", "/auth/v1/token?grant_type=password", body)
             if (r.code !in 200..299) error(errorText(r))
-            startSession(sessionFrom(json.parseToJsonElement(r.text).jsonObject, email) ?: error("Unexpected sign-in reply"))
+            val s = sessionFrom(json.parseToJsonElement(r.text).jsonObject, email) ?: error("Unexpected sign-in reply")
+            mutex.withLock { startSession(s) } // not while the last account's sync is still finishing
         }.onSuccess { syncSoon(0) }
     }
 
@@ -210,7 +223,7 @@ object Cloud {
             val r = http("POST", "/auth/v1/signup", body)
             if (r.code !in 200..299) error(errorText(r))
             val s = sessionFrom(json.parseToJsonElement(r.text).jsonObject, email)
-            if (s != null) { startSession(s); syncSoon(0); true } else false
+            if (s != null) { mutex.withLock { startSession(s) }; syncSoon(0); true } else false
         }
     }
 
@@ -289,12 +302,15 @@ object Cloud {
         }
     }
 
+    /** Whether the server refused the sign-in itself. A busy or slow server (408, 429, 5xx) is tried again at the next sync. */
+    internal fun signedOutBy(code: Int) = code == 400 || code == 401 || code == 403
+
     private fun token(): String {
         var s = _state.value
         if (System.currentTimeMillis() > s.expiresAt - 60_000) {
             val body = buildJsonObject { put("refresh_token", s.refreshToken) }.toString().toByteArray()
             val r = http("POST", "/auth/v1/token?grant_type=refresh_token", body)
-            if (r.code in 400..499) { signOut(); error("Signed out: please sign in again") }
+            if (signedOutBy(r.code)) { signOut(); error("Signed out: please sign in again") }
             if (r.code !in 200..299) error(errorText(r))
             val n = sessionFrom(json.parseToJsonElement(r.text).jsonObject, s.email) ?: error("Unexpected refresh reply")
             s = _state.value.copy(accessToken = n.accessToken, refreshToken = n.refreshToken, expiresAt = n.expiresAt)
@@ -400,7 +416,14 @@ object Cloud {
                 }
             }
         }
-        save(_state.value.copy(uploaded = uploaded.intersect(referenced)))
+        // Delete ones no log has used for a week.
+        val now = System.currentTimeMillis()
+        val gone = HashMap(Records.unusedPhotos(uploaded, _state.value.gone, referenced, now))
+        for (name in Records.photosToDrop(gone, now)) {
+            val r = http("DELETE", "/storage/v1/object/photos/$uid/${URLEncoder.encode(name, "UTF-8")}", token = tok)
+            if (r.code in 200..299 || r.code == 400 || r.code == 404) { uploaded -= name; gone -= name } // 400 or 404 = another device did it
+        }
+        save(_state.value.copy(uploaded = uploaded, gone = gone))
     }
 
     // ---------------- shared product library ----------------

@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef, Card, Icon, Badge, Bar, Modal } from './ui.js';
+import { html, useState, useEffect, useRef, useWide, Card, Icon, Badge, Bar, Modal } from './ui.js';
 import { StressCard } from './alerts.js';
 import { ClipSuggestions } from './clipui.js';
 import { DiseaseCard } from './disease.js';
@@ -202,6 +202,7 @@ function Stat({ title, value, sub, icon, color }) {
 }
 
 export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLogJob, onWatered }) {
+  const wide = useWide();
   const s = data.settings;
   const today = engine.today;
   const cycle = cycleOnCard(engine.cycle(data), jobDates(all || data, wx, localNow('')), currentZone(all || data).id);
@@ -265,12 +266,20 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
     <button class="btn" onClick=${() => edit(3, null)}><${Icon} name="droplets" />Log irrigation</button></div>`;
   // Order: Today, PGR, log buttons, today's tiles, spray, stress, disease risk, forecast, seasonal, radar (same as the Android app).
   // On wide screens the PGR card and today's tiles sit side by side, with the log buttons under them.
+  const today1 = html`<${TodayCard} jobs=${jobs} all=${lawn} wx=${wx} onLog=${onLogJob} onAll=${() => go('logs', 2)} />`;
+  const stats = W.stats || html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`;
+  const foot = html`<p class="tiny muted center span2">${s.locationName} · ${grassName(s)} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD${wx && wx.recentFetched ? ' · updated ' + new Date(wx.recentFetched).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</p>`;
+  // An iPad held sideways: what to do and what's coming on the left, the state of the lawn on the right.
+  if (wide) return html`<div class="home-wide home">
+    <div class="col">${today1}${W.days}${W.nitrogen}<${RadarCard} s=${s} /></div>
+    <div class="col"><${ClipSuggestions} all=${lawn} engine=${engine} />${hero}${quick}${stats}<${SprayCard} wx=${wx} s=${s} />${W.stress}<${DiseaseCard} all=${all} wx=${wx} />${W.timing}</div>
+    ${foot}</div>`;
   return html`<div class="home">
-    <div class="span2 home-today"><${TodayCard} jobs=${jobs} all=${lawn} wx=${wx} onLog=${onLogJob} onAll=${() => go('logs', 2)} /></div>
+    <div class="span2 home-today">${today1}</div>
     <${ClipSuggestions} all=${lawn} engine=${engine} />
     <div class="home-hero">${hero}</div>
     <div class="span2 home-quick">${quick}</div>
-    <div class="home-stats">${W.stats || html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`}</div>
+    <div class="home-stats">${stats}</div>
     <div class="span2"><${SprayCard} wx=${wx} s=${s} /></div>
     ${W.stress && html`<div class="span2">${W.stress}</div>`}
     <div class="span2"><${DiseaseCard} all=${all} wx=${wx} /></div>
@@ -278,7 +287,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
     ${W.nitrogen && html`<div class="span2">${W.nitrogen}</div>`}
     ${W.timing && html`<div class="span2 col">${W.timing}</div>`}
     <div class="span2"><${RadarCard} s=${s} /></div>
-    <p class="tiny muted center span2">${s.locationName} · ${grassName(s)} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD${wx && wx.recentFetched ? ' · updated ' + new Date(wx.recentFetched).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</p>
+    ${foot}
   </div>`;
 }
 export { clamp01, daysBetween };

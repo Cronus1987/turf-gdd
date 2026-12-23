@@ -55,8 +55,9 @@ fun EntryDialog(title: String, canSave: Boolean, onSave: () -> Unit, onDismiss: 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
         },
-        confirmButton = { TextButton(onClick = onSave, enabled = canSave) { Text("Save") } },
+        confirmButton = { Button(onClick = onSave, enabled = canSave) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        properties = FormDialog,
     )
 }
 

@@ -27,6 +27,7 @@ export const kvDel = k => tx('kv', 'readwrite', s => s.delete(k));
 export const photoGet = k => tx('photos', 'readonly', s => s.get(k));
 export const photoSet = (k, v) => tx('photos', 'readwrite', s => s.put(v, k));
 export const photoKeys = () => tx('photos', 'readonly', s => s.getAllKeys());
+export const photoDel = k => tx('photos', 'readwrite', s => s.delete(k));
 export const photoClear = () => tx('photos', 'readwrite', s => s.clear());
 
 // ---------- store ----------
@@ -57,42 +58,45 @@ export function replaceData(next) {
 
 export const today = () => localNow('').slice(0, 10);
 
-let wxBusy = null;
+let wxBusy = null, wxPlace = '';
+const place = s => `${s.latitude},${s.longitude}`;
+/** Downloads the weather when it is old. One download runs at a time; if the lawn moved during it, the new place is next. */
 export function refreshWeather(force = false, maxAgeMin = 60) {
-  if (wxBusy) return wxBusy;
-  wxBusy = (async () => {
-    const s = state.data.settings;
-    const now = Date.now();
-    let c = state.wx;
-    const same = c && Math.abs(c.latitude - s.latitude) < 0.01 && Math.abs(c.longitude - s.longitude) < 0.01;
-    if (!same) c = { latitude: s.latitude, longitude: s.longitude, archive: [], archiveFetched: 0, recent: [], recentFetched: 0, forecastFrom: '', currentTemp: null, hourly: [] };
-    const t = today();
-    const needRecent = force || !c.recent.length || now - c.recentFetched > maxAgeMin * 60000 || c.forecastFrom !== t;
-    const needArchive = !c.archive.length || now - c.archiveFetched > 5 * 86400000 || c.archiveVersion !== ARCHIVE_VERSION;
-    if (!needRecent && !needArchive) return;
-    set({ loading: true });
-    try {
-      let next = { ...c };
-      if (needRecent) {
-        const r = await fetchRecent(s.latitude, s.longitude);
-        next = { ...next, recent: r.days, recentFetched: now, forecastFrom: t, currentTemp: r.currentTemp, hourly: r.hours, timezone: r.timezone };
-      }
-      if (needArchive) {
-        try {
-          const a = await fetchArchive(s.latitude, s.longitude, `${+t.slice(0, 4) - 10}${t.slice(4, 8)}01`, addDays(t, -6));
-          if (a.length) next = { ...next, archive: a, archiveFetched: now, archiveVersion: ARCHIVE_VERSION };
-        } catch (_) { /* normals optional */ }
-      }
-      set({ wx: next, error: null });
-      await kvSet('wx', next);
-    } catch (e) {
-      set({ error: `Couldn't update weather: ${e.message || e}` });
-    } finally {
-      set({ loading: false });
-      wxBusy = null;
-    }
-  })();
+  if (wxBusy) return place(state.data.settings) === wxPlace ? wxBusy : wxBusy.then(() => refreshWeather(force, maxAgeMin));
+  wxPlace = place(state.data.settings);
+  wxBusy = download(force, maxAgeMin).finally(() => { wxBusy = null; });
   return wxBusy;
+}
+async function download(force, maxAgeMin) {
+  const s = state.data.settings;
+  const now = Date.now();
+  let c = state.wx;
+  const same = c && Math.abs(c.latitude - s.latitude) < 0.01 && Math.abs(c.longitude - s.longitude) < 0.01;
+  if (!same) c = { latitude: s.latitude, longitude: s.longitude, archive: [], archiveFetched: 0, recent: [], recentFetched: 0, forecastFrom: '', currentTemp: null, hourly: [] };
+  const t = today();
+  const needRecent = force || !c.recent.length || now - c.recentFetched > maxAgeMin * 60000 || c.forecastFrom !== t;
+  const needArchive = !c.archive.length || now - c.archiveFetched > 5 * 86400000 || c.archiveVersion !== ARCHIVE_VERSION;
+  if (!needRecent && !needArchive) return;
+  set({ loading: true });
+  try {
+    let next = { ...c };
+    if (needRecent) {
+      const r = await fetchRecent(s.latitude, s.longitude);
+      next = { ...next, recent: r.days, recentFetched: now, forecastFrom: t, currentTemp: r.currentTemp, hourly: r.hours, timezone: r.timezone };
+    }
+    if (needArchive) {
+      try {
+        const a = await fetchArchive(s.latitude, s.longitude, `${+t.slice(0, 4) - 10}${t.slice(4, 8)}01`, addDays(t, -6));
+        if (a.length) next = { ...next, archive: a, archiveFetched: now, archiveVersion: ARCHIVE_VERSION };
+      } catch (_) { /* normals optional */ }
+    }
+    set({ wx: next, error: null });
+    await kvSet('wx', next);
+  } catch (e) {
+    set({ error: `Couldn't update weather: ${e.message || e}` });
+  } finally {
+    set({ loading: false });
+  }
 }
 
 // ---------- photos ----------

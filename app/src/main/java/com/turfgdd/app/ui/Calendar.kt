@@ -54,7 +54,9 @@ private val cInput = Color(0xFFEF6C00)
 private val cWater = Color(0xFF0288D1)
 
 /** [dates] = the days jobs are on, the same as on the Today card. */
-private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine, dates: Map<String, JobDate>): Map<LocalDate, List<CalEvent>> {
+private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine, dates: Map<String, JobDate>, jobs: com.turfgdd.app.gdd.Jobs): Map<LocalDate, List<CalEvent>> {
+    /** Names every zone still due; one zone keeps its colour. */
+    fun due(ids: List<Long>) = com.turfgdd.app.gdd.dueZones(all, ids)?.let { ZoneTag(it, if (ids.size == 1) zoneTag(all, ids[0])?.color else null) }
     val m = HashMap<LocalDate, MutableList<CalEvent>>()
     fun add(d: LocalDate, e: CalEvent) { m.getOrPut(d) { mutableListOf() } += e }
     fun zt(id: Long) = zoneTag(all, id)
@@ -68,7 +70,10 @@ private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine, da
         val c = dates.cycle(engine.cycle(all.forZone(z)), z.id)
         c.predicted?.let { if (!it.isBefore(engine.today)) add(it, CalEvent(cPrimo, if (c.moved) "PGR reapply (moved here)" else "PGR reapply due (predicted)", true, zone = zt(z.id))) }
     }
-    dates.dues(engine.activeDues(data)).forEach { d -> d.date?.let { add(it, CalEvent(cInput, "${d.due.entry.product} due", true, zone = zt(d.due.entry.zoneId))) } }
+    dates.dues(engine.activeDues(data)).forEach { d -> d.date?.let { add(it, CalEvent(cInput, "${d.due.entry.product} due", true, zone = due(d.due.zones.ifEmpty { listOf(zoneId) }))) } }
+    com.turfgdd.app.gdd.calendarJobs(jobs, if (data.allAreas) null else zoneId).forEach { j ->
+        add(j.date, CalEvent(if (j.kind == com.turfgdd.app.gdd.JobKind.MOW) cMow else cWater, j.text, true, zone = due(j.zones)))
+    }
     // Season planner: items still to do (with Log it), and the PGR window opening and closing.
     data.plan.forEach { p ->
         val k = com.turfgdd.app.gdd.PlanKind.of(p.kind)
@@ -95,13 +100,22 @@ fun rememberJobDates(all: AppData): Map<String, JobDate> {
 }
 
 @Composable
+private fun rememberJobs(all: AppData): com.turfgdd.app.gdd.Jobs {
+    val wx by com.turfgdd.app.data.Repo.weather.collectAsState()
+    val hour = java.time.LocalTime.now().hour
+    return remember(all, wx, LocalDate.now(), hour) { com.turfgdd.app.gdd.Today.jobs(all, wx) }
+}
+
+@Composable
 fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLogPlan: (com.turfgdd.app.data.PlanItem) -> Unit = {}) {
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val ym = YearMonth.parse(month)
     var selected by remember { mutableStateOf(engine.today) }
     val dates = rememberJobDates(all)
-    val ev = remember(data, all, zoneId, engine, dates) { events(data, all, zoneId, engine, dates) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    val jobs = rememberJobs(all)
+    val ev = remember(data, all, zoneId, engine, dates, jobs) { events(data, all, zoneId, engine, dates, jobs) }
+    // [cell] = the height of a day when the whole month has to fit the screen, null = by its width.
+    val monthGrid: @Composable (androidx.compose.ui.unit.Dp?) -> Unit = { cell ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { month = ym.minusMonths(1).toString() }) { Icon(Icons.Filled.ChevronLeft, "Previous month") }
             Text(ym.format(DateTimeFormatter.ofPattern("MMMM yyyy")), Modifier.weight(1f), textAlign = TextAlign.Center,
@@ -122,7 +136,7 @@ fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLo
             Row {
                 for (c in 0 until 7) {
                     val idx = r * 7 + c - lead
-                    Box(Modifier.weight(1f).aspectRatio(0.85f).padding(2.dp)) {
+                    Box(Modifier.weight(1f).then(if (cell == null) Modifier.aspectRatio(0.85f) else Modifier.height(cell)).padding(2.dp)) {
                         if (idx in 0 until ym.lengthOfMonth()) {
                             val d = ym.atDay(idx + 1)
                             val dayEv = ev[d].orEmpty()
@@ -166,10 +180,11 @@ fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLo
                 Text("Due / planned", style = MaterialTheme.typography.labelSmall)
             }
         }
-        Spacer(Modifier.height(12.dp))
+    }
+    val dayCard: @Composable () -> Unit = {
         SectionCard(title = selected.format(DateTimeFormatter.ofPattern("EEEE d MMMM"))) {
             val list = ev[selected].orEmpty()
-            if (list.isEmpty()) Text("Nothing logged.", style = MaterialTheme.typography.bodySmall,
+            if (list.isEmpty()) Text("Nothing logged or due.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             list.forEach { e ->
                 Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -190,7 +205,18 @@ fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLo
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Spacer(Modifier.height(96.dp))
+    }
+    if (wideLayout()) BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)) {
+        val cell = ((maxHeight - 124.dp) / 6).coerceIn(40.dp, 104.dp) // under the month's name and above the key
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1.35f).verticalScroll(rememberScrollState())) { monthGrid(cell) }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { dayCard() }
+        }
+    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        monthGrid(if (sideMenu()) 52.dp else null) // a phone held sideways
+        Spacer(Modifier.height(12.dp))
+        dayCard()
+        Spacer(Modifier.height(if (sideMenu()) 24.dp else 96.dp))
     }
 }
 

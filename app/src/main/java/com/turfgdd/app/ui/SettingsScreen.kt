@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -213,26 +216,18 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
     var editZone by remember { mutableStateOf<Zone?>(null) }
     var deleteZone by remember { mutableStateOf<Zone?>(null) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Spacer(Modifier.height(4.dp))
+    // The parts in order. Wide screens list them on the left and show one on the right; narrow ones stack them as folding cards.
+    val cloud by com.turfgdd.app.data.Cloud.state.collectAsState()
+    val parts = ArrayList<SettingsPart>()
+    fun part(title: String, icon: ImageVector, summary: String?, content: @Composable () -> Unit) { parts += SettingsPart(title, icon, summary, content) }
+    if (com.turfgdd.app.data.CloudConfig.configured) {
+        part("Account & sync", Icons.Filled.Cloud, if (cloud.signedIn) cloud.email else "Not signed in") { CloudCard() }
+        if (cloud.signedIn) part("Shared product library", Icons.Filled.Groups, "Products everyone can pick") { LibraryCard() }
+    }
+    val before = parts.size
+    part("Location", Icons.Filled.Place, s.locationName) { LocationCard(s, onLocationChanged) }
 
-        CloudCard()
-        LibraryCard()
-        Card(onClick = onSetup, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Filled.Spa, null)
-                Column(Modifier.weight(1f)) {
-                    Text("Guided setup", style = MaterialTheme.typography.titleMedium)
-                    Text("Go through location, grass, soil and reminders again", style = MaterialTheme.typography.bodySmall)
-                }
-                Icon(Icons.Filled.ChevronRight, null)
-            }
-        }
-
-        LocationCard(s, onLocationChanged)
-
+    part("GDD model", Icons.Filled.Science, "${preset.short}, reapply at ${num(s.reapplyGdd)} GDD") {
         SectionCard(title = "GDD model", icon = Icons.Filled.Science,
             fold = Fold("set-model", "${preset.short}, reapply at ${num(s.reapplyGdd)} GDD")) {
             if (data.multiZone) {
@@ -261,7 +256,9 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
             Text("Daily GDD = max(0, (max temp + min temp) ÷ 2 − base). Summed from the day of application.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
 
+    part("Lawn zones", Icons.Filled.Layers, data.zoneList().joinToString(", ") { it.name }) {
         SectionCard(title = "Lawn zones", icon = Icons.Filled.Layers,
             fold = Fold("set-zones", data.zoneList().joinToString(", ") { it.name }),
             action = { TextButton(onClick = { editZone = Zone(0, "", 50.0) }) { Text("Add") } }) {
@@ -280,8 +277,10 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
                     if (data.zoneList().size > 1) IconButton(onClick = { deleteZone = z }) { Icon(Icons.Filled.DeleteOutline, "Delete zone") }
                 }
             }
+    }
         }
 
+    part("Nitrogen budget", Icons.Filled.Eco, "${num(if (s.nTargetKgPer100m2 > 0) s.nTargetKgPer100m2 else DEFAULT_N_TARGET)} kg N/100 m² a year") {
         SectionCard(title = "Nitrogen budget", icon = Icons.Filled.Eco,
             fold = Fold("set-nitrogen", "${num(if (s.nTargetKgPer100m2 > 0) s.nTargetKgPer100m2 else DEFAULT_N_TARGET)} kg N/100 m² a year")) {
             SettingNumber("Yearly target", s.nTargetKgPer100m2, "kg N / 100 m²",
@@ -300,8 +299,10 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = { set { it.copy(nSeasonStartMonth = 0) } }) { Text("Match the planner") }
             }
+    }
         }
 
+    part("Heat and frost stress", Icons.Filled.Thermostat, if (s.stressAlerts) "Hold PGR from ${num(s.pgrHeatC)}°C, frost at ${num(s.frostC)}°C" else "Off") {
         SectionCard(title = "Heat and frost stress", icon = Icons.Filled.Thermostat,
             fold = Fold("set-stress", if (s.stressAlerts) "Hold PGR from ${num(s.pgrHeatC)}°C, frost at ${num(s.frostC)}°C" else "Off")) {
             SettingSwitch("Stress watch", "Home card, forecast markers, log warnings and notifications", s.stressAlerts) { v -> set { it.copy(stressAlerts = v) } }
@@ -320,8 +321,10 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
                 Text("Counts the day you apply and the 2 days after. Zones with a cool-season grass hold 4°C lower.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+    }
         }
 
+    part("Lawn & product", Icons.Filled.Grass, "PGR rate, cut height and catcher") {
         SectionCard(title = "Lawn & product", icon = Icons.Filled.Grass,
             fold = Fold("set-lawn", "PGR rate, cut height and catcher")) {
             SettingNumber("Usual PGR rate", s.defaultRateMl, "mL/100 m²", supporting = "Pre-fills new applications. 0 = use last rate", min = 0.0) { v ->
@@ -341,7 +344,9 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
             SettingSwitch("Ask for catcher fill", "When you log a mow, to track how much the PGR slows growth", s.askCatcher) { v -> set { it.copy(askCatcher = v) } }
             if (s.askCatcher) SettingNumber("Catcher size", s.catcherL, "L", supporting = "Used from the next mow you log", min = 1.0, max = 1000.0) { v -> set { it.copy(catcherL = v) } }
         }
+    }
 
+    part("Disease risk", Icons.Filled.BugReport, if (s.diseaseAlerts) "Alerts on, dollar spot at ${s.dollarSpotPct}%" else "Alerts off") {
         SectionCard(title = "Disease risk", icon = Icons.Filled.BugReport,
             fold = Fold("set-disease", if (s.diseaseAlerts) "Alerts on, dollar spot at ${s.dollarSpotPct}%" else "Alerts off")) {
             Text("The Home card rates fungal disease risk from humidity and temperature. Brown patch shows for cool-season grass and large patch for warm-season grass.",
@@ -359,7 +364,9 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
             }
             SettingSwitch("Disease risk alerts", "A notification when a disease turns high within the next 3 days", s.diseaseAlerts) { v -> set { it.copy(diseaseAlerts = v) } }
         }
+    }
 
+    part("Notifications", Icons.Filled.Notifications, "Morning summary at ${com.turfgdd.app.gdd.fmtMin(s.notifyHour * 60)}") {
         SectionCard(title = "Notifications", icon = Icons.Filled.Notifications,
             fold = Fold("set-push", "Morning summary at ${com.turfgdd.app.gdd.fmtMin(s.notifyHour * 60)}")) {
             Text("One summary each morning at the time below, with the day's jobs and any warnings. Nothing is sent on a day with nothing to do.",
@@ -387,8 +394,10 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
                 }) { Text("Test") }
                 OutlinedButton(onClick = { Scheduler.runNow(ctx); toast(ctx, "Checking. You'll get the summary if there is anything to do today.") }) { Text("Check now") }
             }
+    }
         }
 
+    part("Spray windows", Icons.Filled.Air, "${com.turfgdd.app.gdd.fmtMin(s.amStartMin)}–${com.turfgdd.app.gdd.fmtMin(s.amEndMin)} and ${com.turfgdd.app.gdd.fmtMin(s.pmStartMin)}–${com.turfgdd.app.gdd.fmtMin(s.pmEndMin)}, wind up to ${num(s.maxWindKmh)} km/h") {
         SectionCard(title = "Spray windows", icon = Icons.Filled.Air,
             fold = Fold("set-spray", "${com.turfgdd.app.gdd.fmtMin(s.amStartMin)}–${com.turfgdd.app.gdd.fmtMin(s.amEndMin)} and ${com.turfgdd.app.gdd.fmtMin(s.pmStartMin)}–${com.turfgdd.app.gdd.fmtMin(s.pmEndMin)}, wind up to ${num(s.maxWindKmh)} km/h")) {
             Text("When you usually spray liquids. The traffic light on the home screen rates these times.",
@@ -409,15 +418,19 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
             SettingNumber("Max wind speed", s.maxWindKmh, "km/h", supporting = "Red above this; amber above 75% of it, or when gusty", min = 5.0, max = 60.0) { v ->
                 set { it.copy(maxWindKmh = v) }
             }
+    }
         }
 
+    part("Trends", Icons.Filled.ShowChart, "Default range ${trendRanges.firstOrNull { it.first == s.defaultTrendDays }?.second ?: "${s.defaultTrendDays} d"}") {
         SectionCard(title = "Trends", icon = Icons.Filled.ShowChart,
             fold = Fold("set-trends", "Default range ${trendRanges.firstOrNull { it.first == s.defaultTrendDays }?.second ?: "${s.defaultTrendDays} d"}")) {
             Dropdown("Default time range", trendRanges.map { it.first }, s.defaultTrendDays,
                 { d -> trendRanges.firstOrNull { it.first == d }?.second?.replace(" d", " days")?.replace(" mo", " months")?.replace(" yr", " year") ?: "$d days" },
                 { v -> set { it.copy(defaultTrendDays = v) } })
         }
+    }
 
+    part("Appearance", Icons.Filled.Palette, "Theme: " + when (s.themeMode) { 1 -> "Light"; 2 -> "Dark"; else -> "System" }) {
         SectionCard(title = "Appearance", icon = Icons.Filled.Palette,
             fold = Fold("set-look", "Theme: " + when (s.themeMode) { 1 -> "Light"; 2 -> "Dark"; else -> "System" })) {
             Segments(listOf("0", "1", "2"), s.themeMode.toString(), { v -> set { it.copy(themeMode = v.toInt()) } }) {
@@ -426,7 +439,9 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
             if (android.os.Build.VERSION.SDK_INT >= 31)
                 SettingSwitch("Match wallpaper colours", "Material You dynamic colour", s.dynamicColor) { v -> set { it.copy(dynamicColor = v) } }
         }
+    }
 
+    part("Backup", Icons.Filled.Backup, if (s.backupLate()) "The weekly backup has stopped working" else if (s.autoBackup && s.backupTreeUri.isNotBlank()) "Automatic every week" else "Export or restore your logs") {
         SectionCard(title = "Backup", icon = Icons.Filled.Backup,
             fold = Fold("set-backup", if (s.backupLate()) "The weekly backup has stopped working" else if (s.autoBackup && s.backupTreeUri.isNotBlank()) "Automatic every week" else "Export or restore your logs")) {
             if (s.backupLate()) {
@@ -465,7 +480,9 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
                 "Google backup also saves the app's data if you have it turned on.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
 
+    part("About the model", Icons.Filled.Info, "Where the numbers come from") {
         SectionCard(title = "About the model", icon = Icons.Filled.Info,
             fold = Fold("set-about", "Where the numbers come from")) {
             Text(
@@ -487,7 +504,44 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
             TextButton(onClick = { uri.openUri("https://issuu.com/leadingedgepubs/docs/ms-turfgrass-2019-winter/s/10319291") }) { Text("Parkes & Reasor article") }
             TextButton(onClick = { uri.openUri("https://open-meteo.com/") }) { Text("Weather data by Open-Meteo.com (CC BY 4.0)") }
         }
-        Spacer(Modifier.height(96.dp))
+    }
+    val guided: @Composable () -> Unit = {
+        Card(onClick = onSetup, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Filled.Spa, null)
+                Column(Modifier.weight(1f)) {
+                    Text("Guided setup", style = MaterialTheme.typography.titleMedium)
+                    Text("Go through location, grass, soil and reminders again", style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(Icons.Filled.ChevronRight, null)
+            }
+        }
+    }
+
+    if (wideLayout()) {
+        var open by rememberSaveable { mutableStateOf("") }
+        val shown = parts.firstOrNull { it.title == open } ?: parts.first()
+        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.width(340.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                guided()
+                Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    Column(Modifier.padding(6.dp)) { parts.forEach { p -> SettingsRow(p, p === shown) { open = p.title } } }
+                }
+            }
+            key(shown.title) {
+                Column(Modifier.weight(1f).widthIn(max = 720.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp)) {
+                    CompositionLocalProvider(LocalUnfolded provides true) { shown.content() }
+                }
+            }
+        }
+    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(4.dp))
+        parts.take(before).forEach { it.content() }
+        guided()
+        parts.drop(before).forEach { it.content() }
+        Spacer(Modifier.height(if (sideMenu()) 24.dp else 96.dp))
     }
 
     editZone?.let { z ->
@@ -511,6 +565,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
         val mowOk = zMow.isBlank() || zm != null
         AlertDialog(
             onDismissRequest = { editZone = null },
+            properties = FormDialog,
             title = { Text(if (z.id == 0L) "Add zone" else "Edit zone") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -550,7 +605,7 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank() && a != null && a > 0 && customOk && mowOk, onClick = {
+                Button(enabled = name.isNotBlank() && a != null && a > 0 && customOk && mowOk, onClick = {
                     val g = grass
                     val model: (Zone) -> Zone = { it.copy(
                         modelPreset = g?.id ?: "",
@@ -596,6 +651,25 @@ fun SettingsScreen(data: AppData, onLocationChanged: () -> Unit, onSetup: () -> 
             },
             dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("Cancel") } },
         )
+    }
+}
+
+private class SettingsPart(val title: String, val icon: ImageVector, val summary: String?, val content: @Composable () -> Unit)
+
+@Composable
+private fun SettingsRow(p: SettingsPart, on: Boolean, onClick: () -> Unit) {
+    Surface(selected = on, onClick = onClick, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
+        color = if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent) {
+        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(p.icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(p.title, style = MaterialTheme.typography.titleSmall)
+                if (!p.summary.isNullOrEmpty()) Text(p.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Filled.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

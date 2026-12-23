@@ -42,9 +42,10 @@ export function logRows(R, library = []) {
   const area = id => areaFor(all, id ?? ALL_ZONES);
   const name = id => (showZoneNames(all) ? zoneName(all, id ?? ALL_ZONES) : zoneList(all)[0].name);
   const price = R.d.settings.primoPricePerL;
+  const pgr = all.products.find(x => String(x.id) === String(all.settings.pgrProductId)) || {};
   R.pgrRows.forEach(({ p, prevDays, prevGdd }) => {
     const ml = p.rateMlPer100m2 * p.areaM2 / 100;
-    rows.push([p.date, 'PGR', name(p.zoneId), n(p.areaM2, 1), 'Primo Maxx', '', 'PGR', n(p.rateMlPer100m2, 3), 'mL/100 m²', n(ml, 1), 'mL',
+    rows.push([p.date, 'PGR', name(p.zoneId), n(p.areaM2, 1), pgr.name || 'PGR', pgr.brand || '', 'PGR', n(p.rateMlPer100m2, 3), 'mL/100 m²', n(ml, 1), 'mL',
       '', '', '', '', prevDays ?? '', prevGdd != null ? n(prevGdd, 0) : '', price > 0 ? n(ml / 1000 * price, 2) : '', p.notes || '', '']);
   });
   R.inputs.forEach(e => {

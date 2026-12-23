@@ -1,7 +1,7 @@
 // Login and two-way sync with Supabase. Same record format as the Android app (Cloud.kt).
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { state, set, kvGet, kvSet, replaceData, photoGet, photoKeys, photoClear, setPhotoDownloader, onLocalChange } from './store.js';
-import { emptyData, DEFAULT_SETTINGS } from './engine.js';
+import { state, set, kvGet, kvSet, kvDel, replaceData, photoGet, photoKeys, photoDel, photoClear, setPhotoDownloader, onLocalChange } from './store.js';
+import { emptyData, DEFAULT_SETTINGS, DEVICE_SETTINGS } from './engine.js';
 import { LIST_KINDS, toRecords, applyRecord, stable, isDefaultSettings, sharedSettings } from './records.js';
 import { refreshLibrary } from './library.js';
 
@@ -14,13 +14,29 @@ export const linkError = linkParams.get('error_description');
 const appUrl = () => location.origin + location.pathname;
 export const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
 
-const blankMeta = uid => ({ uid, cursor: null, snap: {}, uploaded: [] });
+const blankMeta = uid => ({ uid, cursor: null, snap: {}, uploaded: [], gone: {} });
 let meta = null;
 async function loadMeta(uid) {
   if (meta && meta.uid === uid) return meta;
   const m = await kvGet('syncmeta');
-  meta = m && m.uid === uid ? m : blankMeta(uid);
+  meta = m && m.uid && m.uid !== uid ? await switchAccount(m, uid) : m && m.uid ? m : blankMeta(uid);
   return meta;
+}
+/**
+ * Another account signs in on this device. The first account's logs are put aside, with its sync notes, for when it signs
+ * in again, so they never upload to the new one. Settings that belong to the device stay.
+ */
+async function switchAccount(old, uid) {
+  const kept = await kvGet(`account-${uid}`), look = Object.fromEntries(DEVICE_SETTINGS.filter(k => k !== 'selectedZoneId' && k in state.data.settings).map(k => [k, state.data.settings[k]]));
+  await kvSet(`account-${old.uid}`, { data: state.data, meta: old });
+  // If the app is closed half way, the first account must not take the empty lawn for deletions.
+  await kvSet('syncmeta', { ...blankMeta(old.uid), uploaded: old.uploaded });
+  const next = kept ? kept.data : emptyData();
+  await replaceData({ ...next, settings: { ...next.settings, ...look } });
+  const m = kept ? kept.meta : blankMeta(uid);
+  await kvSet('syncmeta', m);
+  await kvDel(`account-${uid}`);
+  return m;
 }
 const saveMeta = () => kvSet('syncmeta', meta);
 
@@ -145,6 +161,20 @@ function sameOldSettings(local, snap) {
   return Object.keys(old).every(k => stable(old[k]) === stable(local[k]));
 }
 
+/** Stops a sync that was still running when another account signed in. */
+function sameAccount(uid) { if (!state.session || state.session.user.id !== uid) throw new Error('Signed out during the sync'); }
+
+const WEEK = 7 * 86400000;
+/**
+ * Photos this device knows are in the cloud that no log uses any more. They go after a week, so a deleted log can come
+ * back and other devices have time to sync. Returns the names to delete now and keeps the dates in m.gone.
+ */
+function photosToDrop(m, used, now) {
+  const was = m.gone || {}; m.gone = {};
+  for (const n of m.uploaded) if (!used.has(n)) m.gone[n] = was[n] ?? now;
+  return Object.keys(m.gone).filter(n => now - m.gone[n] >= WEEK);
+}
+
 async function syncOnce() {
   const uid = state.session.user.id;
   const m = await loadMeta(uid);
@@ -169,6 +199,7 @@ async function syncOnce() {
     skip = end === at ? skip + 1000 : 0; // a whole page saved at the same moment
     at = end;
   }
+  sameAccount(uid);
   // Everything is downloaded, so apply it in one go to the data as it is now. Nothing may be awaited between reading
   // state.data and replaceData, or a log saved in between would be lost.
   let maxTs = m.cursor;
@@ -218,5 +249,14 @@ async function syncOnce() {
     const { error } = await sb.storage.from('photos').upload(`${uid}/${name}`, blob, { upsert: true, contentType: 'image/jpeg' });
     if (!error) { m.uploaded.push(name); await saveMeta(); }
   }
+  const drop = photosToDrop(m, referenced, Date.now());
+  if (drop.length) {
+    const { error } = await sb.storage.from('photos').remove(drop.map(n => `${uid}/${n}`));
+    if (!error) {
+      m.uploaded = m.uploaded.filter(n => !drop.includes(n));
+      for (const n of drop) { delete m.gone[n]; await photoDel(n); }
+    }
+  }
+  await saveMeta();
 }
 

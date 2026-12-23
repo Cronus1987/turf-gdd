@@ -134,4 +134,12 @@ object Records {
         for (key in snap.keys) if (key !in recs) out[key] = null
         return out
     }
+
+    /**
+     * Photos in the cloud that no log uses any more, with when that was first seen. They go after a week, so a deleted
+     * log can come back and the other devices have time to sync.
+     */
+    fun unusedPhotos(uploaded: Set<String>, was: Map<String, Long>, used: Set<String>, now: Long): Map<String, Long> =
+        (uploaded - used).associateWith { was[it] ?: now }
+    fun photosToDrop(unused: Map<String, Long>, now: Long): List<String> = unused.filter { now - it.value >= 7 * 86_400_000L }.keys.toList()
 }

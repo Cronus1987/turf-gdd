@@ -144,8 +144,3 @@ export function ReportDialog({ all, zoneId, onClose }) {
     </div>
   <//>`;
 }
-
-/** The green "Create report" row at the top of Logs. */
-export function ReportButton({ onClick }) {
-  return html`<button class="rp-entry" onClick=${onClick}><${Icon} name="file-text" /><span class="grow">Create report</span><span class="small">Share a PDF ›</span></button>`;
-}

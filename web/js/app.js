@@ -14,6 +14,7 @@ import { SetupScreen, SetupCard } from './setup.js';
 import { needsSetup, untouched } from './setupplan.js';
 import { planToEntry, planKind } from './engine.js';
 
+const locTimer = { t: null }; // outside the screen, or each redraw would forget the timer it should stop
 function useStore() {
   const [, force] = useState(0);
   useEffect(() => subscribe(() => force(x => x + 1)), []);
@@ -99,7 +100,7 @@ const SCREENS = [['home', 'Home', 'house'], ['trends', 'Trends', 'chart-line'], 
 
 function ZoneSwitcher({ all, value, onChange }) {
   const total = zoneList(all).reduce((a, z) => a + z.areaM2, 0);
-  return html`<select style="border:0;background:none;color:var(--primary);font-weight:600;font-size:14px;padding:0" value=${String(value)}
+  return html`<select class="zone-pick" aria-label="Zone" value=${String(value)}
     onChange=${e => onChange(+e.target.value)}>
     <option value=${String(ALL_ZONES)}>All areas (${num(total, 0)} m²)</option>
     ${zoneList(all).map(z => html`<option value=${String(z.id)}>${z.name} (${num(z.areaM2, 0)} m²)</option>`)}</select>`;
@@ -148,8 +149,7 @@ function App() {
   const openEdit = (tab, id) => setEdit({ tab, id, zone: screen === 'logs' ? vzId : zone.id });
   const close = () => setEdit(null);
   const put = (key, item) => { update(d => ({ ...d, [key]: [...d[key].filter(x => x.id !== item.id), item] })); close(); };
-  let locTimer = null;
-  const onLocationChanged = () => { clearTimeout(locTimer); locTimer = setTimeout(() => refreshWeather(true), 1500); };
+  const onLocationChanged = () => { clearTimeout(locTimer.t); locTimer.t = setTimeout(() => refreshWeather(true), 1500); };
 
   const onLogPlan = p => { if (p.kind === 'PGR') setEdit({ tab: 0, id: null, zone: p.zoneId ?? ALL_ZONES }); else setPlanLog({ item: p, entry: planToEntry(p, today()) }); };
   const watered = (mm, zoneIds) => {
@@ -210,10 +210,10 @@ function App() {
         onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))}
         onWatered=${mm => watered(mm, [multiZone(all) ? zone.id : ALL_ZONES])} />`}
       ${screen === 'trends' && html`<${TrendsScreen} data=${view} all=${all} engine=${engine} zone=${zoneList(all).find(z => z.id === vzId) || currentZone(all)} />`}
-      ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} onReport=${() => setReport(true)} onLogPlan=${onLogPlan} />`}
+      ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} onLogPlan=${onLogPlan} />`}
       ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} onSetup=${() => { setSetup(true); window.scrollTo(0, 0); }} />`}
     </main>
-    <nav class="bottom">${SCREENS.map(([id, l, ic]) => html`<button class=${screen === id ? 'on' : ''} onClick=${() => go(id)}><span class="pill"><${Icon} name=${ic} /></span>${l}</button>`)}</nav>
+    <nav class="bottom" aria-label="Screens">${SCREENS.map(([id, l, ic]) => html`<button class=${screen === id ? 'on' : ''} aria-current=${screen === id ? 'page' : null} onClick=${() => go(id)}><span class="pill"><${Icon} name=${ic} /></span>${l}</button>`)}</nav>
     ${dialog}${report && html`<${ReportDialog} all=${all} zoneId=${vzId} onClose=${() => setReport(false)} />`}<${Toaster} /><${PhotoViewer} />
   </div>`;
 }

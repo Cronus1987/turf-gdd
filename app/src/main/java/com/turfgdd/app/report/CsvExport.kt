@@ -58,9 +58,10 @@ fun logRows(R: ReportModel, library: List<Product>): List<List<String>> {
     fun name(id: Long) = if (all.showZoneNames) all.zoneName(id) else all.zoneList().first().name
     fun area(id: Long) = all.areaFor(id)
     val price = R.d.settings.primoPricePerL
+    val pgr = all.products.firstOrNull { it.id == all.settings.pgrProductId }
     R.pgrRows.forEach { (p, prevDays, prevGdd) ->
         val ml = p.rateMlPer100m2 * p.areaM2 / 100
-        rows += listOf(p.date, "PGR", name(p.zoneId), Csv.n(p.areaM2, 1), "Primo Maxx", "", "PGR", Csv.n(p.rateMlPer100m2, 3), "mL/100 m²", Csv.n(ml, 1), "mL",
+        rows += listOf(p.date, "PGR", name(p.zoneId), Csv.n(p.areaM2, 1), pgr?.name ?: "PGR", pgr?.brand ?: "", "PGR", Csv.n(p.rateMlPer100m2, 3), "mL/100 m²", Csv.n(ml, 1), "mL",
             "", "", "", "", prevDays?.toString() ?: "", prevGdd?.let { Csv.n(it, 0) } ?: "", if (price > 0) Csv.n(ml / 1000 * price, 2) else "", p.notes, "")
     }
     R.inputs.forEach { e ->
