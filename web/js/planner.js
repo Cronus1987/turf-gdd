@@ -52,12 +52,12 @@ export function PlannerView({ data, all, engine, zoneId, onLog }) {
         <div class="row wrap mt"><button class="btn" onClick=${useStarter}>Use starter program</button>
           ${prev.length > 0 && html`<button class="btn tonal" onClick=${copyLast}>Copy last season</button>`}</div>
       <//>`
-    : html`<${PlanGrid} data=${data} all=${all} items=${items} season=${season} engine=${engine} zoneId=${zoneId} />
-      <${PlanN} data=${data} items=${items} />
-      ${[...months.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([m, list]) => html`
-        <div class="brand-head" key=${'m' + m}>${fmt.monthYear(m)}</div>
+    : html`<div class="plan-view"><div class="col plan-side"><${PlanGrid} data=${data} all=${all} items=${items} season=${season} engine=${engine} zoneId=${zoneId} />
+      <${PlanN} data=${data} items=${items} /></div>
+      <div class="plan-months">${[...months.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([m, list]) => html`<div class="col" key=${'m' + m}>
+        <div class="brand-head">${fmt.monthYear(m)}</div>
         ${list.map(p => html`<${PlanCard} key=${p.id} p=${p} on=${dates.get(`plan-${p.id}`)} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onClick=${() => setEditing(p)}
-          onDelete=${() => setDel(p)} onLog=${() => onLog(p)} />`)}`)}
+          onDelete=${() => setDel(p)} onLog=${() => onLog(p)} />`)}</div>`)}</div></div>
       <button class="btn text" style="align-self:flex-start" onClick=${() => setClearAsk(true)}>Clear this season's plan</button>`}
     <button class="btn fab" onClick=${() => setEditing({})}><${Icon} name="plus" />Add to plan</button>
     ${editing && html`<${PlanDialog} initial=${editing.id ? editing : null} all=${all} zone=${data.allAreas ? ALL_ZONES : zoneId} season=${season}

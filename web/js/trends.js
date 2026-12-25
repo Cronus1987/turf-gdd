@@ -72,8 +72,8 @@ function Outlook({ data, all, engine, zone }) {
       <${TimeChart} dates=${dates} height=${240} markers=${zApps.map(a => ({ i: a.i, color: a.z.color }))} series=${zoneLines(zs, z => z.proj.map(p => p.cum), srcs, ' GDD')}
         hLines=${reapplyLines(zs)} />
       <div class="strong mt">${zApps.length} projected application${zApps.length === 1 ? '' : 's'} in the next ${h} days</div>
-      ${zApps.slice(0, 12).map(({ i, z }) => html`<div class="row" style="padding:3px 0"><span class="dot" style=${{ background: z.color, width: '10px', height: '10px' }}></span>
-        <span class="grow">${z.name} · ${fmt.pretty(dates[i])}</span><${SourceBadge} src=${srcs[i] === Src.NORMAL ? Src.NORMAL : Src.FORECAST} /></div>`)}
+      <div class="app-list">${zApps.slice(0, 12).map(({ i, z }) => html`<div class="row" style="padding:3px 0"><span class="dot" style=${{ background: z.color, width: '10px', height: '10px' }}></span>
+        <span class="grow">${z.name} · ${fmt.pretty(dates[i])}</span><${SourceBadge} src=${srcs[i] === Src.NORMAL ? Src.NORMAL : Src.FORECAST} /></div>`)}</div>
       ${zApps.length > 12 && html`<div class="tiny">…and ${zApps.length - 12} more</div>`}
       <p class="tiny muted">Solid = Open-Meteo forecast (up to ${fEnd + 1} days). Dashed = 10-year climate average for each day of the year. The further ahead, the less certain.</p>` : null;
   const pctCard = none ? html`<p class="small muted">Log an application to see the regulation estimate.</p>` : zs ? html`
@@ -81,7 +81,7 @@ function Outlook({ data, all, engine, zone }) {
       <${TimeChart} dates=${dates} markers=${zApps.map(a => ({ i: a.i, color: a.z.color }))} series=${zoneLines(zs, z => z.reg.map(r => r[1]), srcs, '%')}
         hLines=${[{ y: 100, color: 'var(--outline)', label: 'Peak' }]} />` : null;
   return html`<${Chips} value=${h} onChange=${setH} />
-  <div class="grid two mt">
+  <div class="grid two mt trend-grid">
     <${Card} title="Growth regulation outlook" icon="flower-2" cls="span2">${regCard || html`
       <p class="small muted">GDD since your last PGR application, assuming you reapply each time you hit ${num(s.reapplyGdd)} GDD.</p>
       <${TimeChart} dates=${dates} height=${240} markers=${reIdx} series=${[
@@ -89,8 +89,8 @@ function Outlook({ data, all, engine, zone }) {
         { name: 'Climate average', values: nm, color: COLORS.normal, dashed: true, fill: true, unit: ' GDD' }]}
         hLines=${[{ y: s.reapplyGdd, color: COLORS.danger, label: `Reapply ${num(s.reapplyGdd)}` }]} />
       <div class="strong mt">${reIdx.length} projected application${reIdx.length === 1 ? '' : 's'} in the next ${h} days</div>
-      ${reIdx.slice(0, 12).map(i => html`<div class="row" style="padding:3px 0"><${Icon} name="calendar-clock" style="color:#7b1fa2;width:18px;height:18px" />
-        <span class="grow">${fmt.pretty(dates[i])}</span><${SourceBadge} src=${srcs[i] === Src.NORMAL ? Src.NORMAL : Src.FORECAST} /></div>`)}
+      <div class="app-list">${reIdx.slice(0, 12).map(i => html`<div class="row" style="padding:3px 0"><${Icon} name="calendar-clock" style="color:#7b1fa2;width:18px;height:18px" />
+        <span class="grow">${fmt.pretty(dates[i])}</span><${SourceBadge} src=${srcs[i] === Src.NORMAL ? Src.NORMAL : Src.FORECAST} /></div>`)}</div>
       ${reIdx.length > 12 && html`<div class="tiny">…and ${reIdx.length - 12} more</div>`}
       <p class="tiny muted">Solid = Open-Meteo forecast (up to ${fEnd + 1} days). Dashed = 10-year climate average for each day of the year. The further ahead, the less certain.</p>`}
     <//>
@@ -152,7 +152,7 @@ function History({ data, all, engine, zone }) {
           hLines=${reapplyLines(zs)} />
         ${zs.some(z => z.ints.length) && html`<p class="small">Average interval between applications: ${zs.filter(z => z.ints.length).map(z => `${z.name} ${num(avg(z.ints), 0)} GDD`).join(' · ')}</p>`}`;
   return html`<${Chips} value=${range} onChange=${setRange} />
-  <div class="grid two mt">
+  <div class="grid two mt trend-grid">
     <${Card} title="Actual growth regulation" icon="flower-2" cls="span2">
       ${!data.primo.length ? html`<p class="small muted">Log a PGR application to see your actual regulation cycles here.</p>` : zoneHist || html`
         <p class="small muted">Measured GDD since each application. Peaks above the red line mean the interval was exceeded.</p>

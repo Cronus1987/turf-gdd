@@ -1,5 +1,5 @@
 // Small SVG time-series chart with touch tooltip (port of the Android TimeChart).
-import { html, useState, useEffect, useRef } from './ui.js';
+import { html, useState, useEffect, useRef, useWide, HD, ULTRA } from './ui.js';
 import { fmt, num } from './engine.js';
 
 function niceTicks(lo, hi, n = 4) {
@@ -12,7 +12,8 @@ function niceTicks(lo, hi, n = 4) {
   return out;
 }
 
-export function TimeChart({ dates, series, hLines = [], markers = [], markerColor = '#7b1fa2', height = 200, forceZero = true }) {
+export function TimeChart({ dates, series, hLines = [], markers = [], markerColor = '#7b1fa2', height: base = 200, forceZero = true }) {
+  const hd = useWide(HD), ultra = useWide(ULTRA), height = Math.round(base * (ultra ? 1.45 : hd ? 1.2 : 1));
   const ref = useRef();
   const [w, setW] = useState(600);
   const [hover, setHover] = useState(null);
@@ -65,7 +66,7 @@ export function TimeChart({ dates, series, hLines = [], markers = [], markerColo
 
   const move = e => {
     const r = ref.current.getBoundingClientRect();
-    const px = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
+    const px = ((e.touches ? e.touches[0].clientX : e.clientX) - r.left) * (w / (r.width || w)); // big screens are zoomed
     let i = bars ? Math.floor((px - L) / slot) : Math.round(((px - L) / pw) * (n - 1));
     i = Math.max(0, Math.min(n - 1, i));
     setHover(i);

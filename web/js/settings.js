@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useWide, Unfolded, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, Modal, toast } from './ui.js';
+import { html, useState, useEffect, useWide, HD, Unfolded, Card, Icon, Select, Segments, Switch, SettingNumber, TextField, Confirm, Modal, toast } from './ui.js';
 import { newId, removeZone, setZoneArea, stampAreas, nSeasonMonth, plannerMonth, num, fmt, fmtMin, MODEL_PRESETS, presetOf, DEFAULT_N_TARGET, zoneList, ALL_ZONES, normalise, multiZone, zoneModel, mowProfile, mowRangeText, DISEASES, DEFAULT_DOLLAR_SPOT_PCT } from './engine.js';
 import { state, update, replaceData, today } from './store.js';
 import { backupName, isBackup } from './logview.js';
@@ -208,7 +208,7 @@ export function SettingsScreen({ data, onLocationChanged, onSetup }) {
   const [zone, setZone] = useState(null);
   const [pending, setPending] = useState(null);
   const [delZone, setDelZone] = useState(null);
-  const wide = useWide();
+  const wide = useWide(), hd = useWide(HD);
   const [open, setOpen] = useState(null); // wide screens: the part shown on the right
   const times = [...Array(40).keys()].map(i => (i + 8) * 30);
   // A window has to end after it starts, or it never comes up.
@@ -319,6 +319,8 @@ export function SettingsScreen({ data, onLocationChanged, onSetup }) {
     ${pending && html`<${Confirm} title="Restore backup?" text=${restoreText(data, pending, !!state.session)} okText="Restore"
       onOk=${() => { update(() => normalise(pending)); toast('Backup restored'); }} onClose=${() => setPending(null)} />`}`;
   if (!wide) return html`<div class="grid two masonry">${parts[0] && state.session && parts.splice(0, 2)}${guided}${parts}${dialogs}</div>`;
+  // A monitor has room for every part, open, side by side.
+  if (hd) return html`<div class="set-all"><${Unfolded.Provider} value=${true}>${guided}${parts}<//>${dialogs}</div>`;
   const cur = parts.find(p => p.props.title === open) || parts[0];
   return html`<div class="split settings">
     <div class="set-list">${guided}<div class="card">${parts.map(p => html`<button class=${'set-item' + (p === cur ? ' on' : '')} aria-current=${p === cur ? 'true' : null} onClick=${() => { setOpen(p.props.title); window.scrollTo(0, 0); }}>

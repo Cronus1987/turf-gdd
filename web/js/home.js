@@ -1,4 +1,4 @@
-import { html, tappable, useState, useEffect, useRef, useWide, Card, Icon, Badge, Bar, Modal } from './ui.js';
+import { html, tappable, useState, useEffect, useRef, useWide, HD, ULTRA, Card, Icon, Badge, Bar, Modal } from './ui.js';
 import { StressCard } from './alerts.js';
 import { ClipSuggestions } from './clipui.js';
 import { DiseaseCard } from './disease.js';
@@ -112,7 +112,7 @@ function ForecastCard({ engine, wx, s }) {
     ${x.heat && html`<${Icon} name="sun" style=${{ color: COLORS.hot }} />`}${x.frost && html`<${Icon} name="snowflake" style=${{ color: COLORS.cold }} />`}</span>`; }]);
   return html`<${Card} title=${`${days.length}-day forecast`} icon="calendar-days" fold="forecast"
     summary=${days.slice(0, 2).filter(d => d.tMax != null && d.tMin != null).map((d, i) => `${i ? 'Tomorrow' : 'Today'} ${num(d.tMin, 0)}–${num(d.tMax, 0)}°C`).join(', ')}>
-    <div class="fc-wrap"><div class="fc" style=${{ gridTemplateColumns: `auto repeat(${days.length}, minmax(50px, 1fr))` }}>
+    <div class="fc-wrap"><div class="fc" style=${{ gridTemplateColumns: `auto repeat(${days.length}, minmax(var(--fc-day, 50px), 1fr))` }}>
       ${rows.map(([label, cell, cls], ri) => html`<div class=${'fl ' + (cls || '')}>${label}</div>${days.map(d => html`<div class=${'fv ' + (cls || '') + (d.date === today ? ' now' : '') + (ri === rows.length - 1 ? ' end' : '')}>${cell(d)}</div>`)}`)}
     </div></div>
     <p class="tiny muted mt">Rain: mm and chance. Wind: max km/h, arrow shows where it blows. Spray: ${fmtMin(s.amStartMin)} and ${fmtMin(s.pmStartMin)} windows.${s.stressAlerts ? ' Stress: hot or frosty day, see Stress watch.' : ''}</p>
@@ -141,7 +141,7 @@ function WindyFrame({ lat, lon }) {
   return html`<div class="radar-map" ref=${ref}>${zoom != null && html`<iframe title="Windy rain radar" src=${windyUrl(lat, lon, zoom)} allowfullscreen></iframe>`}</div>`;
 }
 
-function RadarCard({ s }) {
+function RadarCard({ s, open }) {
   const [full, setFull] = useState(false);
   useEffect(() => {
     if (!full) return;
@@ -150,7 +150,7 @@ function RadarCard({ s }) {
     addEventListener('keydown', esc);
     return () => { document.body.style.overflow = ''; removeEventListener('keydown', esc); };
   }, [full]);
-  return html`<${Card} title="Rain radar" icon="radar" fold="radar" folded summary="Tap to open the live map" action=${html`<button class="btn text" aria-label="Full screen" onClick=${() => setFull(true)}><${Icon} name="maximize" /></button>`}>
+  return html`<${Card} title="Rain radar" icon="radar" fold="radar" folded=${!open} summary="Tap to open the live map" action=${html`<button class="btn text" aria-label="Full screen" onClick=${() => setFull(true)}><${Icon} name="maximize" /></button>`}>
     <${WindyFrame} lat=${s.latitude} lon=${s.longitude} />
     <p class="tiny muted mt">Live radar from Windy, centred on ${s.locationName} (about ${RADAR_KM} km each way). Press play to see the last few hours.</p>
     ${full && html`<div class="radar-full" role="dialog" aria-label="Rain radar">
@@ -203,7 +203,7 @@ function Stat({ title, value, sub, icon, color }) {
 }
 
 export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLogJob, onWatered }) {
-  const wide = useWide();
+  const wide = useWide(), hd = useWide(HD), ultra = useWide(ULTRA);
   const s = data.settings;
   const today = engine.today;
   const cycle = cycleOnCard(engine.cycle(data), jobDates(all || data, wx, localNow('')), currentZone(all || data).id);
@@ -255,7 +255,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
         <p class="tiny muted"><span class="strong" style=${{ color: COLORS.warn }}>▮ Expected by now: ${num(nb.expectedByNow, 2)} kg</span> (the amber marker, paced to the season's growth). Season started ${fmt.pretty(nb.seasonStart)}.${nb.defaultTarget ? ' Target is the default TifTuf maximum; set your own in Settings.' : ''}${nb.missingNpk > 0 ? ` ${nb.missingNpk} fertiliser log(s) have no NPK.` : ''}</p>
       <//>`;
     W.days = html`<${ForecastCard} engine=${engine} wx=${wx} s=${s} />`;
-    if (s.stressAlerts) W.stress = html`<${StressCard} engine=${engine} data=${data} />`;
+    if (s.stressAlerts) W.stress = html`<${StressCard} engine=${engine} data=${data} open=${ultra} />`;
   }
 
   // Every zone's jobs, worked out the same way as the morning summary.
@@ -270,24 +270,39 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
   const today1 = html`<${TodayCard} jobs=${jobs} all=${lawn} wx=${wx} onLog=${onLogJob} onAll=${() => go('logs', 2)} />`;
   const stats = W.stats || html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`;
   const foot = html`<p class="tiny muted center span2">${s.locationName} · ${grassName(s)} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD${wx && wx.recentFetched ? ' · updated ' + new Date(wx.recentFetched).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</p>`;
+  const spray = html`<${SprayCard} wx=${wx} s=${s} />`, clip = html`<${ClipSuggestions} all=${lawn} engine=${engine} />`;
+  const disease = html`<${DiseaseCard} all=${all} wx=${wx} open=${ultra} />`, radar = html`<${RadarCard} s=${s} open=${ultra} />`;
+  // Widescreen: four columns, with the radar and the risk cards open, so nothing needs a scroll.
+  if (ultra) return html`<div class="home-wide home home-ultra" key="ultra">
+    <div class="col">${today1}${W.nitrogen}${W.timing}</div>
+    <div class="col">${clip}${hero}${quick}${stats}${W.stress}</div>
+    <div class="col">${W.days}${spray}</div>
+    <div class="col home-map">${radar}${disease}</div>
+    ${foot}</div>`;
+  // HD monitor: three columns, what to do, the state of the lawn, the weather.
+  if (hd) return html`<div class="home-wide home home-hd" key="hd">
+    <div class="col">${today1}${W.nitrogen}${W.timing}${radar}</div>
+    <div class="col">${clip}${hero}${quick}${stats}${W.stress}${disease}</div>
+    <div class="col">${W.days}${spray}</div>
+    ${foot}</div>`;
   // An iPad held sideways: what to do and what's coming on the left, the state of the lawn on the right.
-  if (wide) return html`<div class="home-wide home">
-    <div class="col">${today1}${W.days}${W.nitrogen}<${RadarCard} s=${s} /></div>
-    <div class="col"><${ClipSuggestions} all=${lawn} engine=${engine} />${hero}${quick}${stats}<${SprayCard} wx=${wx} s=${s} />${W.stress}<${DiseaseCard} all=${all} wx=${wx} />${W.timing}</div>
+  if (wide) return html`<div class="home-wide home" key="wide">
+    <div class="col">${today1}${W.days}${W.nitrogen}${radar}</div>
+    <div class="col">${clip}${hero}${quick}${stats}${spray}${W.stress}${disease}${W.timing}</div>
     ${foot}</div>`;
   return html`<div class="home">
     <div class="span2 home-today">${today1}</div>
-    <${ClipSuggestions} all=${lawn} engine=${engine} />
+    ${clip}
     <div class="home-hero">${hero}</div>
     <div class="span2 home-quick">${quick}</div>
     <div class="home-stats">${stats}</div>
-    <div class="span2"><${SprayCard} wx=${wx} s=${s} /></div>
+    <div class="span2">${spray}</div>
     ${W.stress && html`<div class="span2">${W.stress}</div>`}
-    <div class="span2"><${DiseaseCard} all=${all} wx=${wx} /></div>
+    <div class="span2">${disease}</div>
     ${W.days && html`<div class="span2">${W.days}</div>`}
     ${W.nitrogen && html`<div class="span2">${W.nitrogen}</div>`}
     ${W.timing && html`<div class="span2 col">${W.timing}</div>`}
-    <div class="span2"><${RadarCard} s=${s} /></div>
+    <div class="span2">${radar}</div>
     ${foot}
   </div>`;
 }
