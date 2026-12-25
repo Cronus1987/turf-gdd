@@ -16,7 +16,7 @@ export function diseaseLine(rows, today) {
   return mid.length ? `${names(mid)} moderate today` : 'Low today';
 }
 
-export function DiseaseCard({ all, wx }) {
+export function DiseaseCard({ all, wx, open: start }) {
   const [open, setOpen] = useState(null);
   const today = localNow('').slice(0, 10);
   const rows = all ? diseaseRisk(all, wx, today, 5, 0) : [];
@@ -24,7 +24,7 @@ export function DiseaseCard({ all, wx }) {
   const noData = rows.every(r => r.days[0].level === Risk.NONE);
   const worst = rows.reduce((a, r) => (r.days[0].level.rank > a.rank ? r.days[0].level : a), Risk.NONE);
   const ahead = rows[0].days.slice(1);
-  return html`<${Card} title="Disease risk" icon="triangle-alert" fold="disease" folded summary=${noData ? 'Refresh the weather to load the humidity forecast' : diseaseLine(rows, today)}
+  return html`<${Card} title="Disease risk" icon="triangle-alert" fold="disease" folded=${!start} summary=${noData ? 'Refresh the weather to load the humidity forecast' : diseaseLine(rows, today)}
     summaryColor=${worst === Risk.HIGH ? worst.color : null}>
     ${noData ? html`<p class="small">Refresh the weather to load the humidity forecast.</p>` : html`
     <div class="disease">

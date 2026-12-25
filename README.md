@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.36** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.37** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -15,6 +15,19 @@ Current version: **2.36** (see [CHANGELOG.md](CHANGELOG.md)).
 Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`), with the same features apart from the widget. A login backed by Supabase keeps the phone and the iPad in sync, and the iPad gets its reminders as push notifications from a scheduled Supabase function (`supabase/`). One-time setup: [docs/IPAD-SETUP.md](docs/IPAD-SETUP.md).
 
 **Account:** Forgot password (on the sign-in screen), change password, change email and delete account (Settings > Account & sync), on both the phone and the iPad. Reset and email-change links open the web app.
+
+## Computer screens and layouts
+The web app also runs in a browser on a computer. It picks a layout from the width of the window, and changes as you resize it:
+
+| Window width | Made for | Home |
+|---|---|---|
+| under 700 px | Phone | One column, menu along the bottom |
+| 700 to 999 px | iPad upright | Cards in pairs, menu along the bottom |
+| 1000 to 1499 px | iPad sideways, small laptop | Two columns, side menu |
+| 1500 to 2199 px | HD monitor, laptop | Three columns: jobs, lawn, weather |
+| 2200 px and up | 1440p, ultrawide, 4K | Four columns, with the rain radar, Stress watch and Disease risk open |
+
+From 1500 px, Calendar writes what is on each day, Planner shows the months beside the overview, Products are in a grid and Settings shows every part at once. From 2200 px, the logs have the calendar beside them. From 3000 px, everything is also drawn a size larger. The widths are in `web/js/ui.js` and `web/css/app.css`.
 
 ## App icon
 The icon is a grass tuft inside a growth ring on a dark green tile. Android uses an adaptive icon (`app/src/main/res/mipmap-*/ic_launcher_foreground.png` and `ic_launcher_monochrome.png` for themed icons, background colour `ic_launcher_background`). The web app uses `web/icons/` (`icon-192.png` and `icon-512.png` with rounded corners, full-square `icon-512-maskable.png` and `apple-touch-icon.png`).

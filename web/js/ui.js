@@ -6,11 +6,16 @@ import { num, parseNum } from './engine.js';
 
 export { html, useState, useEffect, useRef, useMemo };
 
-/** Whether the screen is wide enough for a side menu and two columns (an iPad held sideways or bigger). */
-export const WIDE = '(min-width: 1000px)';
-export function useWide() {
-  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
-  useEffect(() => { const m = window.matchMedia(WIDE), f = () => setWide(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+/**
+ * Layouts by window width, the same numbers as in app.css:
+ * under 700 phone, 700 iPad upright, 1000 iPad sideways or a small laptop (side menu, 2 columns), 1500 HD monitor (3 columns), 2200 widescreen (4 columns).
+ */
+export const WIDE = 1000, HD = 1500, ULTRA = 2200;
+/** Whether the window is at least this wide. Follows the window when it is resized. */
+export function useWide(from = WIDE) {
+  const query = `(min-width: ${from}px)`;
+  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => { const m = window.matchMedia(query), f = () => setWide(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [query]);
   return wide;
 }
 /** Inside this, cards that fold show open and without the arrow: Settings on a wide screen shows one at a time. */

@@ -1,5 +1,5 @@
 import { fillText } from './clippings.js';
-import { html, useState, useEffect, Card, Icon, Empty, Bar, PhotoStrip, Modal, toast, useWide } from './ui.js';
+import { html, useState, useEffect, Card, Icon, Empty, Bar, PhotoStrip, Modal, toast, useWide, HD, ULTRA } from './ui.js';
 import { readProductFile, mergeProducts } from './importer.js';
 import { showZoneNames, isRemovedZone, num, fmt, relDays, addDays, daysBetween, dowIndex, multiZone, zoneName, zoneList, forZone, ALL_ZONES, entryArea, pgrIntervals, intervalNote, mowDays, categoryOf, InputForm, nPer100, inputCost, clamp01, sortProducts, searchProducts, mowPlan, targetHeight, currentZone, mowFrequencyText, stockOf, shedList, StockStatus } from './engine.js';
 import { jobDates, lawnJobs, cycleOnCard, duesOnCard } from './today.js';
@@ -111,7 +111,18 @@ function events(data, engine, all, zoneId) {
   return m;
 }
 
-function CalendarView({ data, all, engine, zoneId, onLogPlan }) {
+/** What is on a day, in words. The same job on several zones is one line, with the zones after it. */
+function dayWords(list) {
+  const by = new Map();
+  for (const e of list) { const k = `${e.color}|${!!e.planned}|${e.text}`; if (!by.has(k)) by.set(k, { ...e, zones: [] }); if (e.zone) by.get(k).zones.push(e.zone.name); }
+  const l = [...by.values()], n = l.length > 3 ? 2 : 3;
+  return html`<span class="evs">${l.slice(0, n).map(e => { const t = [e.text, e.zones.join(', ')].filter(Boolean).join(' · ');
+    return html`<span class=${'ev' + (e.planned ? ' o' : '')} title=${t} style=${{ '--ev': e.color }}>${t}</span>`; })}${l.length > n && html`<span class="ev more">+${l.length - n} more</span>`}</span>`;
+}
+
+/** `slim` = beside the logs on a widescreen: the day goes under the month. */
+function CalendarView({ data, all, engine, zoneId, onLogPlan, slim }) {
+  const words = useWide(HD) && !slim; // room to write what is on each day, not only dots
   const [month, setMonth] = useState(engine.today.slice(0, 7));
   const [sel, setSel] = useState(engine.today);
   const ev = events(data, engine, all, zoneId);
@@ -127,11 +138,13 @@ function CalendarView({ data, all, engine, zoneId, onLogPlan }) {
     const dots = []; const seen = new Set();
     for (const e of list) { const k = e.color + !!e.planned; if (!seen.has(k) && dots.length < 4) { seen.add(k); dots.push(e); } }
     cells.push(html`<button class=${'c' + (d === sel ? ' sel' : '') + (d === engine.today ? ' today' : '')} aria-label=${`${fmt.long(d)}${list.length ? `, ${list.length} ${list.length === 1 ? 'entry' : 'entries'}` : ''}`} aria-pressed=${d === sel} onClick=${() => setSel(d)}>
-      <span>${i}</span><span class="dots">${dots.map(e => html`<span class=${'dot' + (e.planned ? ' o' : '')} style=${{ background: e.color, borderColor: e.color }}></span>`)}</span></button>`);
+      <span>${i}</span>${words ? dayWords(list)
+        : html`<span class="dots">${dots.map(e => html`<span class=${'dot' + (e.planned ? ' o' : '')} style=${{ background: e.color, borderColor: e.color }}></span>`)}</span>`}</button>`);
   }
   const w = engine.day(sel);
   const list = ev.get(sel) || [];
-  return html`<div class="grid two calview">
+  const weeks = Math.ceil((lead + len) / 7);
+  return html`<div class=${slim ? 'col slim-cal' : 'grid two calview' + (words ? ' words' : '')} style=${{ '--weeks': weeks }}>
     <${Card}>
       <div class="row"><button class="iconbtn" aria-label="Previous month" onClick=${() => shift(-1)}><${Icon} name="chevron-left" /></button>
         <div class="grow center title" style="font-size:17px">${fmt.monthYear(month)}</div>
@@ -150,7 +163,7 @@ function CalendarView({ data, all, engine, zoneId, onLogPlan }) {
 }
 
 export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onLogPlan }) {
-  const wide = useWide();
+  const wide = useWide(), hd = useWide(HD), ultra = useWide(ULTRA);
   const [picked, setPicked] = useState({}); // wide screens: the log shown on the right, per tab
   const [imp, setImp] = useState(null);
   const [pq, setPq] = useState('');
@@ -264,7 +277,7 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onLog
     const total = all.products.length + shared.length;
     const searchBox = total > 0 && html`<label class="field"><div class="search-in"><${Icon} name="search" />
       <input type="search" value=${pq} placeholder=${`Search ${total} product${total === 1 ? '' : 's'}`} aria-label="Search products" autocomplete="off" onInput=${e => setPq(e.target.value)} /></div></label>`;
-    const grouped = (items, card, pre) => { const showBrands = items.some(p => (p.brand || '').trim()); let lastBrand = null;
+    const grouped = (items, card, pre) => { const showBrands = !hd && items.some(p => (p.brand || '').trim()); let lastBrand = null;
       return items.map(p => { const b = (p.brand || '').trim(); const head = showBrands && b !== lastBrand; lastBrand = b;
         return [head && html`<div class="brand-head" key=${pre + b}>${b || 'No brand'}</div>`, card(p)]; }); };
     const mineHead = shared.length > 0 && html`<div class="sec-head" key="mine">My products <span class="muted small">${all.products.length}</span></div>`;
@@ -292,12 +305,12 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onLog
   function productCard(p) { const used = usedCount(p), st = stockOf(p, all);
     return html`<${LogCard} key=${p.id} icon=${p.form === InputForm.LIQUID ? 'droplet' : 'wheat'} title=${p.name} stock=${st && st.status} bottom=${[stockText(p), !wide && stockChips(p)]}
       tag=${p.libraryId && Number(p.rate) === Number(p.libraryRate) && p.rateUnit === p.libraryRateUnit ? 'Check label' : null}
-      line=${[categoryOf(p.category).label, p.npk ? `NPK ${p.npk}` : null].filter(Boolean).join(' · ')}
+      line=${[hd && (p.brand || '').trim(), categoryOf(p.category).label, p.npk ? `NPK ${p.npk}` : null].filter(Boolean).join(' · ')}
       extra=${[p.rate > 0 ? `Usual rate ${num(p.rate, 3)} ${p.rateUnit}` : null, p.price > 0 && p.packSize > 0 ? `$${num(p.price, 2)} per ${num(p.packSize)} ${p.packUnit}` : null, used ? `Used ${used} time${used === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ') || null}
       on=${wide && shown && shown.id === p.id} onClick=${() => (wide ? setPicked(x => ({ ...x, 4: p.id })) : edit(4, p.id))} onDelete=${wide ? null : () => remove('products', p, p.name)} />`; }
   function libraryCard(p) {
     return html`<${LogCard} key=${'lib-' + p.id} icon=${p.form === InputForm.LIQUID ? 'droplet' : 'wheat'} title=${p.name} tag="Library"
-      line=${[categoryOf(p.category).label, p.npk ? `NPK ${p.npk}` : null].filter(Boolean).join(' · ')}
+      line=${[hd && (p.brand || '').trim(), categoryOf(p.category).label, p.npk ? `NPK ${p.npk}` : null].filter(Boolean).join(' · ')}
       extra=${[p.rate > 0 ? `Website rate ${num(p.rate, 3)} ${p.rateUnit}` : null, p.price > 0 && p.packSize > 0 ? `$${num(p.price, 2)} per ${num(p.packSize)} ${p.packUnit}` : null].filter(Boolean).join(' · ') || null}
       onClick=${() => setLibView(p)} onCopy=${() => copyToMine(p)} />`; }
   function waterList() {
@@ -313,8 +326,9 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onLog
   return html`<div>
     <div class="tabs">${LOG_TABS.map(([id, l, ic]) => html`<button class=${'chip' + (tab === id ? ' on' : '')} aria-pressed=${tab === id} onClick=${() => setTab(id)}><${Icon} name=${ic} />${l}</button>`)}
       ${wide && FAB[tab] && html`<button class="btn add-log" onClick=${() => edit(tab, null)}><${Icon} name="plus" />${FAB[tab]}</button>`}</div>
-    ${detail ? html`<div class="split"><div class="col">${body}</div><div class="split-side">${detail}</div></div>`
-      : html`<div class=${tab === 5 ? '' : 'col'} style=${{ maxWidth: tab === 5 ? 'none' : wide && tab === 6 ? '900px' : '760px', margin: '0 auto' }}>${body}</div>`}
+    ${detail ? html`<div class=${'split' + (tab === 4 ? ' products' : ultra ? ' three' : '')}><div class=${'col' + (tab === 4 ? ' cards' : '')}>${body}</div><div class="split-side">${detail}</div>
+        ${ultra && tab !== 4 && html`<div class="split-side"><${CalendarView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLogPlan=${onLogPlan} slim /></div>`}</div>`
+      : html`<div class=${tab === 5 ? '' : 'col'} style=${{ maxWidth: tab === 5 || (hd && tab === 6) ? 'none' : wide && tab === 6 ? '900px' : '760px', margin: '0 auto' }}>${body}</div>`}
     ${!wide && FAB[tab] && html`<${Fab} label=${FAB[tab]} onClick=${() => edit(tab, null)} />`}
     ${imp && (() => { const names = new Set(all.products.map(p => p.name.trim().toLowerCase().replace(/\s+/g, ' ')));
       const upd = imp.products.filter(p => names.has(p.name.trim().toLowerCase().replace(/\s+/g, ' '))).length;

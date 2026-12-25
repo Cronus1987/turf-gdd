@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.37
+**Layouts for computer screens** (web app). The app picks one from the width of the window. Phones and iPads look the same as before.
+- **HD monitor**: Home has three columns: jobs, the lawn, and the weather.
+- **Widescreen**: Home fills the screen with four columns, with the rain radar, Stress watch and Disease risk open. Text and buttons are larger on ultrawide and 4K screens.
+- **Trends** has three or four charts across, and they are taller.
+- **Calendar** writes what is on each day instead of dots. On a widescreen, the month also shows beside your logs.
+- **Planner** shows the months beside the season overview, **Products** are in a grid, and **Settings** shows every part at once.
+
+Nothing changes in the phone app, and there is nothing to paste into Supabase.
+
 ## 2.36
 - **The iPad app has a new address**: [turf-pilot.turfpilot.workers.dev](https://turf-pilot.turfpilot.workers.dev), on Cloudflare instead of Netlify. Add it to the Home Screen again and sign in. Your logs come from your account.
 - The phone app's password reset and email change links open the new address.
