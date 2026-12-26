@@ -52,6 +52,7 @@ fun HomeScreen(
     onSelectZone: (Long) -> Unit = {},
     onWatered: (Int) -> Unit = {},
     onLogJob: (com.turfgdd.app.gdd.Job) -> Unit = {},
+    onPlanInput: () -> Unit = {},
     onDone: (String, () -> Unit) -> Unit = { _, _ -> },
     setupCard: (@Composable () -> Unit)? = null,
 ) {
@@ -71,7 +72,7 @@ fun HomeScreen(
         setupCard?.invoke()
         // ---------- today's jobs for every zone, worked out the same way as the morning summary ----------
         val jobs = remember(allData, wx, today, hour) { com.turfgdd.app.gdd.Today.jobs(allData, wx) }
-        TodayCard(jobs, allData, wx, today, onLog = onLogJob, onAll = onOpenInputs, onDone = onDone)
+        TodayCard(jobs, allData, wx, today, onLog = onLogJob, onPlan = onPlanInput, onAll = onOpenInputs, onDone = onDone)
     }
     val statePart: @Composable ColumnScope.() -> Unit = {
         if (allData.settings.backupLate()) BackupWarning(allData.settings)

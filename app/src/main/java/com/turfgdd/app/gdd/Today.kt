@@ -43,9 +43,9 @@ data class Job(
 
 /**
  * The day a PGR, product or planner job is on. [date] is null for a planner item that was removed; [due] = the product's
- * reminder after a removal.
+ * reminder after a removal; [planned] = the reminder is covered by a planned input.
  */
-data class JobDate(val date: LocalDate?, val moved: Boolean, val skipped: Boolean, val due: Due? = null)
+data class JobDate(val date: LocalDate?, val moved: Boolean, val skipped: Boolean, val due: Due? = null, val planned: Boolean = false)
 
 /** An open reminder with the date the Today card gives it. [was] = the date before that. */
 data class CardDue(val due: Due, val date: LocalDate?, val was: LocalDate?, val moved: Boolean = false, val skipped: Boolean = false)
@@ -106,6 +106,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
         val hold: Hold? = null, val spray: Boolean = false, val showLate: Boolean = false, val stock: String? = null,
         val todayNote: String? = null, val nextNote: String? = null, val height: Double? = null, val mm: Int = 0, val water: WaterOrder? = null,
         val window: Boolean = false, val reminder: Due? = null, val zoneId: Long? = null, val entry: InputEntry? = null, val item: PlanItem? = null,
+        val picked: Boolean = false,
     )
 
     /** A job on its day, before zones are joined and the title is written. */
@@ -173,8 +174,9 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
         val moved = mark != null && mark.date.isNotBlank() && r.kind != JobKind.WATER
         val due = if (moved) date(mark!!.date) else r.due
         val from = maxOf(due, today)
-        val clash = if (moved) clash(r.hold, r.zones, from) else null
-        val w = if (moved) null else wait(r.hold, r.spray, r.zones, from)
+        val stay = moved || r.picked // a day that was picked by hand
+        val clash = if (stay) clash(r.hold, r.zones, from) else null
+        val w = if (stay) null else wait(r.hold, r.spray, r.zones, from)
         val day = w?.date ?: from
         val isToday = day == today
         val notes = ArrayList<String?>()
@@ -230,11 +232,14 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             // Once the GDD model is running, it says when to spray inside the window.
             val zones = if (isPgr) p.zones.filter { z -> pgr.none { j -> z in j.zones } } else p.zones
             if (zones.isEmpty()) continue
-            val entry = it.toEntry(today)
+            val own = it.planKind == PlanKind.INPUT
+            val note = if (own) planNeedText(all, it, zones) else null
+            val entry = planLog(all, it, today)
             val due = all.markFor("plan-${it.id}")?.let { m -> date(m.date) } ?: p.date
-            out += Raw(JobKind.PLAN, listOf("plan-${it.id}"), due, zones, if (isPgr) "PGR window" else it.product.ifBlank { it.planKind.label },
+            out += Raw(JobKind.PLAN, listOf("plan-${it.id}") + p.reminders.map { id -> "input-$id" }, due, zones, if (isPgr) "PGR window" else it.product.ifBlank { it.planKind.label },
                 if (isPgr) Hold.PGR else Stress.holdOf(entry.category, entry.form), isPgr || entry.form == InputForm.LIQUID, showLate = !isPgr,
-                stock = if (isPgr) null else stockFor(entry, zones), water = if (isPgr) WaterOrder.BEFORE else waterOrder(entry), window = isPgr, zoneId = if (zones.size == covered(it.zoneId).size) it.zoneId else zones[0], item = it)
+                stock = if (isPgr) null else stockFor(entry, zones), water = if (isPgr) WaterOrder.BEFORE else waterOrder(entry), window = isPgr, zoneId = if (zones.size == covered(it.zoneId).size) it.zoneId else zones[0], item = it,
+                todayNote = note, nextNote = note, picked = own)
         }
         return out
     }
@@ -386,7 +391,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
         for (r in pgr + inputJobs(pgr)) {
             val j = place(r)
             val d = JobDate(j.date, j.moved, all.markFor(r.keys.first())?.date?.isBlank() == true, r.reminder)
-            r.keys.forEach { out[it] = d }
+            r.keys.forEach { out[it] = if (r.kind == JobKind.PLAN && it.startsWith("input-")) d.copy(planned = true) else d }
         }
         return out
     }

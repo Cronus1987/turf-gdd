@@ -60,7 +60,10 @@ class ParityTest {
         p("diseaseAlerts", Diseases.alerts(data, wx, today).map { it.key })
         p("shed", shedList(data).map { (q, i) -> "${q.id}${i.status.name}${f(i.left)}${f(i.warnAt)}" })
         p("low", runningLow(data, dues.map { it.entry }).map { "${it.product.id}${f(it.need)}" }.sorted())
-        p("plan", e.planDues(data).map { "${it.item.id}${it.date}:${it.zones.joinToString("+")}" } + data.plan.map { x -> "${x.id}>" + s(planView(data, view, ALL_ZONES).let { v -> matchEntry(x, v.inputs, e.planDate(x).date, v.ids) }?.id) })
+        p("plan", e.planDues(data).map { "${it.item.id}${it.date}:${it.zones.joinToString("+")}" } + data.plan.map { x -> "${x.id}>" + s(planView(data, view, ALL_ZONES).let { v -> matchEntry(x, v.inputs, e.planDate(x).date, v.ids, v.plan) }?.id) })
+        for (v in listOf(view, data.forZone(data.zoneList()[0]))) planTotals(v, v.plan).let { t -> p("planN", listOf(f(t.plannedN), t.fertItems, t.withoutN) + v.plan.map { it.id }) }
+        p("need", data.plan.filter { it.planKind == PlanKind.INPUT }.map { "${it.id}:${f(data.planArea(it))}:${planNeedText(data, it, it.zoneIds)}" })
+        p("zoneGone", if (data.zones.isEmpty()) emptyList() else data.removeZone(data.zones[0].id).plan.map { "${it.id}:${it.zoneIds.joinToString("+")}" })
         val jobs = Today.jobs(data, wx, now)
         fun line(j: Job) = listOf(j.kind.name.lowercase(), j.keys.joinToString("+"), j.date, j.title, j.detail, j.zones.joinToString("+"), j.moved, j.held, j.why,
             if (j.kind == JobKind.WARN) "" else j.log.run { "$zoneId:${zones.joinToString("+")}:${s(entry?.id)}:${s(item?.id)}" }).joinToString("|")
@@ -71,7 +74,7 @@ class ParityTest {
         p("byDay", groupLogs(data.inputs, { it.date }, { it.product }).map { g -> "${g.date}:${g.items.joinToString("+") { it.id.toString() }}" })
         for (j in jobs.today.filter { it.kind != JobKind.WARN }.take(3)) p("move", Today.moveOptions(data, wx, j, now).joinToString(";") { "${it.date}/${it.note}/${it.best}" })
         for (seen in listOf(emptySet(), setOf("heat-${today.plusDays(1)}"))) p("summary", Today.summary(data, wx, seen, now)?.let { "${it.title}|${it.body}|${it.keys.joinToString("+")}" } ?: "none")
-        p("dates", on.map { (k, x) -> "$k:${x.date}:${x.moved}:${x.skipped}:${x.due?.date ?: ""}" }.sorted())
+        p("dates", on.map { (k, x) -> "$k:${x.date}:${x.moved}:${x.skipped}:${x.due?.date ?: ""}:${x.planned}" }.sorted())
         val gaps = pgrIntervals(e, view)
         p("gaps", listOf(f(gaps.target)) + view.primo.map { "${it.id}:${intervalNote(gaps.by[it.id])}" })
         mowDays(view, today).let { p("mowDays", listOf(it.days, f(it.height), f(it.gap))) }

@@ -159,9 +159,9 @@ fun MowDialog(initial: MowEntry?, all: AppData, zone: Long?, defaultHeight: Doub
     }
 }
 
-/** Bright amber banner shown whenever a rate comes from a brand's website (shared library products). */
+/** Bright amber banner shown whenever a rate comes from a brand's website (shared library products). [saved] = for a planned input: always shown. */
 @Composable
-fun LabelWarning() {
+fun LabelWarning(saved: Boolean = false) {
     Surface(
         Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = Color(0xFFFFE082), contentColor = Color(0xFF3E2700),
         border = BorderStroke(2.dp, Color(0xFFF9A825)),
@@ -169,8 +169,9 @@ fun LabelWarning() {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Filled.Warning, null, tint = Color(0xFFB26A00), modifier = Modifier.size(24.dp))
             Column {
-                Text("Check the product label before applying.", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text("This rate is from the brand's website. The label rate is the one that applies to your turf and situation.",
+                Text(if (saved) "Check the rate on the product label before applying." else "Check the product label before applying.", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(if (saved) "The rate here comes from your product list. The one on the product itself is the one to follow."
+                    else "This rate is from the brand's website. The label rate is the one that applies to your turf and situation.",
                     style = MaterialTheme.typography.bodyMedium)
             }
         }
@@ -187,10 +188,10 @@ fun ProductTag(text: String) {
 
 val rateUnits = listOf("g/m²", "kg/100 m²", "kg total", "mL/100 m²", "L/100 m²", "L total", "kg/ha", "L/ha")
 
-/** An amount in kg or L, shown in g or mL under 1. */
+/** An amount in kg or L, shown in g or mL under 1. The tiny bit extra makes a half round up on both apps. */
 fun fmtAmount(qty: Double, measure: String): String =
-    if (qty < 1) "${num(qty * 1000, if (qty < 0.01) 1 else 0)} ${if (measure == "L") "mL" else "g"}"
-    else "${num(qty, if (qty < 10) 2 else 1)} $measure"
+    if (qty < 1) "${num(qty * 1000 + 1e-9, if (qty < 0.01) 1 else 0)} ${if (measure == "L") "mL" else "g"}"
+    else "${num(qty + 1e-9, if (qty < 10) 2 else 1)} $measure"
 
 /** Product needed per zone and in total, from the rate and zone areas. */
 @Composable
@@ -233,7 +234,7 @@ private fun JobZones(all: AppData, zones: List<Long>, onChange: () -> Unit) = Ro
 /** [zones] = the zones a job on the Today card covers, when that is part of the lawn; it logs one entry for each unless the zone is changed. */
 @Composable
 fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<Product>, recentProducts: List<InputEntry>, onSave: (List<InputEntry>, Product?) -> Unit, onDismiss: () -> Unit, title: String? = null,
-                zones: List<Long> = emptyList()) {
+                zones: List<Long> = emptyList(), planned: Boolean = false) {
     var date by remember { mutableStateOf(initial?.date?.toDate() ?: LocalDate.now()) }
     var zoneId by remember { mutableStateOf(initial?.zoneId ?: defaultZone(all, zone)) }
     var productId by remember { mutableStateOf(initial?.productId ?: 0L) }
@@ -278,11 +279,12 @@ fun InputDialog(initial: InputEntry?, all: AppData, zone: Long?, library: List<P
         }
         if (choices.isNotEmpty()) {
             ProductSearch(choices, libProduct, { fillFrom(it) }, { productId = 0L }, sharedIds)
-            if (libProduct != null && (isShared || libProduct.rateFromWebsite)) LabelWarning()
+            if (!planned && libProduct != null && (isShared || libProduct.rateFromWebsite)) LabelWarning()
         } else {
             Text("Your product library is empty. Add products in Logs > Products to pick them here.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (planned) LabelWarning(saved = true)
         if (choices.isEmpty() && initial == null && recentProducts.isNotEmpty()) {
             Text("Repeat a previous product", style = MaterialTheme.typography.labelMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -477,7 +479,8 @@ fun ProductDialog(initial: Product?, all: AppData, onSave: (Product, Boolean) ->
 
 /** Type-to-search picker for the product library. */
 @Composable
-fun ProductSearch(products: List<Product>, selected: Product?, onPick: (Product) -> Unit, onClear: () -> Unit, sharedIds: Set<Long> = emptySet()) {
+fun ProductSearch(products: List<Product>, selected: Product?, onPick: (Product) -> Unit, onClear: () -> Unit, sharedIds: Set<Long> = emptySet(),
+                  noMatch: String = "No match. Type the product details below instead.") {
     var q by remember { mutableStateOf("") }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     if (selected != null) {
@@ -497,7 +500,7 @@ fun ProductSearch(products: List<Product>, selected: Product?, onPick: (Product)
         leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     if (q.isNotBlank()) {
         val hits = searchProducts(products, q)
-        if (hits.isEmpty()) Text("No match. Type the product details below instead.", style = MaterialTheme.typography.bodySmall, color = muted)
+        if (hits.isEmpty()) Text(noMatch, style = MaterialTheme.typography.bodySmall, color = muted)
         hits.take(8).forEach { p ->
             OutlinedCard(onClick = { onPick(p); q = "" }, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {

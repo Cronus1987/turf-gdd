@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.38
+**Plan input**: put a product on the calendar for a day you pick.
+- Tap **Plan input** on the Today card, or on a day in Logs > Calendar. Pick the product, the areas and the date.
+- It uses the rate saved with the product and shows **how much you need for each area** and in total, with the cost and what it leaves in the shed when those are known.
+- A **yellow warning** reminds you to check the rate on the product label, when you plan it and again when you log it.
+- It goes on the calendar and in the Planner straight away, and on the Today card from 7 days before. **Log it** fills in the log. Each area is ticked off on its own.
+- It stays on the day you picked. If heat, frost or the spraying weather is against it, the Today card says so.
+- It replaces a reminder for the same product, and a season planner item for the same kind of product that fortnight, so a job isn't listed twice. Planned fertiliser counts towards the planned nitrogen.
+
+PGR isn't planned this way, because its dates come from your GDD model.
+
+For the morning notification on the iPad to include planned inputs, paste the new `send-reminders` into Supabase. There is no SQL to run.
+
 ## 2.37
 **Layouts for computer screens** (web app). The app picks one from the width of the window. Phones and iPads look the same as before.
 - **HD monitor**: Home has three columns: jobs, the lawn, and the weather.

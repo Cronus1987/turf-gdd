@@ -67,6 +67,21 @@ export function lawn(n, today) {
     plan: E.starterPlan(E.seasonStartOf(today, -32), rnd() < 0.3, 1.4, 0) };
 }
 
+/** Plans some inputs, the way Plan input does, and logs a few of them. */
+export function planInputs(data, today) {
+  for (let i = 0, n = Math.floor(rnd() * 6); i < n; i++) {
+    const a = pick(data.products), id = 1.79e15 + i * 10, date = E.addDays(today, Math.floor(rnd() * 30) - 12);
+    const p = E.withPlanZones({ id, kind: 'INPUT', date, endDate: '', productId: a.id, product: a.name, form: a.form, category: a.category, rate: a.rate, rateUnit: a.rateUnit,
+      npk: a.npk || '', nKg: 0, soil: '', notes: '', loggedId: 0 }, E.zoneList(data).map(z => z.id).filter((_, k) => k === i % 2 || rnd() < 0.6), data);
+    const x = rnd();
+    if (x < 0.4) {
+      const ids = E.planZoneIds(p), on = E.addDays(date, Math.floor(rnd() * 8) - 3), logs = E.inputsFrom(data, { ...E.planLog(data, p, on), id: id + 1 }, x < 0.1 ? ids.slice(0, 1) : ids);
+      data.inputs.push(...logs); if (x < 0.25) p.loggedId = logs[0].id;
+    }
+    data.plan.push(p);
+  }
+}
+
 /** Makes a lawn and its weather odder: other climates and settings, old or patchy weather, more zones, half-filled logs and a changed plan. */
 export function stretch(data, wx, today) {
   const s = data.settings, grasses = E.MODEL_PRESETS.map(m => m.id);

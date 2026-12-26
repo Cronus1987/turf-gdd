@@ -1,8 +1,9 @@
 // Logs > Planner: a 12-month season program of PGR, fertiliser, pre-emergent and wetting agent (port of ui/Planner.kt).
 import { html, tappable, useState, Card, Icon, Bar, Confirm, EntryDialog, NumberField, TextField, TextArea, DateField, Select, Switch, parseNum, refilled } from './ui.js';
-import { num, fmt, newId, addDays, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, forZone, InputForm, RATE_UNITS, categoryOf,
+import { num, fmt, newId, addDays, ALL_ZONES, zoneList, zoneName, multiZone, currentZone, areaFor, planArea, planZoneIds, planNeedText, forZone, InputForm, RATE_UNITS, categoryOf,
   parseN, productKgPer100, clamp01, grassName, zoneModel, PLAN_KINDS, planKind, planEnd, addMonths, seasonStartOf, seasonLabel, starterPlan,
   plannedN, rateForN, planTotals, itemsInSeason, matchEntry, planView, planDate, coolFor, localNow } from './engine.js';
+import { dueZones } from './logview.js';
 import { jobDates, nextSpray } from './today.js';
 import { update, state } from './store.js';
 import { visibleLibrary, findProduct } from './library.js';
@@ -15,7 +16,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const monYear = d => `${MON[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
 const zonesOk = (a, b) => a === b || a === ALL_ZONES || b === ALL_ZONES;
 
-export function PlannerView({ data, all, engine, zoneId, onLog }) {
+export function PlannerView({ data, all, engine, zoneId, onLog, onPlanInput }) {
   const [season, setSeason] = useState(seasonStartOf(engine.today, all.settings.latitude));
   const [editing, setEditing] = useState(null); // item, or {} for a new one
   const [del, setDel] = useState(null);
@@ -56,7 +57,7 @@ export function PlannerView({ data, all, engine, zoneId, onLog }) {
       <${PlanN} data=${data} items=${items} /></div>
       <div class="plan-months">${[...months.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([m, list]) => html`<div class="col" key=${'m' + m}>
         <div class="brand-head">${fmt.monthYear(m)}</div>
-        ${list.map(p => html`<${PlanCard} key=${p.id} p=${p} on=${dates.get(`plan-${p.id}`)} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onClick=${() => setEditing(p)}
+        ${list.map(p => html`<${PlanCard} key=${p.id} p=${p} on=${dates.get(`plan-${p.id}`)} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onClick=${() => (p.kind === 'INPUT' ? onPlanInput({ item: p }) : setEditing(p))}
           onDelete=${() => setDel(p)} onLog=${() => onLog(p)} />`)}</div>`)}</div></div>
       <button class="btn text" style="align-self:flex-start" onClick=${() => setClearAsk(true)}>Clear this season's plan</button>`}
     <button class="btn fab" onClick=${() => setEditing({})}><${Icon} name="plus" />Add to plan</button>
@@ -91,7 +92,7 @@ function PlanGrid({ data, all, items, season, engine, zoneId }) {
             const done = data.primo.filter(a => inM(a.date)).map(() => true);
             const pred = [...new Set(predicted.filter(d => inM(d) && d >= engine.today && inWin(d)))].map(() => false);
             dots = [...done, ...pred].slice(0, 3);
-          } else dots = items.filter(p => p.kind === k.name && inM(dueDates.get(p.id))).map(p => !!matchEntry(p, view.inputs, dueDates.get(p.id), view.ids)).slice(0, 3);
+          } else dots = items.filter(p => p.kind === k.name && inM(dueDates.get(p.id))).map(p => !!matchEntry(p, view.inputs, dueDates.get(p.id), view.ids, view.plan)).slice(0, 3);
           const shaded = k.name === 'PGR' && windows.some(w => planEnd(w) >= m && w.date <= last);
           return html`<div class="cell" style=${shaded ? { background: color + '2e' } : null}>${dots.map(f => html`<span class=${'dot' + (f ? '' : ' o')} style=${{ background: color, borderColor: color }}></span>`)}</div>`;
         })];
@@ -114,7 +115,7 @@ function PlanN({ data, items }) {
 function PlanCard({ p, on, data, all, engine, zoneId, onClick, onDelete, onLog }) {
   const k = planKind(p);
   const pd = planDate(engine, p);
-  const view = planView(all, data, zoneId), done = matchEntry(p, view.inputs, pd.date, view.ids);
+  const view = planView(all, data, zoneId), done = matchEntry(p, view.inputs, pd.date, view.ids, view.plan);
   const lines = [];
   if (p.kind === 'PGR') {
     lines.push(`${fmt.pretty(p.date)} to ${fmt.pretty(planEnd(p))}`);
@@ -123,13 +124,14 @@ function PlanCard({ p, on, data, all, engine, zoneId, onClick, onDelete, onLog }
   } else {
     const day = !done && on && on.date ? on.date : pd.date; // the day it's on in the Today card
     lines.push(fmt.pretty(day) + (day !== p.date ? ` (planned ${fmt.dmy(p.date)})` : ''));
-    const n = plannedN(p, areaFor(all, p.zoneId ?? 0));
+    const n = plannedN(p, planArea(all, p));
     const l = [p.rate > 0 ? `${num(p.rate, 3)} ${p.rateUnit}` : null, n != null ? `${num(n, 3)} kg N/100 m²` : null, p.npk ? `NPK ${p.npk}` : null].filter(Boolean).join(' · ');
     if (l) lines.push(l);
+    if (p.kind === 'INPUT') lines.push(planNeedText(all, p, planZoneIds(p)));
     if (!done && on && on.skipped) lines.push('Removed from Today');
     if (pd.basis) lines.push(pd.basis);
   }
-  if (multiZone(all)) lines.push(zoneName(all, p.zoneId ?? 0));
+  if (multiZone(all)) lines.push(p.zones ? dueZones(all, p.zones) : zoneName(all, p.zoneId ?? 0));
   if (p.notes) lines.push(p.notes);
   const color = colorOf(p.kind);
   const inWindow = engine.today >= p.date && engine.today <= planEnd(p);
@@ -180,7 +182,7 @@ export function PlanDialog({ initial, all, zone, season, today, onSave, onClose 
   const r = parseNum(rate); const nPct = parseN(npk);
   const fromRate = r != null && nPct != null ? (productKgPer100(r, unit, areaFor(all, zoneId)) ?? 0) * nPct / 100 : null;
   return html`<${EntryDialog} title=${initial ? 'Edit planned item' : 'Add to plan'} canSave=${!!ok} onSave=${save} onClose=${onClose}>
-    <${Select} label="Type" options=${Object.keys(PLAN_KINDS)} value=${kind} display=${x => PLAN_KINDS[x].label}
+    <${Select} label="Type" options=${Object.keys(PLAN_KINDS).filter(x => x !== 'INPUT')} value=${kind} display=${x => PLAN_KINDS[x].label}
       onChange=${x => { setKind(x); setCategory(PLAN_KINDS[x].categories[0] || ''); setProductId(0);
         if (x === 'WETTING') { setForm(InputForm.LIQUID); if (unit.startsWith('g')) setUnit('mL/100 m²'); } }} />
     <${DateField} label=${kind === 'PGR' ? 'Window opens' : 'Planned date'} value=${date} onInput=${setDate} />

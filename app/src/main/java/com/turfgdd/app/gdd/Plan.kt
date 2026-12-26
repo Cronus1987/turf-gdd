@@ -21,7 +21,9 @@ enum class PlanKind(val label: String, val short: String, val categories: List<I
     PGR("PGR window", "PGR", emptyList()),
     FERT("Fertiliser", "Fertiliser", listOf(InputCategory.FERT_GRANULAR, InputCategory.FERT_LIQUID)),
     PRE_EM("Pre-emergent", "Pre-em", listOf(InputCategory.PRE_EM)),
-    WETTING("Wetting agent", "Wetting", listOf(InputCategory.WETTING));
+    WETTING("Wetting agent", "Wetting", listOf(InputCategory.WETTING)),
+    /** One product on a picked day (Plan input). */
+    INPUT("Planned input", "Inputs", emptyList());
 
     val defaultCategory: InputCategory? get() = categories.firstOrNull()
 
@@ -29,6 +31,7 @@ enum class PlanKind(val label: String, val short: String, val categories: List<I
 }
 
 val PlanItem.planKind: PlanKind get() = PlanKind.of(kind)
+private val PlanItem.fertInput: Boolean get() = planKind == PlanKind.INPUT && InputCategory.of(category).let { it == InputCategory.FERT_GRANULAR || it == InputCategory.FERT_LIQUID }
 val PlanItem.start: LocalDate get() = LocalDate.parse(date)
 val PlanItem.end: LocalDate get() = endDate.takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) } ?: start
 
@@ -90,7 +93,7 @@ private fun round3(v: Double) = Math.round(v * 1000) / 1000.0
 
 /** Planned kg N per 100 m²: from the product's analysis and rate when there is one, otherwise the planned N. */
 fun PlanItem.plannedN(areaM2: Double): Double? {
-    if (planKind != PlanKind.FERT) return null
+    if (planKind != PlanKind.FERT && !fertInput) return null
     val n = parseN(npk)
     if (n != null && rate > 0) productKgPer100(rate, rateUnit, areaM2)?.let { return it * n / 100.0 }
     return nKg.takeIf { it > 0 }
@@ -107,15 +110,22 @@ data class PlanTotals(val plannedN: Double, val target: Double, val fertItems: I
 
 /** Planned N for the season against the yearly target. In All areas each item is weighted by the share of lawn it covers. */
 fun planTotals(data: AppData, items: List<PlanItem>): PlanTotals {
-    val ferts = items.filter { it.planKind == PlanKind.FERT }
-    var sum = 0.0; var missing = 0
-    for (p in ferts) {
-        val area = data.areaFor(p.zoneId)
+    val inputs = items.filter { it.fertInput }
+    val ids = data.zoneList().map { it.id }
+    var sum = 0.0; var missing = 0; var count = 0
+    for (p in items.filter { it.planKind == PlanKind.FERT } + inputs) {
+        val area = data.planArea(p)
+        var part = if (data.allAreas) area / data.totalAreaM2 else 1.0
+        // A feed with a planned input for the same fortnight is one job, so it counts once.
+        val same = if (p.planKind == PlanKind.FERT) inputs.filter { abs(ChronoUnit.DAYS.between(p.start, it.start)) <= 14 } else emptyList()
+        if (same.isNotEmpty()) part = if (data.allAreas) planZones(p, ids).filter { z -> same.none { it.onZone(z) } }.sumOf { data.areaFor(it) } / data.totalAreaM2 else 0.0
+        if (!(part > 0)) continue
+        count++
         val n = p.plannedN(area)
-        if (n == null) missing++ else sum += n * (if (data.allAreas) area / data.totalAreaM2 else 1.0)
+        if (n == null) missing++ else sum += n * part
     }
     val s = data.settings
-    return PlanTotals(sum, if (s.nTargetKgPer100m2 > 0) s.nTargetKgPer100m2 else DEFAULT_N_TARGET, ferts.size, missing)
+    return PlanTotals(sum, if (s.nTargetKgPer100m2 > 0) s.nTargetKgPer100m2 else DEFAULT_N_TARGET, count, missing)
 }
 
 /** Items in the season starting at [seasonStart] (PGR windows that overlap it count). */
@@ -127,7 +137,30 @@ fun itemsInSeason(items: List<PlanItem>, seasonStart: LocalDate): List<PlanItem>
 private fun zonesMatch(a: Long, b: Long) = a == b || a == ALL_ZONES || b == ALL_ZONES
 
 /** The zones a planned item is for. */
-private fun planZones(p: PlanItem, ids: List<Long>) = if (p.zoneId == ALL_ZONES || p.zoneId !in ids) ids else listOf(p.zoneId)
+private fun planZones(p: PlanItem, ids: List<Long>) = if (p.zones.isNotEmpty()) ids.filter { it in p.zones } else if (p.zoneId == ALL_ZONES || p.zoneId !in ids) ids else listOf(p.zoneId)
+
+private fun PlanItem.onZone(z: Long) = if (zones.isNotEmpty()) z == ALL_ZONES || z in zones else zonesMatch(z, zoneId)
+
+/** The zones to log a planned item on: ALL_ZONES for the whole lawn. */
+val PlanItem.zoneIds: List<Long> get() = zones.ifEmpty { listOf(zoneId) }
+fun AppData.planArea(p: PlanItem): Double = p.zoneIds.sumOf { areaFor(it) }
+
+/** Sets the zones of a planned input, from the ones ticked. */
+fun PlanItem.withZones(ticked: Collection<Long>, d: AppData): PlanItem {
+    val ids = d.zoneList().map { it.id }.filter { it in ticked }
+    return when (ids.size) {
+        d.zoneList().size -> copy(zoneId = ALL_ZONES, zones = emptyList())
+        1 -> copy(zoneId = ids[0], zones = emptyList())
+        else -> copy(zoneId = ALL_ZONES, zones = ids)
+    }
+}
+
+/** A planned item after a zone is deleted: gone when it was only for that zone. */
+fun dropPlanZone(p: PlanItem, id: Long): PlanItem? {
+    if (p.zones.isEmpty()) return p.takeIf { it.zoneId != id }
+    val left = p.zones - id
+    return when (left.size) { 0 -> null; 1 -> p.copy(zoneId = left[0], zones = emptyList()); else -> p.copy(zones = left) }
+}
 
 /** The zones none of the logs cover ([logged] = the logs' zones). A lawn that is one area is covered by any of them. */
 private fun zonesLeft(ids: List<Long>, logged: List<Long>) =
@@ -139,13 +172,38 @@ private fun nearInputs(p: PlanItem, inputs: List<InputEntry>, date: LocalDate): 
         abs(ChronoUnit.DAYS.between(date, LocalDate.parse(it.date))) <= 14 }
 }
 
+private fun sameProduct(id: Long, name: String, id2: Long, name2: String) =
+    (id != 0L && id == id2) || (name.isNotBlank() && name.trim().lowercase() == name2.trim().lowercase())
+
+/**
+ * The logs that carried out a planned input: the ones made from it, or the same product logged on its zones after it was
+ * planned, from 3 days before its day to 14 days after. With the same product planned more than once, a log counts for the nearest day.
+ */
+private fun inputLogs(p: PlanItem, inputs: List<InputEntry>, plan: List<PlanItem>): List<InputEntry> {
+    fun linkOf(q: PlanItem) = if (q.loggedId != 0L) inputs.firstOrNull { it.id == q.loggedId } else null
+    fun near(q: PlanItem, e: InputEntry): Boolean { val d = LocalDate.parse(e.date); return e.id > q.id && !d.isBefore(q.start.minusDays(3)) && !d.isAfter(q.start.plusDays(14)) }
+    fun gap(q: PlanItem, e: InputEntry) = abs(ChronoUnit.DAYS.between(q.start, LocalDate.parse(e.date)))
+    val mine = linkOf(p)
+    val others = plan.filter { it.planKind == PlanKind.INPUT && it.id != p.id && sameProduct(p.productId, p.product, it.productId, it.product) }.map { it to linkOf(it) }
+    return inputs.filter { e ->
+        if (mine != null && (e.id == mine.id || (e.date == mine.date && sameProduct(e.productId, e.product, mine.productId, mine.product)))) return@filter true
+        p.onZone(e.zoneId) && sameProduct(e.productId, e.product, p.productId, p.product) && near(p, e) && others.none { (q, l) ->
+            q.onZone(e.zoneId) && (if (l != null) l.date == e.date else near(q, e) && (gap(q, e) < gap(p, e) || (gap(q, e) == gap(p, e) && q.id < p.id))) }
+    }
+}
+
 /**
  * The log entry that carried out a planned item: the one logged from it, or an input of the same type
  * logged within two weeks of the planned date on the same zone. With [ids] (the zones being looked at) an item for the
  * whole lawn only counts as done when every one of them got it.
  */
-fun matchEntry(p: PlanItem, inputs: List<InputEntry>, date: LocalDate = p.start, ids: List<Long>? = null): InputEntry? {
+fun matchEntry(p: PlanItem, inputs: List<InputEntry>, date: LocalDate = p.start, ids: List<Long>? = null, plan: List<PlanItem> = emptyList()): InputEntry? {
     if (p.planKind == PlanKind.PGR) return null
+    if (p.planKind == PlanKind.INPUT) {
+        val logs = inputLogs(p, inputs, plan)
+        if (logs.isEmpty() || (ids != null && zonesLeft(planZones(p, ids), logs.map { it.zoneId }).isNotEmpty())) return null
+        return logs.firstOrNull { it.id == p.loggedId } ?: logs.maxBy { it.id }
+    }
     if (p.loggedId != 0L) inputs.firstOrNull { it.id == p.loggedId }?.let { return it }
     val near = nearInputs(p, inputs, date)
     if (ids != null && zonesLeft(planZones(p, ids), near.map { it.zoneId }).isNotEmpty()) return null
@@ -183,12 +241,12 @@ fun Engine.planDate(p: PlanItem): PlanDate {
 }
 
 /** What a Planner or Calendar view goes by: its logs without those of deleted zones, and its zones. */
-class PlanView(val inputs: List<InputEntry>, val ids: List<Long>)
+class PlanView(val inputs: List<InputEntry>, val ids: List<Long>, val plan: List<PlanItem>)
 fun planView(all: AppData, data: AppData, zoneId: Long) =
-    PlanView(data.inputs.filter { !all.isRemovedZone(it.zoneId) }, if (data.allAreas) all.zoneList().map { it.id } else listOf(zoneId))
+    PlanView(data.inputs.filter { !all.isRemovedZone(it.zoneId) }, if (data.allAreas) all.zoneList().map { it.id } else listOf(zoneId), all.plan)
 
-/** A planned item that is still to do, with its due date and the zones that haven't had it yet. */
-data class PlanDue(val item: PlanItem, val date: LocalDate, val basis: String?, val zones: List<Long>)
+/** A planned item that is still to do, with its due date and the zones that haven't had it yet. [reminders] = the logs whose reminder a planned input replaces. */
+data class PlanDue(val item: PlanItem, val date: LocalDate, val basis: String?, val zones: List<Long>, val reminders: List<Long> = emptyList())
 
 /**
  * Planned items not yet done that fall due from [backDays] ago to [aheadDays] ahead. PGR windows show when they
@@ -203,9 +261,10 @@ fun Engine.planDues(data: AppData, aheadDays: Int = 14, backDays: Int = 14): Lis
         val pd = planDate(p)
         if (pd.date.isBefore(today.minusDays(backDays.toLong())) || pd.date.isAfter(today.plusDays(aheadDays.toLong()))) return@mapNotNull null
         val pgr = p.planKind == PlanKind.PGR
-        if (!pgr && p.loggedId != 0L && inputs.any { it.id == p.loggedId }) return@mapNotNull null
+        val input = p.planKind == PlanKind.INPUT
+        if (!pgr && !input && p.loggedId != 0L && inputs.any { it.id == p.loggedId }) return@mapNotNull null
         val logged = if (pgr) primo.filter { zonesMatch(it.zoneId, p.zoneId) && !LocalDate.parse(it.date).isBefore(p.start) && !LocalDate.parse(it.date).isAfter(p.end) }.map { it.zoneId }
-            else nearInputs(p, inputs, pd.date).map { it.zoneId }
+            else (if (input) inputLogs(p, inputs, data.plan) else nearInputs(p, inputs, pd.date)).map { it.zoneId }
         zonesLeft(planZones(p, ids), logged).takeIf { it.isNotEmpty() }?.let { PlanDue(p, pd.date, pd.basis, it) }
     }.sortedBy { it.date }
 }
@@ -215,12 +274,27 @@ data class UpcomingDue(val due: Due, val plan: PlanDue?)
 
 /**
  * Upcoming list: a planned item for the same kind of product, zones and fortnight as a reminder is one job, so it joins
- * the reminder. A reminder for only some of its zones leaves the item for the others. Returns the reminders and the
- * planned items that are left.
+ * the reminder. A reminder for only some of its zones leaves the item for the others. A planned input is on the day that
+ * was picked, so it takes the place of a reminder for the same product and of a season planner item for the same kind of
+ * product that fortnight. Returns the reminders and the planned items that are left.
  */
 fun mergeUpcoming(dues: List<Due>, planned: List<PlanDue>): Pair<List<UpcomingDue>, List<PlanDue>> {
-    val out = dues.map { UpcomingDue(it, null) }.toMutableList()
-    val rest = planned.mapNotNull { p ->
+    val own = planned.filter { it.item.planKind == PlanKind.INPUT }.toMutableList()
+    val out = dues.mapNotNull { d ->
+        var zones = d.zones
+        val due = d.date
+        if (due != null) for ((i, p) in own.withIndex()) {
+            if (!sameProduct(d.entry.productId, d.entry.product, p.item.productId, p.item.product) || due.isAfter(p.date.plusDays(14)) || zones.none { it in p.zones }) continue
+            zones = zones - p.zones.toSet()
+            if (zones.isEmpty()) { own[i] = p.copy(reminders = p.reminders + d.entry.id); return@mapNotNull null }
+        }
+        UpcomingDue(d.copy(zones = zones), null)
+    }.toMutableList()
+    val rest = planned.mapNotNull { planItem ->
+        if (planItem.item.planKind == PlanKind.INPUT) return@mapNotNull own.first { it.item.id == planItem.item.id }
+        val taken = own.filter { InputCategory.of(it.item.category) in planItem.item.planKind.categories && abs(ChronoUnit.DAYS.between(it.date, planItem.date)) <= 14 }
+        val p = if (taken.isEmpty()) planItem else planItem.copy(zones = planItem.zones.filter { z -> taken.none { z in it.zones } })
+        if (p.zones.isEmpty()) return@mapNotNull null
         val same = out.indices.filter { i ->
             val u = out[i]; val date = u.due.date
             u.plan == null && date != null && InputCategory.of(u.due.entry.category) in p.item.planKind.categories && abs(ChronoUnit.DAYS.between(date, p.date)) <= 14
@@ -240,6 +314,18 @@ fun PlanItem.toEntry(today: LocalDate): InputEntry {
     val r = if (rate > 0) rate else if (nKg > 0) rateForN(nKg, npk) ?: 0.0 else 0.0
     return InputEntry(newId(), today.toString(), form, cat.name, product, r, if (rate > 0) rateUnit else if (r > 0) "g/m²" else rateUnit,
         npk, notes, ReminderMode.NONE, 0, false, zoneId, emptyList(), productId)
+}
+
+/** The log for a planned item on some of its zones, with their area. */
+fun planLog(d: AppData, p: PlanItem, today: LocalDate, ids: List<Long> = p.zoneIds): InputEntry = reapply(d, p.toEntry(today).copy(areaM2 = d.planArea(p)), ids)
+
+/** What a planned input takes for some of its zones: "You need 5.4 kg (Front 3.2 kg, Back 2.2 kg)". null without a rate. */
+fun planNeedText(d: AppData, p: PlanItem, ids: List<Long>): String? {
+    val zones = if (ALL_ZONES in ids) d.zoneList() else ids.map { com.turfgdd.app.data.Zone(it, d.zoneName(it), d.areaFor(it)) }
+    val e = planLog(d, p, p.start, ids)
+    val need = productNeeded(e.rate, e.rateUnit, zones) ?: return null
+    fun amt(q: Double) = com.turfgdd.app.ui.fmtAmount(q, need.measure)
+    return "You need ${amt(need.total.qty)}" + if (need.rows.size > 1) need.rows.joinToString(", ", " (", ")") { "${it.name} ${amt(it.qty)}" } else ""
 }
 
 /** Cool-season grass for a zone of the plan (a zone's own grass only counts with 2+ zones). */

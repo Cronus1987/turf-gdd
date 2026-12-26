@@ -9,8 +9,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +33,7 @@ import com.turfgdd.app.gdd.dues
 import com.turfgdd.app.gdd.end
 import com.turfgdd.app.gdd.planDate
 import com.turfgdd.app.gdd.start
+import com.turfgdd.app.gdd.zoneIds
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -39,7 +42,7 @@ import java.time.format.DateTimeFormatter
 private data class ZoneTag(val name: String, val color: Color?)
 
 private data class CalEvent(val color: Color, val text: String, val planned: Boolean, val photos: List<String> = emptyList(), val zone: ZoneTag? = null,
-                            val plan: com.turfgdd.app.data.PlanItem? = null)
+                            val plan: com.turfgdd.app.data.PlanItem? = null, val note: String? = null)
 
 private fun zoneTag(all: AppData, id: Long): ZoneTag? {
     if (!all.showZoneNames) return null
@@ -70,7 +73,7 @@ private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine, da
         val c = dates.cycle(engine.cycle(all.forZone(z)), z.id)
         c.predicted?.let { if (!it.isBefore(engine.today)) add(it, CalEvent(cPrimo, if (c.moved) "PGR reapply (moved here)" else "PGR reapply due (predicted)", true, zone = zt(z.id))) }
     }
-    dates.dues(engine.activeDues(data)).forEach { d -> d.date?.let { add(it, CalEvent(cInput, "${d.due.entry.product} due", true, zone = due(d.due.zones.ifEmpty { listOf(zoneId) }))) } }
+    dates.dues(engine.activeDues(data)).filter { dates["input-${it.due.entry.id}"]?.planned != true }.forEach { d -> d.date?.let { add(it, CalEvent(cInput, "${d.due.entry.product} due", true, zone = due(d.due.zones.ifEmpty { listOf(zoneId) }))) } }
     com.turfgdd.app.gdd.calendarJobs(jobs, if (data.allAreas) null else zoneId).forEach { j ->
         add(j.date, CalEvent(if (j.kind == com.turfgdd.app.gdd.JobKind.MOW) cMow else cWater, j.text, true, zone = due(j.zones)))
     }
@@ -85,8 +88,11 @@ private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine, da
             val due = engine.planDate(p).date
             val on = dates["plan-${p.id}"]
             val d = if (on != null) on.date else due // no date = removed on the Today card
-            if (d != null && com.turfgdd.app.gdd.matchEntry(p, view.inputs, due, view.ids) == null)
-                add(d, CalEvent(cInput, "Planned: ${k.label.lowercase()}" + (p.product.ifBlank { null }?.let { " ($it)" } ?: ""), true, zone = zt(p.zoneId), plan = p))
+            if (d != null && com.turfgdd.app.gdd.matchEntry(p, view.inputs, due, view.ids, view.plan) == null) {
+                val own = k == com.turfgdd.app.gdd.PlanKind.INPUT
+                add(d, CalEvent(cInput, if (own) "Planned: ${p.product}" else "Planned: ${k.label.lowercase()}" + (p.product.ifBlank { null }?.let { " ($it)" } ?: ""), true,
+                    zone = if (p.zones.isNotEmpty()) due(p.zones) else zt(p.zoneId), plan = p, note = if (own) com.turfgdd.app.gdd.planNeedText(all, p, p.zoneIds) else null))
+            }
         }
     }
     return m
@@ -108,7 +114,8 @@ private fun rememberJobs(all: AppData): com.turfgdd.app.gdd.Jobs {
 }
 
 @Composable
-fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLogPlan: (com.turfgdd.app.data.PlanItem) -> Unit = {}) {
+fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLogPlan: (com.turfgdd.app.data.PlanItem) -> Unit = {},
+                 onPlanInput: (com.turfgdd.app.data.PlanItem?, LocalDate?) -> Unit = { _, _ -> }) {
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val ym = YearMonth.parse(month)
     var selected by remember { mutableStateOf(engine.today) }
@@ -192,9 +199,16 @@ fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLo
                     Box(Modifier.size(10.dp).clip(CircleShape)
                         .then(if (e.planned) Modifier.border(1.5.dp, e.color, CircleShape) else Modifier.background(e.color)))
                     Spacer(Modifier.width(10.dp))
-                    Text(e.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    e.zone?.let { ZoneChip(it) }
-                    e.plan?.let { p -> TextButton(onClick = { onLogPlan(p) }) { Text("Log it") } }
+                    Column(Modifier.weight(1f)) {
+                        Text(e.text, style = MaterialTheme.typography.bodyMedium)
+                        if (e.note != null) Text(listOfNotNull(e.zone?.name, e.note).joinToString(": "), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (e.note == null) e.zone?.let { ZoneChip(it) }
+                    e.plan?.let { p ->
+                        TextButton(onClick = { onLogPlan(p) }) { Text("Log it") }
+                        if (com.turfgdd.app.gdd.PlanKind.of(p.kind) == com.turfgdd.app.gdd.PlanKind.INPUT) IconButton(onClick = { onPlanInput(p, null) }) { Icon(Icons.Filled.Edit, "Edit ${p.product}") }
+                    }
                 }
                 if (e.photos.isNotEmpty()) PhotoStrip(e.photos, 56.dp)
             }
@@ -204,6 +218,9 @@ fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLo
                 Text("Weather: ${num(w.tMin ?: 0.0, 0)}–${num(w.tMax, 0)}°C · ${num(w.gdd, 1)} GDD" +
                     (w.rain?.takeIf { it >= 0.5 }?.let { " · ${num(it, 0)} mm rain" } ?: ""),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (!selected.isBefore(engine.today)) FilledTonalButton(onClick = { onPlanInput(null, selected) }, modifier = Modifier.padding(top = 8.dp)) {
+                Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Plan input")
             }
         }
     }

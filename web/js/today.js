@@ -1,7 +1,7 @@
 // The Today card and the morning summary: every job on the lawn in one list, with the ones that were moved or removed
 // taken into account. Same rules as the Android app's gdd/Today.kt. Pure functions, so the reminder function uses it too.
 import { addDays, fmt, num, Engine, Stress, Hold, Light, InputForm, StockStatus, DEFAULT_SETTINGS, ALL_ZONES, Src, forZone, forView, zoneList, multiZone, zoneName,
-  markFor, planDues, planKind, planToEntry, mergeUpcoming, mowPlan, targetHeight, reapply, categoryOf, sprayWindows, nextGood, runningLow, fmtAmount, shedList, stockAlertKey, diseaseAlerts } from './engine.js';
+  markFor, planDues, planKind, planLog, planNeedText, mergeUpcoming, mowPlan, targetHeight, reapply, categoryOf, sprayWindows, nextGood, runningLow, fmtAmount, shedList, stockAlertKey, diseaseAlerts } from './engine.js';
 import { waterPlan, minLabel } from './irrigation.js';
 
 const AHEAD = 7;
@@ -61,8 +61,9 @@ function place(c, job) {
   const moved = !!(mark && mark.date) && job.kind !== 'water';
   const due = moved ? mark.date : job.due;
   const from = due < today ? today : due;
-  const clash = job.hold ? (moved ? c.clash(job.hold, job.zones, from) : null) : null;
-  const w = (job.hold || job.spray) && !moved ? c.wait(job.hold, job.spray, job.zones, from) : null;
+  const stay = moved || job.picked; // a day that was picked by hand
+  const clash = job.hold && stay ? c.clash(job.hold, job.zones, from) : null;
+  const w = (job.hold || job.spray) && !stay ? c.wait(job.hold, job.spray, job.zones, from) : null;
   const date = w && w.date ? w.date : from;
   const notes = [];
   if (moved) notes.push(`Moved from ${shortDay(mark.on)}`);
@@ -72,7 +73,7 @@ function place(c, job) {
   const isToday = date === today;
   if (isToday && !w && job.spray) notes.push(sprayNote(c));
   notes.push(isToday ? job.todayNote : job.nextNote, job.stock);
-  const { stock, todayNote, nextNote, showLate, reminder, due: _, ...rest } = job;
+  const { stock, todayNote, nextNote, showLate, reminder, picked, due: _, ...rest } = job;
   return { ...rest, date, detail: sentences(notes), moved, waitDue: w && w.date ? due : null, hold: job.hold || null, held: !!(w && !w.date), late: !!(w && w.date) && due <= addDays(today, AHEAD) };
 }
 
@@ -115,9 +116,10 @@ function inputJobs(c, pgr) {
     // Once the GDD model is running, it says when to spray inside the window.
     const zs = isPgr ? p.zones.filter(z => !pgr.some(j => j.zones.includes(z))) : p.zones;
     if (!zs.length) continue;
-    const entry = planToEntry(it, today), zone = zs.length === c.covered(it.zoneId ?? 0).length ? it.zoneId ?? 0 : zs[0];
+    const own = it.kind === 'INPUT', note = own ? planNeedText(all, it, zs) : null;
+    const entry = planLog(all, it, today), zone = zs.length === c.covered(it.zoneId ?? 0).length ? it.zoneId ?? 0 : zs[0];
     const m = markFor(all, `plan-${it.id}`);
-    out.push({ kind: 'plan', keys: [`plan-${it.id}`], due: m && m.date ? m.date : p.date, zones: zs, zoneId: zone, hold: isPgr ? Hold.PGR : Stress.holdOf(entry.category, entry.form),
+    out.push({ kind: 'plan', keys: [`plan-${it.id}`, ...(p.reminders || []).map(id => `input-${id}`)], picked: own, todayNote: note, nextNote: note, due: m && m.date ? m.date : p.date, zones: zs, zoneId: zone, hold: isPgr ? Hold.PGR : Stress.holdOf(entry.category, entry.form),
       spray: isPgr || entry.form === InputForm.LIQUID, showLate: !isPgr, stock: isPgr ? null : stockFor(entry, zs), name: isPgr ? 'PGR window' : it.product || planKind(it).label,
       window: isPgr, water: isPgr ? 'before' : waterOrder(entry), log: { entry: null, item: it } });
   }
@@ -247,14 +249,15 @@ export function lawnJobs(all, wx, nowLocal) { return jobsFor(context(all, wx, no
 
 /**
  * The day each PGR, product and planner job is on, for the other screens: Map of the job's key to { date, moved, skipped,
- * due }. date is null for a planner item that was removed; due = the product's reminder after a removal.
+ * due, planned }. date is null for a planner item that was removed; due = the product's reminder after a removal; planned =
+ * the reminder is covered by a planned input.
  */
 export function jobDates(all, wx, nowLocal) {
   const c = context(all, wx, nowLocal), pgr = pgrJobs(c).out, out = new Map();
   for (const m of all.marks || []) if (!m.date && m.key.startsWith('plan-')) out.set(m.key, { date: null, moved: false, skipped: true, due: null });
   for (const raw of [...pgr, ...inputJobs(c, pgr)]) {
     const j = place(c, raw), mark = markFor(all, raw.keys[0]);
-    for (const k of raw.keys) out.set(k, { date: j.date, moved: j.moved, skipped: !!mark && !mark.date, due: raw.reminder || null });
+    for (const k of raw.keys) out.set(k, { date: j.date, moved: j.moved, skipped: !!mark && !mark.date, due: raw.reminder || null, planned: raw.kind === 'plan' && k.startsWith('input-') });
   }
   return out;
 }

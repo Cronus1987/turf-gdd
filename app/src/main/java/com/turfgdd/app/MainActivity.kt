@@ -30,7 +30,7 @@ import com.turfgdd.app.data.Repo
 import com.turfgdd.app.gdd.Engine
 import com.turfgdd.app.gdd.JobKind
 import com.turfgdd.app.gdd.Setup
-import com.turfgdd.app.gdd.toEntry
+import com.turfgdd.app.gdd.zoneIds
 import com.turfgdd.app.notify.DailyCheckWorker
 import com.turfgdd.app.notify.Notifier
 import com.turfgdd.app.ui.*
@@ -87,10 +87,12 @@ class MainActivity : ComponentActivity() {
         var repeatLog by remember { mutableStateOf<com.turfgdd.app.gdd.Job?>(null) }
         var planLog by remember { mutableStateOf<PlanLog?>(null) }
         // zones = the ones a Today job still has to do, when that isn't everything the item is for
-        fun logPlan(p: com.turfgdd.app.data.PlanItem, zoneId: Long = p.zoneId, zones: List<Long> = listOf(zoneId)) {
+        fun logPlan(p: com.turfgdd.app.data.PlanItem, zoneId: Long = p.zoneIds.first(), zones: List<Long> = p.zoneIds) {
             if (com.turfgdd.app.gdd.PlanKind.of(p.kind) == com.turfgdd.app.gdd.PlanKind.PGR) edit = EditTarget(0, null, zoneId) else planLog = PlanLog(p, zoneId, zones)
         }
         val onLogPlan: (com.turfgdd.app.data.PlanItem) -> Unit = { logPlan(it) }
+        var planInput by remember { mutableStateOf<Pair<com.turfgdd.app.data.PlanItem?, java.time.LocalDate?>?>(null) } // the item being changed, or the day picked
+        val onPlanInput: (com.turfgdd.app.data.PlanItem?, java.time.LocalDate?) -> Unit = { p, d -> planInput = p to d }
         val snackbar = remember { SnackbarHostState() }
         /** A short message with an Undo button. */
         val onDone: (String, () -> Unit) -> Unit = { msg, undo -> scope.launch {
@@ -219,12 +221,13 @@ class MainActivity : ComponentActivity() {
                             onSelectZone = { id -> Repo.update { it.copy(settings = it.settings.copy(selectedZoneId = id)) } },
                             onWatered = { mm -> watered(mm, listOf(if (allData.multiZone) allData.currentZone().id else com.turfgdd.app.data.ALL_ZONES)) },
                             onLogJob = onLogJob,
+                            onPlanInput = { onPlanInput(null, null) },
                             setupCard = if (skipped == "card" && Setup.untouched(allData)) ({ SetupCard(onOpen = { setup = true }, onHide = { skip("hidden") }) }) else null,
                             onDone = onDone,
                         )
                     }
                     Screen.TRENDS -> ChartsScreen(view, wx, engine, allData.zoneList().firstOrNull { it.id == vzId } ?: allData.currentZone(), allData, onDone = onDone)
-                    Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) }, onLogPlan = onLogPlan, onDone = onDone)
+                    Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) }, onLogPlan = onLogPlan, onPlanInput = onPlanInput, onDone = onDone)
                     Screen.SETTINGS -> SettingsScreen(allData, onLocationChanged, onSetup = { setup = true })
                 }
             }
@@ -233,10 +236,31 @@ class MainActivity : ComponentActivity() {
 
         if (report) ReportDialog(allData, vzId, onDismiss = { report = false })
 
+        planInput?.let { (p, date) ->
+            PlanInputDialog(p, date ?: engine.today, engine.today, allData, library.items,
+                onSave = { n ->
+                    // The day set here wins over an earlier Reschedule.
+                    Repo.update { d -> d.copy(plan = d.plan.filter { it.id != n.id } + n).let { if (p != null) it.clearMarks(listOf("plan-${n.id}")) else it } }
+                    planInput = null
+                    val on = java.time.LocalDate.parse(n.date)
+                    scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar("${n.product} planned for ${if (on == engine.today) "today" else on.pretty()}") }
+                },
+                onDelete = p?.let { { ->
+                    Repo.update { d -> d.copy(plan = d.plan.filter { it.id != p.id }) }
+                    planInput = null
+                    onDone("${p.product} taken off the plan") { Repo.update { d -> d.copy(plan = d.plan.filter { it.id != p.id } + p) } }
+                } },
+                onDismiss = { planInput = null })
+        }
+
         planLog?.let { (p, zoneId, zones) ->
             val close = { planLog = null }
+            val own = com.turfgdd.app.gdd.PlanKind.of(p.kind) == com.turfgdd.app.gdd.PlanKind.INPUT
+            // A planned input is a one-off, so its log starts with the product's own reminder.
+            val product = if (own) com.turfgdd.app.data.findProduct(allData.products, library.items, p.productId) else null
             InputDialog(
-                com.turfgdd.app.gdd.reapply(allData, p.toEntry(engine.today), zones).copy(zoneId = zoneId, id = remember(p.id) { com.turfgdd.app.data.newId() }),
+                com.turfgdd.app.gdd.planLog(allData, p, engine.today, zones).copy(zoneId = zoneId, id = remember(p.id) { com.turfgdd.app.data.newId() })
+                    .let { if (product != null) it.copy(reminderMode = product.reminderMode, intervalDays = product.intervalDays) else it },
                 allData, zoneId, library.items, emptyList(),
                 onSave = { es, np ->
                     Repo.update { d -> d.copy(inputs = d.inputs.filter { it.id != es[0].id } + es, products = d.products + listOfNotNull(np),
@@ -244,8 +268,9 @@ class MainActivity : ComponentActivity() {
                     close()
                 },
                 onDismiss = close,
-                title = "Log planned ${com.turfgdd.app.gdd.PlanKind.of(p.kind).label.lowercase()}",
+                title = if (own) "Log ${p.product}" else "Log planned ${com.turfgdd.app.gdd.PlanKind.of(p.kind).label.lowercase()}",
                 zones = zones,
+                planned = own,
             )
         }
 

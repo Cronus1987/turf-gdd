@@ -1,8 +1,8 @@
 // Turf Pilot service worker: offline app shell and push notifications.
-const VERSION = 'tp-43';
+const VERSION = 'tp-44';
 const SHELL = ['./', 'manifest.webmanifest', 'css/app.css', 'vendor/supabase.js', 'vendor/preact-htm.mjs',
   'js/app.js', 'js/ui.js', 'js/icons.js', 'js/charts.js', 'js/engine.js', 'js/records.js', 'js/store.js', 'js/sync.js', 'js/push.js',
-  'js/webpush.js', 'js/home.js', 'js/trends.js', 'js/logs.js', 'js/dialogs.js', 'js/settings.js', 'js/config.js', 'js/importer.js', 'js/library.js', 'js/geo.js', 'js/report.js', 'js/reportui.js', 'js/alerts.js', 'js/csv.js', 'js/planner.js', 'js/disease.js', 'js/stock.js', 'js/clippings.js', 'js/clipui.js', 'js/irrigation.js', 'js/today.js', 'js/todaycard.js', 'js/setup.js', 'js/setupplan.js', 'js/logview.js',
+  'js/webpush.js', 'js/home.js', 'js/trends.js', 'js/logs.js', 'js/dialogs.js', 'js/settings.js', 'js/config.js', 'js/importer.js', 'js/library.js', 'js/geo.js', 'js/report.js', 'js/reportui.js', 'js/alerts.js', 'js/csv.js', 'js/planner.js', 'js/planinput.js', 'js/disease.js', 'js/stock.js', 'js/clippings.js', 'js/clipui.js', 'js/irrigation.js', 'js/today.js', 'js/todaycard.js', 'js/setup.js', 'js/setupplan.js', 'js/logview.js',
   'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

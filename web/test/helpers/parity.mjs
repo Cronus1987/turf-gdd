@@ -8,7 +8,7 @@ import * as V from '../../js/logview.js';
 import * as C from '../../js/clippings.js';
 import * as S from '../../js/setupplan.js';
 import { clipLogs } from './clipseason.mjs';
-import { climate, weather, lawn, stretch } from './lawns.mjs';
+import { climate, weather, lawn, planInputs, stretch } from './lawns.mjs';
 
 const dir = process.argv[2];
 if (!dir) throw new Error('Give a folder to write to');
@@ -61,7 +61,10 @@ export function answers(data, wx, today, n) {
   p('shed', E.shedList(data).map(([q, s]) => q.id + s.status + f(s.left) + f(s.warnAt)));
   p('low', E.runningLow(data, dues.map(x => x.entry)).map(x => x.product.id + f(x.need)).sort());
   const pv = E.planView(data, view, E.ALL_ZONES);
-  p('plan', [...E.planDues(e, data).map(x => `${x.item.id}${x.date}:${x.zones.join('+')}`), ...(data.plan || []).map(x => { const m = E.matchEntry(x, pv.inputs, E.planDate(e, x).date, pv.ids); return `${x.id}>${m ? m.id : ''}`; })]);
+  p('plan', [...E.planDues(e, data).map(x => `${x.item.id}${x.date}:${x.zones.join('+')}`), ...(data.plan || []).map(x => { const m = E.matchEntry(x, pv.inputs, E.planDate(e, x).date, pv.ids, pv.plan); return `${x.id}>${m ? m.id : ''}`; })]);
+  for (const v of [view, E.forZone(data, E.zoneList(data)[0])]) { const t = E.planTotals(v, v.plan || []); p('planN', [f(t.plannedN), t.fertItems, t.withoutN, ...(v.plan || []).map(x => x.id)]); }
+  p('need', (data.plan || []).filter(x => x.kind === 'INPUT').map(x => `${x.id}:${f(E.planArea(data, x))}:${E.planNeedText(data, x, E.planZoneIds(x))}`));
+  p('zoneGone', data.zones.length ? E.removeZone(data, data.zones[0].id).plan.map(x => `${x.id}:${E.planZoneIds(x).join('+')}`) : []);
   const jobs = T.lawnJobs(data, wx, now);
   const line = j => [j.kind, j.keys.join('+'), j.date, j.title, j.detail, (j.zones || []).join('+'), !!j.moved, !!j.held, j.why || '', j.log ? `${j.log.zoneId}:${j.log.zones.join('+')}:${j.log.entry ? j.log.entry.id : ''}:${j.log.item ? j.log.item.id : ''}` : ''].join('|');
   for (const j of jobs.today) p('today', line(j));
@@ -71,7 +74,7 @@ export function answers(data, wx, today, n) {
   p('byDay', V.groupLogs(data.inputs, x => x.product).map(g => `${g.date}:${g.items.map(x => x.id).join('+')}`));
   for (const j of jobs.today.filter(x => x.kind !== 'warn').slice(0, 3)) p('move', T.moveOptions(data, wx, now, j).map(o => `${o.date}/${o.note}/${o.best}`).join(';'));
   for (const seen of [[], [`heat-${E.addDays(today, 1)}`]]) { const m = T.morningSummary(data, wx, now, new Set(seen)); p('summary', m ? `${m.title}|${m.body}|${m.keys.join('+')}` : 'none'); }
-  p('dates', [...on].map(([k, x]) => `${k}:${x.date}:${x.moved}:${x.skipped}:${x.due ? x.due.date : ''}`).sort());
+  p('dates', [...on].map(([k, x]) => `${k}:${x.date}:${x.moved}:${x.skipped}:${x.due ? x.due.date : ''}:${!!x.planned}`).sort());
   const gaps = E.pgrIntervals(e, view); p('gaps', [f(gaps.target), ...view.primo.map(x => `${x.id}:${E.intervalNote(gaps.by.get(x.id))}`)]);
   const md = E.mowDays(view, today); p('mowDays', [md.days, f(md.height), f(md.gap)]);
   const zs = E.zoneList(data);
@@ -107,6 +110,7 @@ for (let n = 0; n < N; n++) {
   addClippings(data, wx, today, n);
   if (n % 3 === 1 && data.zones.length) Object.assign(data, E.setZoneArea(data, E.zoneList(data)[0].id, 90, n % 2 === 0)); // logs made before the zone changed size
   if (n >= 52) stretch(data, wx, today); // more lawns than usual: odd ones too
+  if (n % 2) planInputs(data, today);
   addMarks(data, wx, today, n);
   const name = String(n).padStart(String(N - 1).length, '0');
   fs.writeFileSync(`${dir}/${name}.json`, JSON.stringify({ today, data, wx }));
