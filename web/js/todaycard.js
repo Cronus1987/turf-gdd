@@ -53,7 +53,7 @@ function Job({ job, onLog, onMove }) {
 }
 
 /** Top of Home: what to do today, then the next 7 days. jobs = lawnJobs(...). */
-export function TodayCard({ jobs, all, wx, onLog, onAll }) {
+export function TodayCard({ jobs, all, wx, onLog, onPlan, onAll }) {
   const [move, setMove] = useState(null);
   const today = localToday(), { next } = jobs;
   const blank = !jobs.today.length && !next.length && !all.primo.length && !all.mows.length && !all.inputs.length;
@@ -72,7 +72,8 @@ export function TodayCard({ jobs, all, wx, onLog, onAll }) {
       ${next.map(j => html`<div class="next" key=${j.keys[0] + j.date}><span class="label">${dayName(j.date, today)}</span>
         <div><div>${j.title}</div>${j.detail && html`<div class="small muted">${j.detail}</div>`}</div></div>`)}`}
     ${jobs.paused && html`<p class="small muted mt">PGR is paused because the grass isn't growing.</p>`}
-    ${!blank && html`<button class="btn text all" onClick=${onAll}>All reminders</button>`}
+    <div class="row wrap foot"><button class="btn tonal" onClick=${onPlan}><${Icon} name="plus" />Plan input</button>
+      ${!blank && html`<button class="btn text" onClick=${onAll}>All reminders</button>`}</div>
     ${move && html`<${Reschedule} job=${move} all=${all} wx=${wx} onClose=${() => setMove(null)} />`}
   <//>`;
 }

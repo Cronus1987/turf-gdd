@@ -36,7 +36,7 @@ import com.turfgdd.app.gdd.targetHeight
 data class EditTarget(val tab: Int, val id: Long?, val zone: Long? = null)
 
 @Composable
-fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit, onLogPlan: (PlanItem) -> Unit = {}, onDone: (String, () -> Unit) -> Unit = { _, _ -> }) {
+fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit, onLogPlan: (PlanItem) -> Unit = {}, onPlanInput: (PlanItem?, java.time.LocalDate?) -> Unit = { _, _ -> }, onDone: (String, () -> Unit) -> Unit = { _, _ -> }) {
     // logical ids: 0 Primo, 1 Mowing, 2 Inputs, 3 Water, 4 Products, 5 Calendar, 6 Planner
     val tabs = listOf(
         Triple(5, "Calendar", Icons.Filled.CalendarMonth), Triple(6, "Planner", Icons.Filled.Event), Triple(0, "PGR", Icons.Filled.Spa),
@@ -83,8 +83,8 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
             }
         }
         HorizontalDivider() // the row's own line stops at the last tab on a wide screen
-        if (tab == 5) { CalendarView(data, all, zoneId, engine, onLogPlan); return@Column }
-        if (tab == 6) { PlannerView(data, all, zoneId, engine, onLogPlan); return@Column }
+        if (tab == 5) { CalendarView(data, all, zoneId, engine, onLogPlan, onPlanInput); return@Column }
+        if (tab == 6) { PlannerView(data, all, zoneId, engine, onLogPlan, onPlanInput); return@Column }
         val dates = rememberJobDates(all)
         val listState = key(tab) { rememberLazyListState() }
         // The log on the right of a wide screen: the picked one, or the newest.

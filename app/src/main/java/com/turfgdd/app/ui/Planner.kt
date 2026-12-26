@@ -35,6 +35,7 @@ fun PlanKind.icon(): ImageVector = when (this) {
     PlanKind.FERT -> Icons.Filled.Grain
     PlanKind.PRE_EM -> Icons.Filled.Shield
     PlanKind.WETTING -> Icons.Filled.WaterDrop
+    PlanKind.INPUT -> Icons.Filled.Science
 }
 
 private val monFmt = DateTimeFormatter.ofPattern("MMM yyyy")
@@ -42,7 +43,7 @@ private val monthHead = DateTimeFormatter.ofPattern("MMMM yyyy")
 
 /** Logs > Planner: a 12-month program of PGR, fertiliser, pre-emergent and wetting agent. */
 @Composable
-fun PlannerView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLog: (PlanItem) -> Unit) {
+fun PlannerView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLog: (PlanItem) -> Unit, onPlanInput: (PlanItem?, LocalDate?) -> Unit = { _, _ -> }) {
     val lat = all.settings.latitude
     var seasonStr by rememberSaveable { mutableStateOf(seasonStart(engine.today, lat).toString()) }
     val season = LocalDate.parse(seasonStr)
@@ -110,7 +111,7 @@ fun PlannerView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLog
                             modifier = Modifier.padding(start = 4.dp, top = 8.dp))
                     }
                     items(list, key = { it.id }) { p ->
-                        PlanCard(p, dates["plan-${p.id}"], data, all, zoneId, engine, onClick = { editing = p }, onDelete = { toDelete = p }, onLog = { onLog(p) })
+                        PlanCard(p, dates["plan-${p.id}"], data, all, zoneId, engine, onClick = { if (p.planKind == PlanKind.INPUT) onPlanInput(p, null) else editing = p }, onDelete = { toDelete = p }, onLog = { onLog(p) })
                     }
                 }
                 item(key = "clear") {
@@ -173,7 +174,7 @@ private fun PlanGrid(data: AppData, all: AppData, items: List<PlanItem>, season:
                         val pred = predicted.filter { !it.isBefore(first) && !it.isAfter(last) && !it.isBefore(engine.today) && inWindow(it) }.distinct().map { false }
                         (done + pred).take(3)
                     } else items.filter { it.planKind == k }.filter { val d = engine.planDate(it).date; !d.isBefore(first) && !d.isAfter(last) }
-                        .map { matchEntry(it, view.inputs, engine.planDate(it).date, view.ids) != null }.take(3)
+                        .map { matchEntry(it, view.inputs, engine.planDate(it).date, view.ids, view.plan) != null }.take(3)
                     val shaded = k == PlanKind.PGR && windows.any { !it.end.isBefore(first) && !it.start.isAfter(last) }
                     Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 1.dp).clip(RoundedCornerShape(4.dp))
                         .background(if (shaded) color.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
@@ -217,7 +218,7 @@ private fun PlanCard(p: PlanItem, on: com.turfgdd.app.gdd.JobDate?, data: AppDat
     val k = p.planKind
     val pd = engine.planDate(p)
     val view = planView(all, data, zoneId)
-    val done = matchEntry(p, view.inputs, pd.date, view.ids)
+    val done = matchEntry(p, view.inputs, pd.date, view.ids, view.plan)
     val lines = ArrayList<String>()
     if (k == PlanKind.PGR) {
         lines += "${p.start.pretty()} to ${p.end.pretty()}"
@@ -227,12 +228,13 @@ private fun PlanCard(p: PlanItem, on: com.turfgdd.app.gdd.JobDate?, data: AppDat
         val day = on?.date?.takeIf { done == null } ?: pd.date // the day it's on in the Today card
         lines += day.pretty() + if (day != p.start) " (planned ${p.start.format(shortFmt)})" else ""
         val rate = if (p.rate > 0) "${num(p.rate, 3)} ${p.rateUnit}" else null
-        val n = p.plannedN(all.areaFor(p.zoneId))?.let { "${num(it, 3)} kg N/100 m²" }
+        val n = p.plannedN(all.planArea(p))?.let { "${num(it, 3)} kg N/100 m²" }
         listOfNotNull(rate, n, p.npk.ifBlank { null }?.let { "NPK $it" }).joinToString(" · ").ifBlank { null }?.let { lines += it }
+        if (k == PlanKind.INPUT) planNeedText(all, p, p.zoneIds)?.let { lines += it }
         if (done == null && on?.skipped == true) lines += "Removed from Today"
         pd.basis?.let { lines += it }
     }
-    if (all.multiZone) lines += all.zoneName(p.zoneId)
+    if (all.multiZone) lines += if (p.zones.isNotEmpty()) dueZones(all, p.zones) ?: "" else all.zoneName(p.zoneId)
     if (p.notes.isNotBlank()) lines += p.notes
     val color = if (k == PlanKind.PGR) planPgrColor else planInputColor
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(20.dp),
@@ -294,7 +296,7 @@ fun PlanDialog(initial: PlanItem?, all: AppData, zone: Long, season: LocalDate, 
             if (kind == PlanKind.FERT) dbl(nKg) ?: 0.0 else 0.0, if (kind == PlanKind.PRE_EM && soil) soilSide else "",
             notes.trim(), initial?.loggedId ?: 0))
     }, onDismiss = onDismiss) {
-        Dropdown("Type", PlanKind.entries.toList(), kind, { it.label }, {
+        Dropdown("Type", PlanKind.entries.filter { it != PlanKind.INPUT }, kind, { it.label }, {
             kind = it; category = it.defaultCategory?.name ?: ""
             if (it == PlanKind.WETTING) { form = InputForm.LIQUID; if (unit.startsWith("g")) unit = "mL/100 m²" }
         })

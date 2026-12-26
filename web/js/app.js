@@ -12,7 +12,9 @@ import { ReportDialog } from './reportui.js';
 import { PrimoDialog, MowDialog, InputDialog, WaterDialog, ProductDialog } from './dialogs.js';
 import { SetupScreen, SetupCard } from './setup.js';
 import { needsSetup, untouched } from './setupplan.js';
-import { planToEntry, planKind } from './engine.js';
+import { planLog as planEntry, planKind, planZoneIds, clearMarks, fmt } from './engine.js';
+import { PlanInputDialog } from './planinput.js';
+import { findProduct } from './library.js';
 
 const locTimer = { t: null }; // outside the screen, or each redraw would forget the timer it should stop
 function useStore() {
@@ -115,6 +117,7 @@ function App() {
   const [edit, setEdit] = useState(null); // { tab, id, zone }
   const [report, setReport] = useState(false);
   const [planLog, setPlanLog] = useState(null); // season planner item being logged
+  const [planInput, setPlanInput] = useState(null); // Plan input: { item, date }
   const [viewZone, setViewZone] = useState(ALL_ZONES); // Trends + Logs zone; starts on All areas
   const [setup, setSetup] = useState(false); // guided setup, run again from Settings or the Home card
   const [skipped, setSkipped] = useState(() => { try { return localStorage.getItem(SKIPPED) || ''; } catch (_) { return ''; } });
@@ -152,8 +155,22 @@ function App() {
   const onLocationChanged = () => { clearTimeout(locTimer.t); locTimer.t = setTimeout(() => refreshWeather(true), 1500); };
 
   // zones = the ones a Today job still has to do, when that isn't everything the item is for
-  const onLogPlan = (p, zoneId = p.zoneId ?? ALL_ZONES, zones = [zoneId]) => { if (p.kind === 'PGR') setEdit({ tab: 0, id: null, zone: zoneId });
-    else setPlanLog({ item: p, zones, entry: { ...reapply(all, planToEntry(p, today()), zones), zoneId } }); };
+  const onLogPlan = (p, zoneId = planZoneIds(p)[0], zones = planZoneIds(p)) => {
+    if (p.kind === 'PGR') { setEdit({ tab: 0, id: null, zone: zoneId }); return; }
+    // A planned input is a one-off, so its log starts with the product's own reminder.
+    const pr = p.kind === 'INPUT' && findProduct(all.products, st.library || [], p.productId);
+    setPlanLog({ item: p, zones, entry: { ...planEntry(all, p, today(), zones), zoneId, ...(pr ? { reminderMode: pr.reminderMode, intervalDays: pr.intervalDays || 0 } : {}) }, title: p.kind === 'INPUT' ? `Log ${p.product}` : null });
+  };
+  const savePlanInput = p => {
+    const was = (all.plan || []).find(x => x.id === p.id);
+    update(d => { const n = { ...d, plan: [...(d.plan || []).filter(x => x.id !== p.id), p] }; return was ? clearMarks(n, [`plan-${p.id}`]) : n; }); // the day set here wins over an earlier Reschedule
+    setPlanInput(null);
+    toast(`${p.product} planned for ${p.date === today() ? 'today' : fmt.pretty(p.date)}`);
+  };
+  const deletePlanInput = p => {
+    update(d => ({ ...d, plan: (d.plan || []).filter(x => x.id !== p.id) })); setPlanInput(null);
+    toast(`${p.product} taken off the plan`, { label: 'Undo', run: () => update(d => ({ ...d, plan: [...(d.plan || []).filter(x => x.id !== p.id), p] })) });
+  };
   const watered = (mm, zoneIds) => {
     const base = newId();
     update(d => ({ ...d, water: [...d.water, ...zoneIds.map((zoneId, i) => ({ id: base + i, date: today(), mm, notes: 'Watering plan', zoneId, photos: [], areaM2: areaFor(d, zoneId) }))] }));
@@ -169,9 +186,11 @@ function App() {
     else onLogPlan(item, zoneId, zones);
   };
   let dialog = null;
-  if (planLog) {
+  if (planInput) dialog = html`<${PlanInputDialog} initial=${planInput.item} date=${planInput.date} all=${all} library=${st.library || []}
+    onSave=${savePlanInput} onDelete=${planInput.item && (() => deletePlanInput(planInput.item))} onClose=${() => setPlanInput(null)} />`;
+  else if (planLog) {
     const { item, entry, title, zones } = planLog;
-    dialog = html`<${InputDialog} initial=${entry} all=${all} wx=${st.wx} zone=${entry.zoneId} zones=${zones} library=${st.library} recent=${[]} title=${title || `Log planned ${planKind(item).label.toLowerCase()}`}
+    dialog = html`<${InputDialog} initial=${entry} all=${all} wx=${st.wx} zone=${entry.zoneId} zones=${zones} library=${st.library} recent=${[]} planned=${!!item && item.kind === 'INPUT'} title=${title || `Log planned ${planKind(item).label.toLowerCase()}`}
       onClose=${() => setPlanLog(null)}
       onSave=${(es, np) => { update(d => ({ ...d, inputs: [...d.inputs.filter(x => x.id !== es[0].id), ...es], products: np ? [...d.products, np] : d.products,
         plan: (d.plan || []).map(x => (item && x.id === item.id ? { ...x, loggedId: es[0].id } : x)) })); setPlanLog(null); }} />`;
@@ -208,11 +227,11 @@ function App() {
     </header>
     <main>
       ${screen === 'home' && skipped === 'card' && untouched(all) && html`<${SetupCard} onOpen=${() => setSetup(true)} onHide=${() => skip('hidden')} />`}
-      ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit} onLogJob=${onLogJob}
+      ${screen === 'home' && html`<${HomeScreen} data=${data} all=${all} wx=${st.wx} engine=${engine} go=${go} edit=${openEdit} onLogJob=${onLogJob} onPlanInput=${setPlanInput}
         onSelectZone=${id => update(d => ({ ...d, settings: { ...d.settings, selectedZoneId: id } }))}
         onWatered=${mm => watered(mm, [multiZone(all) ? zone.id : ALL_ZONES])} />`}
       ${screen === 'trends' && html`<${TrendsScreen} data=${view} all=${all} engine=${engine} zone=${zoneList(all).find(z => z.id === vzId) || currentZone(all)} />`}
-      ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} onLogPlan=${onLogPlan} />`}
+      ${screen === 'logs' && html`<${LogsScreen} data=${view} all=${all} engine=${engine} zoneId=${vzId} tab=${logTab} setTab=${setLogTab} edit=${openEdit} onLogPlan=${onLogPlan} onPlanInput=${setPlanInput} />`}
       ${screen === 'settings' && html`<${SettingsScreen} data=${all} onLocationChanged=${onLocationChanged} onSetup=${() => { setSetup(true); window.scrollTo(0, 0); }} />`}
     </main>
     <nav class="bottom" aria-label="Screens">${SCREENS.map(([id, l, ic]) => html`<button class=${screen === id ? 'on' : ''} aria-current=${screen === id ? 'page' : null} onClick=${() => go(id)}><span class="pill"><${Icon} name=${ic} /></span>${l}</button>`)}</nav>

@@ -10,7 +10,7 @@ import { LibraryProductDialog } from './dialogs.js';
 import { StockTag, stockLine, BoughtMoreDialog, StocktakeDialog } from './stock.js';
 import { COLORS, ZONE_COLORS } from './home.js';
 import { PlannerView } from './planner.js';
-import { planKind, planEnd, planDate, matchEntry, planView, localNow } from './engine.js';
+import { planNeedText, planZoneIds, planKind, planEnd, planDate, matchEntry, planView, localNow } from './engine.js';
 
 export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [6, 'Planner', 'calendar-range'], [0, 'PGR', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
 const FAB = { 0: 'Log PGR', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 4: 'Add product' };
@@ -94,7 +94,7 @@ function events(data, engine, all, zoneId) {
   const pred = data.allAreas ? zoneList(all) : [zoneList(all).find(z => z.id === zoneId) || currentZone(all)];
   pred.forEach(z => { const c = cycleOnCard(engine.cycle(forZone(all, z)), dates, z.id);
     if (c.predicted && c.predicted >= engine.today) add(c.predicted, { color: CAL.primo, text: c.moved ? 'PGR reapply (moved here)' : 'PGR reapply due (predicted)', planned: true, zone: zt(z.id) }); });
-  duesOnCard(engine.activeDues(data), dates).forEach(d => { if (d.date) add(d.date, { color: CAL.input, text: `${d.entry.product} due`, planned: true, zone: dueTag(all, d.zones || [zoneId]) }); });
+  duesOnCard(engine.activeDues(data), dates).forEach(d => { if (d.date && !(dates.get(`input-${d.entry.id}`) || {}).planned) add(d.date, { color: CAL.input, text: `${d.entry.product} due`, planned: true, zone: dueTag(all, d.zones || [zoneId]) }); });
   calendarJobs(lawnJobs(all, state.wx, localNow('')), data.allAreas ? null : zoneId).forEach(j => add(j.date, { color: CAL[j.kind], text: j.text, planned: true, zone: dueTag(all, j.zones) }));
   // Season planner: items still to do (with Log it), and the PGR window opening and closing.
   const view = planView(all, data, zoneId);
@@ -105,7 +105,8 @@ function events(data, engine, all, zoneId) {
     } else {
       const due = planDate(engine, p).date, on = dates.get(`plan-${p.id}`);
       const d = on ? on.date : due; // no date = removed on the Today card
-      if (d && !matchEntry(p, view.inputs, due, view.ids)) add(d, { color: CAL.input, text: `Planned: ${planKind(p).label.toLowerCase()}${p.product ? ` (${p.product})` : ''}`, planned: true, zone: zt(p.zoneId), plan: p });
+      if (d && !matchEntry(p, view.inputs, due, view.ids, view.plan)) add(d, { color: CAL.input, text: p.kind === 'INPUT' ? `Planned: ${p.product}` : `Planned: ${planKind(p).label.toLowerCase()}${p.product ? ` (${p.product})` : ''}`, planned: true,
+        zone: p.zones ? dueTag(all, p.zones) : zt(p.zoneId), plan: p, note: p.kind === 'INPUT' ? planNeedText(all, p, planZoneIds(p)) : null });
     }
   });
   return m;
@@ -121,7 +122,7 @@ function dayWords(list) {
 }
 
 /** `slim` = beside the logs on a widescreen: the day goes under the month. */
-function CalendarView({ data, all, engine, zoneId, onLogPlan, slim }) {
+function CalendarView({ data, all, engine, zoneId, onLogPlan, onPlanInput, slim }) {
   const words = useWide(HD) && !slim; // room to write what is on each day, not only dots
   const [month, setMonth] = useState(engine.today.slice(0, 7));
   const [sel, setSel] = useState(engine.today);
@@ -155,14 +156,15 @@ function CalendarView({ data, all, engine, zoneId, onLogPlan, slim }) {
     <//>
     <${Card} title=${fmt.long(sel)}>
       ${!list.length && html`<p class="small muted">Nothing logged or due.</p>`}
-      ${list.map(e => html`<div class="row" style="padding:4px 0"><span class=${'dot' + (e.planned ? ' o' : '')} style=${{ background: e.color, borderColor: e.color }}></span><span class="grow">${e.text}</span>${e.zone && html`<span class="ztag"><span class=${'dot' + (e.zone.color ? '' : ' o')} style=${{ background: e.zone.color, borderColor: 'var(--muted)' }}></span>${e.zone.name}</span>`}${e.plan && onLogPlan && html`<button class="btn text" onClick=${() => onLogPlan(e.plan)}>Log it</button>`}</div>
+      ${list.map(e => html`<div class="row" style="padding:4px 0"><span class=${'dot' + (e.planned ? ' o' : '')} style=${{ background: e.color, borderColor: e.color }}></span><span class="grow">${e.text}${e.note && html`<span class="small muted" style="display:block">${[e.zone && e.zone.name, e.note].filter(Boolean).join(': ')}</span>`}</span>${e.zone && !e.note && html`<span class="ztag"><span class=${'dot' + (e.zone.color ? '' : ' o')} style=${{ background: e.zone.color, borderColor: 'var(--muted)' }}></span>${e.zone.name}</span>`}${e.plan && onLogPlan && html`<button class="btn text" onClick=${() => onLogPlan(e.plan)}>Log it</button>`}${e.plan && e.plan.kind === 'INPUT' && html`<button class="iconbtn" aria-label=${`Edit ${e.plan.product}`} onClick=${() => onPlanInput({ item: e.plan })}><${Icon} name="pencil" /></button>`}</div>
         <${PhotoStrip} photos=${e.photos} size=${56} />`)}
       ${w.tMax != null && html`<p class="tiny muted mt">Weather: ${num(w.tMin || 0, 0)}–${num(w.tMax, 0)}°C · ${num(w.gdd, 1)} GDD${(w.rain || 0) >= 0.5 ? ` · ${num(w.rain, 0)} mm rain` : ''}</p>`}
+      ${sel >= engine.today && html`<button class="btn tonal mt" onClick=${() => onPlanInput({ date: sel })}><${Icon} name="plus" />Plan input</button>`}
     <//>
   </div>`;
 }
 
-export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onLogPlan }) {
+export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onLogPlan, onPlanInput }) {
   const wide = useWide(), hd = useWide(HD), ultra = useWide(ULTRA);
   const [picked, setPicked] = useState({}); // wide screens: the log shown on the right, per tab
   const [imp, setImp] = useState(null);
@@ -194,8 +196,8 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onLog
   let shown = null, detail = null;
   const desc = arr => [...arr].sort((a, b) => b.date.localeCompare(a.date));
   let body;
-  if (tab === 5) body = html`<${CalendarView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLogPlan=${onLogPlan} />`;
-  else if (tab === 6) body = html`<${PlannerView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLog=${onLogPlan} />`;
+  if (tab === 5) body = html`<${CalendarView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLogPlan=${onLogPlan} onPlanInput=${onPlanInput} />`;
+  else if (tab === 6) body = html`<${PlannerView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLog=${onLogPlan} onPlanInput=${onPlanInput} />`;
   else if (tab === 0) {
     const list = desc(data.primo);
     const yr = list.filter(p => p.date > addDays(engine.today, -365));
@@ -327,7 +329,7 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onLog
     <div class="tabs">${LOG_TABS.map(([id, l, ic]) => html`<button class=${'chip' + (tab === id ? ' on' : '')} aria-pressed=${tab === id} onClick=${() => setTab(id)}><${Icon} name=${ic} />${l}</button>`)}
       ${wide && FAB[tab] && html`<button class="btn add-log" onClick=${() => edit(tab, null)}><${Icon} name="plus" />${FAB[tab]}</button>`}</div>
     ${detail ? html`<div class=${'split' + (tab === 4 ? ' products' : ultra ? ' three' : '')}><div class=${'col' + (tab === 4 ? ' cards' : '')}>${body}</div><div class="split-side">${detail}</div>
-        ${ultra && tab !== 4 && html`<div class="split-side"><${CalendarView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLogPlan=${onLogPlan} slim /></div>`}</div>`
+        ${ultra && tab !== 4 && html`<div class="split-side"><${CalendarView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLogPlan=${onLogPlan} onPlanInput=${onPlanInput} slim /></div>`}</div>`
       : html`<div class=${tab === 5 ? '' : 'col'} style=${{ maxWidth: tab === 5 || (hd && tab === 6) ? 'none' : wide && tab === 6 ? '900px' : '760px', margin: '0 auto' }}>${body}</div>`}
     ${!wide && FAB[tab] && html`<${Fab} label=${FAB[tab]} onClick=${() => edit(tab, null)} />`}
     ${imp && (() => { const names = new Set(all.products.map(p => p.name.trim().toLowerCase().replace(/\s+/g, ' ')));

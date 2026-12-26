@@ -50,7 +50,7 @@ private fun Job.plain() = title.replace(Regex(" is (due|open)$"), "").replace(Re
 
 /** Top of Home: what to do today, then the next 7 days. [onDone] shows a message with an Undo button. */
 @Composable
-fun TodayCard(jobs: Jobs, all: AppData, wx: WeatherCache?, today: LocalDate, onLog: (Job) -> Unit, onAll: () -> Unit, onDone: (String, () -> Unit) -> Unit) {
+fun TodayCard(jobs: Jobs, all: AppData, wx: WeatherCache?, today: LocalDate, onLog: (Job) -> Unit, onPlan: () -> Unit, onAll: () -> Unit, onDone: (String, () -> Unit) -> Unit) {
     var move by remember { mutableStateOf<Job?>(null) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val next = jobs.next
@@ -94,7 +94,12 @@ fun TodayCard(jobs: Jobs, all: AppData, wx: WeatherCache?, today: LocalDate, onL
             }
         }
         if (jobs.paused) Text("PGR is paused because the grass isn't growing.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = muted)
-        if (!blank) TextButton(onClick = onAll, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("All reminders") }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalButton(onClick = onPlan, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Plan input")
+            }
+            if (!blank) TextButton(onClick = onAll) { Text("All reminders") }
+        }
     }
 
     move?.let { j ->

@@ -10,8 +10,10 @@ import { mowsFrom } from './clippings.js';
 import { StressLogWarning } from './alerts.js';
 import { Hold, Stress, inputsFrom } from './engine.js';
 
-/** Bright amber banner shown whenever a rate comes from a brand's website (shared library products). */
-export function LabelWarning() {
+/** Bright amber banner shown whenever a rate comes from a brand's website (shared library products). saved = for a planned input: always shown. */
+export function LabelWarning({ saved }) {
+  if (saved) return html`<div class="label-warn" role="alert"><${Icon} name="triangle-alert" /><div><b>Check the rate on the product label before applying.</b>
+    The rate here comes from your product list. The one on the product itself is the one to follow.</div></div>`;
   return html`<div class="label-warn" role="alert"><${Icon} name="triangle-alert" /><div><b>Check the product label before applying.</b>
     This rate is from the brand's website. The label rate is the one that applies to your turf and situation.</div></div>`;
 }
@@ -97,7 +99,7 @@ const zonesFor = (all, zoneId) => zoneId === ALL_ZONES ? zoneList(all)
   : [zoneList(all).find(z => z.id === zoneId) || { name: zoneName(all, zoneId), areaM2: areaFor(all, zoneId) }];
 
 /** Product needed per zone and in total, from the rate and zone areas. */
-function NeededBox({ need }) {
+export function NeededBox({ need }) {
   if (!need) return null;
   const amt = q => fmtAmount(q, need.measure);
   const packs = need.packs != null && html`<div class="small">≈ ${need.packs < 1 ? `${num(need.packs, 2)} of a ${num(need.packSize)} ${need.measure} pack` : `${num(need.packs, 1)} packs of ${num(need.packSize)} ${need.measure}`}</div>`;
@@ -112,7 +114,7 @@ function NeededBox({ need }) {
 }
 
 /** zones = the zones a job on the Today card covers, when that is part of the lawn; it logs one entry for each unless the zone is changed. */
-export function InputDialog({ initial, all, wx, zone, zones: jobZones, library = [], recent, onSave, onClose, title }) {
+export function InputDialog({ initial, all, wx, zone, zones: jobZones, library = [], recent, onSave, onClose, title, planned }) {
   const [date, setDate] = useState(initial ? initial.date : today());
   const [zoneId, setZone] = useState(initial ? initial.zoneId ?? 0 : defaultZone(all, zone));
   const [productId, setProductId] = useState(initial ? initial.productId || 0 : 0);
@@ -155,7 +157,7 @@ export function InputDialog({ initial, all, wx, zone, zones: jobZones, library =
   return html`<${EntryDialog} title=${title || (initial ? 'Edit entry' : 'Log fertiliser / amendment')} canSave=${!!ok} onSave=${save} onClose=${onClose}>
     ${choices.length ? html`<${ProductSearch} products=${choices} selected=${lib} onPick=${fill} onClear=${() => setProductId(0)} />`
       : html`<p class="small muted">Your product library is empty. Add products in Logs > Products (or import a spreadsheet there) to pick them here.</p>`}
-    ${needsLabelCheck(lib) && html`<${LabelWarning} />`}
+    ${planned ? html`<${LabelWarning} saved />` : needsLabelCheck(lib) && html`<${LabelWarning} />`}
     ${!choices.length && !initial && recent.length > 0 && html`<div><div class="label muted mb">Repeat a previous product</div><div class="row wrap">
         ${recent.slice(0, 6).map(p => html`<button class="chip" onClick=${() => fill({ ...p, id: 0 })}>${p.product}</button>`)}</div></div>`}
     <${DateField} label="Date applied" value=${date} onInput=${setDate} />
@@ -312,7 +314,7 @@ export function ZoneDialog({ zone, lawn, showGrass = true, onSave, onClose }) {
 }
 
 /** Type-to-search picker for the product library. */
-export function ProductSearch({ products, selected, onPick, onClear }) {
+export function ProductSearch({ products, selected, onPick, onClear, noMatch = 'No match. Type the product details below instead.' }) {
   const [q, setQ] = useState('');
   if (selected) return html`<div class="picked"><div class="grow"><div class="tiny muted">${selected.lib ? 'From the shared library' : 'From your products'}</div><div class="strong">${productLabel(selected)}</div></div>
     <button class="btn text" onClick=${() => { setQ(''); onClear(); }}>Change</button></div>`;
@@ -323,7 +325,7 @@ export function ProductSearch({ products, selected, onPick, onClear }) {
         onInput=${e => setQ(e.target.value)} /></div></label>
     ${q.trim() && html`<div class="hits">${hits.length ? hits.slice(0, 8).map(p => html`<button class="hit" onClick=${() => { onPick(p); setQ(''); }}>
         <div class="strong">${productLabel(p)}${p.lib && html` <span class="lib-tag">Library</span>`}</div><div class="tiny muted">${[categoryOf(p.category).label, p.npk || null, p.rate > 0 ? `${num(p.rate, 3)} ${p.rateUnit}` : null].filter(Boolean).join(' · ')}</div></button>`)
-      : html`<div class="small muted">No match. Type the product details below instead.</div>`}
+      : html`<div class="small muted">${noMatch}</div>`}
       ${hits.length > 8 && html`<div class="tiny muted">${hits.length - 8} more, keep typing to narrow it down</div>`}</div>`}
   </div>`;
 }

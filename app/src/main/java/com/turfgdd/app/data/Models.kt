@@ -362,7 +362,7 @@ data class AppData(
         val all = zones.map { if (it.id == id) it.copy(removed = true) else it }
         val left = all.filter { !it.removed }
         if (left.isEmpty() || left.size == zoneList().size) return this
-        return stampAreas().copy(zones = all, plan = plan.filter { it.zoneId != id },
+        return stampAreas().copy(zones = all, plan = plan.mapNotNull { com.turfgdd.app.gdd.dropPlanZone(it, id) },
             settings = if (settings.selectedZoneId == id) settings.copy(selectedZoneId = left.first().id) else settings)
     }
     fun zoneName(id: Long): String = if (id == ALL_ZONES) "All zones" else zoneList().firstOrNull { it.id == id }?.name
@@ -404,7 +404,7 @@ data class AppData(
             settings = (if (multiZone) z.applyTo(settings) else settings).copy(lawnAreaM2 = z.areaM2),
             primo = primo.filter { ok(it.zoneId) }, mows = mows.filter { ok(it.zoneId) },
             inputs = inputs.filter { ok(it.zoneId) }, water = water.filter { ok(it.zoneId) },
-            plan = plan.filter { ok(it.zoneId) },
+            plan = plan.filter { if (it.zones.isNotEmpty()) it.zones.any(::ok) else ok(it.zoneId) },
         )
     }
 }
@@ -417,7 +417,7 @@ data class AppData(
 data class Mark(val id: Long, val key: String, val date: String = "", val on: String)
 
 /**
- * One item in the season planner. [kind] is a PlanKind name (PGR, FERT, PRE_EM, WETTING).
+ * One item in the season planner. [kind] is a PlanKind name (PGR, FERT, PRE_EM, WETTING, INPUT = one product on a picked day).
  * PGR items are a window from [date] to [endDate]; the spray dates inside it come from the GDD model.
  * [nKg] = planned kg N per 100 m² for a fertiliser with no product yet. [soil] = "spring" or "autumn" when a
  * pre-emergent follows the soil temperature instead of the fixed date. [loggedId] = the input logged from it.
@@ -440,6 +440,9 @@ data class PlanItem(
     val soil: String = "",
     val notes: String = "",
     val loggedId: Long = 0,
+    /** The zones of a planned input that is for some of them; [zoneId] is then ALL_ZONES. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val zones: List<Long> = emptyList(),
 )
 
 @Serializable

@@ -202,7 +202,7 @@ function Stat({ title, value, sub, icon, color }) {
     <div class="v">${value}</div>${sub && html`<div class="small muted">${sub}</div>`}<//>`;
 }
 
-export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLogJob, onWatered }) {
+export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLogJob, onPlanInput, onWatered }) {
   const wide = useWide(), hd = useWide(HD), ultra = useWide(ULTRA);
   const s = data.settings;
   const today = engine.today;
@@ -267,7 +267,7 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
     <button class="btn" onClick=${() => edit(3, null)}><${Icon} name="droplets" />Log irrigation</button></div>`;
   // Order: Today, PGR, log buttons, today's tiles, spray, stress, disease risk, forecast, seasonal, radar (same as the Android app).
   // On wide screens the PGR card and today's tiles sit side by side, with the log buttons under them.
-  const today1 = html`<${TodayCard} jobs=${jobs} all=${lawn} wx=${wx} onLog=${onLogJob} onAll=${() => go('logs', 2)} />`;
+  const today1 = html`<${TodayCard} jobs=${jobs} all=${lawn} wx=${wx} onLog=${onLogJob} onPlan=${() => onPlanInput({})} onAll=${() => go('logs', 2)} />`;
   const stats = W.stats || html`<${Card}><p>No weather data yet. Tap refresh when you have internet.</p><//>`;
   const foot = html`<p class="tiny muted center span2">${s.locationName} · ${grassName(s)} · base ${num(s.baseTempC)}°C · reapply at ${num(s.reapplyGdd)} GDD${wx && wx.recentFetched ? ' · updated ' + new Date(wx.recentFetched).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</p>`;
   const spray = html`<${SprayCard} wx=${wx} s=${s} />`, clip = html`<${ClipSuggestions} all=${lawn} engine=${engine} />`;
