@@ -64,9 +64,14 @@ class ParityTest {
         for (v in listOf(view, data.forZone(data.zoneList()[0]))) planTotals(v, v.plan).let { t -> p("planN", listOf(f(t.plannedN), t.fertItems, t.withoutN) + v.plan.map { it.id }) }
         p("need", data.plan.filter { it.planKind == PlanKind.INPUT }.map { "${it.id}:${f(data.planArea(it))}:${planNeedText(data, it, it.zoneIds)}" })
         p("zoneGone", if (data.zones.isEmpty()) emptyList() else data.removeZone(data.zones[0].id).plan.map { "${it.id}:${it.zoneIds.joinToString("+")}" })
+        p("works", groupWorks(data, data.works).map { g -> "${g.key}:${g.group}:${g.from}:${g.to}:${g.open}:${g.items.joinToString("+") { it.id.toString() }}" })
+        p("workText", data.works.map { "${it.id}:${workText(data, it)}" })
+        p("workMm", WORK_JOBS.map { f(workMm(data, it.id, targetHeight(data, data.zoneList()[0]))) })
+        for (z in data.zoneList()) p("holds", workHolds(data, today, z.id).map { "${it.from}:${it.until}:${it.days}" })
+        if (data.zones.isNotEmpty()) p("worksLeft", data.removeZone(data.zones[0].id).works.map { "${it.id}:${it.zoneIds.joinToString("+")}:${f(it.areaM2)}" })
         val jobs = Today.jobs(data, wx, now)
         fun line(j: Job) = listOf(j.kind.name.lowercase(), j.keys.joinToString("+"), j.date, j.title, j.detail, j.zones.joinToString("+"), j.moved, j.held, j.why,
-            if (j.kind == JobKind.WARN) "" else j.log.run { "$zoneId:${zones.joinToString("+")}:${s(entry?.id)}:${s(item?.id)}" }).joinToString("|")
+            if (j.kind == JobKind.WARN) "" else j.log.run { "$zoneId:${zones.joinToString("+")}:${s(entry?.id)}:${s(item?.id)}" }, if (j.group != 0L) j.group else "", j.lead).joinToString("|")
         for (j in jobs.today) p("today", line(j))
         for (j in jobs.next) p("next", line(j))
         p("paused", "${jobs.paused}")
@@ -81,7 +86,7 @@ class ParityTest {
         val zs = data.zoneList()
         for (x in data.inputs.take(4)) p("split", listOf(f(reapply(data, x, listOf(zs[0].id)).rate)) + inputsFrom(data, x, zs.map { it.id }).map { "${it.id}:${it.zoneId}:${f(it.rate)}:${f(it.areaM2)}" })
         for (past in listOf(false, true)) data.setZoneArea(zs[0].id, zs[0].areaM2 + 40, past).let { x ->
-            p("resized", listOf(f(x.totalAreaM2)) + x.inputs.map { f(x.entryArea(it)) } + x.water.map { f(x.entryArea(it)) } + shedList(x).map { (q, i) -> "${q.id}${f(i.left)}" })
+            p("resized", listOf(f(x.totalAreaM2)) + x.inputs.map { f(x.entryArea(it)) } + x.water.map { f(x.entryArea(it)) } + x.works.map { f(x.entryArea(it)) } + shedList(x).map { (q, i) -> "${q.id}${f(i.left)}" })
         }
         p("spray", Spray.windows(wx, data.settings, 7, LocalDateTime.parse("${today}T12:00")).map { "${it.date}${it.morning}${it.light.name}${it.passed}" })
         out += setupLines(data, today, n)

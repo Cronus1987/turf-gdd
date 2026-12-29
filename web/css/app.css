@@ -474,3 +474,13 @@ table.hours td.left, table.hours th.left { text-align: left; }
 @media (min-width: 3000px) {
   html { zoom: var(--z); } :root { --h: calc(100vh / var(--z)); --hd: calc(100dvh / var(--z)); }
 }
+
+/* Lawn work: the steps of a renovation */
+.wstep { border-top: 1px solid var(--line); padding: 8px 0; } .wstep:first-of-type { border-top: 0; }
+.wstep > .row { gap: 10px; min-height: 48px; } .wstep > .row + .row { margin-top: 8px; } .wstep > .card { margin-top: 8px; }
+.wstep input[type=checkbox] { width: 24px; height: 24px; margin: 10px; flex: none; accent-color: var(--primary); }
+.wmain, .wopen { border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 0; cursor: pointer; min-width: 0; }
+.wmain { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; } .wmain .grow > * { display: block; } .wmain .chip { flex: none; }
+.wline { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); } .job .wline:first-of-type { margin-top: 8px; }
+.wline .tick { width: 24px; flex: none; color: var(--primary); } .wline .btn { flex: none; } .wline .grow { min-width: 0; } .wnote { padding: 0 0 8px 34px; white-space: pre-line; }
+.home .quick { grid-template-columns: repeat(4, minmax(0, 1fr)); }

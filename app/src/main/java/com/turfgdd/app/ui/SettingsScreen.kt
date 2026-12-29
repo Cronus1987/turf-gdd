@@ -710,7 +710,7 @@ private fun SettingsRow(p: SettingsPart, on: Boolean, onClick: () -> Unit) {
 /** What a restore does, with how many logs made since the backup would go. */
 fun restoreText(now: com.turfgdd.app.data.AppData, backup: com.turfgdd.app.data.AppData?, synced: Boolean): String {
     if (backup == null) return "This file isn't a Turf Pilot backup."
-    fun ids(d: com.turfgdd.app.data.AppData) = d.primo.map { "p${it.id}" } + d.mows.map { "m${it.id}" } + d.inputs.map { "i${it.id}" } + d.water.map { "w${it.id}" }
+    fun ids(d: com.turfgdd.app.data.AppData) = d.primo.map { "p${it.id}" } + d.mows.map { "m${it.id}" } + d.inputs.map { "i${it.id}" } + d.water.map { "w${it.id}" } + d.works.map { "k${it.id}" }
     val lost = (ids(now) - ids(backup).toSet()).size
     return "This replaces all current logs and settings with the backup." +
         (if (lost > 0) " $lost ${if (lost == 1) "log that isn't" else "logs that aren't"} in the backup will be deleted." else "") +

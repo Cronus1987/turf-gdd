@@ -138,11 +138,13 @@ fun Engine.mowPlan(data: AppData, targetMm: Double): MowPlan {
     }
     val raise = if (stress == MowStress.NONE) null else (targetMm * 1.2).roundToInt().toDouble()
 
-    val last = data.mows.maxByOrNull { it.date }
+    val scalps = data.scalps()
+    val last = (scalps + data.mows).maxByOrNull { it.date }
     if (last == null || !hasWeather) return MowPlan(profile, targetMm, last, null, null, null, null, interval, stress, raise)
 
     val cut = last.heightMm
-    val mowAt = cut * 1.5
+    // After a scalp the grass first grows back to the usual height.
+    val mowAt = (if (scalps.any { it === last }) max(cut, targetMm) else cut) * 1.5
     val start = LocalDate.parse(last.date).plusDays(1)
     val span = max(0, daysBetween(start, today).toInt() + 1) + 60
     var grown = 0.0

@@ -39,6 +39,7 @@ private fun Job.look(): Pair<ImageVector, Color?> = when (icon) {
     null -> when (kind) {
         JobKind.WATER -> Icons.Filled.WaterDrop
         JobKind.MOW -> Icons.Filled.ContentCut
+        JobKind.WORK -> Icons.Filled.Layers
         JobKind.PGR -> Icons.Filled.Grass
         JobKind.PLAN -> Icons.Filled.Event
         else -> if (spray) Icons.Filled.Science else Icons.Filled.Grain
@@ -46,15 +47,15 @@ private fun Job.look(): Pair<ImageVector, Color?> = when (icon) {
 }
 
 /** The job without its day, for messages: "Liquid Iron", "Mow Front and Back". */
-private fun Job.plain() = title.replace(Regex(" is (due|open)$"), "").replace(Regex(" risk high.*$"), " warning")
+private fun Job.plain() = title.replace(Regex(" is (due|open)$"), "").replace(Regex(" risk high.*$"), " warning").replace(Regex(": \\d+ of \\d+ steps? done$"), "")
 
 /** Top of Home: what to do today, then the next 7 days. [onDone] shows a message with an Undo button. */
 @Composable
-fun TodayCard(jobs: Jobs, all: AppData, wx: WeatherCache?, today: LocalDate, onLog: (Job) -> Unit, onPlan: () -> Unit, onAll: () -> Unit, onDone: (String, () -> Unit) -> Unit) {
+fun TodayCard(jobs: Jobs, all: AppData, wx: WeatherCache?, today: LocalDate, onLog: (Job) -> Unit, onPlan: () -> Unit, onAll: () -> Unit, onDone: (String, () -> Unit) -> Unit, onLogWork: (com.turfgdd.app.data.WorkEntry) -> Unit = {}) {
     var move by remember { mutableStateOf<Job?>(null) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val next = jobs.next
-    val blank = jobs.today.isEmpty() && next.isEmpty() && all.primo.isEmpty() && all.mows.isEmpty() && all.inputs.isEmpty()
+    val blank = jobs.today.isEmpty() && next.isEmpty() && all.primo.isEmpty() && all.mows.isEmpty() && all.inputs.isEmpty() && all.works.isEmpty()
     fun undo(job: Job): () -> Unit = { Repo.update { it.clearMarks(job.keys) } }
 
     // Folded, the card still names today's jobs, or the next one.
@@ -66,7 +67,7 @@ fun TodayCard(jobs: Jobs, all: AppData, wx: WeatherCache?, today: LocalDate, onL
         if (jobs.today.any { it.kind != JobKind.WARN }) Text("Do today", style = MaterialTheme.typography.labelMedium, color = muted)
         jobs.today.forEach { j ->
             key(j.keys.first()) {
-                JobRow(j, onLog = { onLog(j) }, onMove = { move = j }, onRemove = {
+                JobRow(j, all, today, onLogWork, onLog = { onLog(j) }, onMove = { move = j }, onRemove = {
                     Repo.update { it.setMarks(j.keys, null, today) }
                     onDone(if (j.kind == JobKind.WATER) "Watering removed for today" else "${j.plain()} removed for this time", undo(j))
                 })
@@ -112,7 +113,7 @@ fun TodayCard(jobs: Jobs, all: AppData, wx: WeatherCache?, today: LocalDate, onL
 }
 
 @Composable
-private fun JobRow(job: Job, onLog: () -> Unit, onMove: () -> Unit, onRemove: () -> Unit) {
+private fun JobRow(job: Job, all: AppData, today: LocalDate, onLogWork: (com.turfgdd.app.data.WorkEntry) -> Unit, onLog: () -> Unit, onMove: () -> Unit, onRemove: () -> Unit) {
     var why by remember { mutableStateOf(false) }
     val warn = job.kind == JobKind.WARN
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -123,13 +124,17 @@ private fun JobRow(job: Job, onLog: () -> Unit, onMove: () -> Unit, onRemove: ()
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(job.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            if (job.detail.isNotEmpty()) Text(job.detail, style = MaterialTheme.typography.bodySmall, color = muted)
+            if (job.group != 0L) {
+                if (job.lead.isNotEmpty()) Text(job.lead, style = MaterialTheme.typography.bodySmall, color = muted)
+                Spacer(Modifier.height(4.dp))
+                com.turfgdd.app.gdd.renoSteps(all, job.group).forEach { w -> WorkStepRow(all, w, today, onLog = if ("work-${w.id}" in job.keys) ({ onLogWork(w) }) else null) }
+            } else if (job.detail.isNotEmpty()) Text(job.detail, style = MaterialTheme.typography.bodySmall, color = muted)
             if (why) Text("${job.why}. See the Disease risk card for more.", style = MaterialTheme.typography.bodySmall, color = muted)
             // Weather warnings pass by themselves, so only disease warnings get buttons.
             if (!warn || job.icon == WarnIcon.DISEASE) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (warn) FilledTonalButton(onClick = { why = !why }, contentPadding = pad) { Text("Why?") }
                 else {
-                    Button(onClick = onLog, contentPadding = pad) { Text(if (job.kind == JobKind.WATER) "Done" else "Log it", maxLines = 1) }
+                    if (job.group == 0L) Button(onClick = onLog, contentPadding = pad) { Text(if (job.kind == JobKind.WATER) "Done" else "Log it", maxLines = 1) }
                     FilledTonalButton(onClick = onMove, contentPadding = pad) { Text("Reschedule", maxLines = 1) }
                 }
                 Spacer(Modifier.weight(1f))

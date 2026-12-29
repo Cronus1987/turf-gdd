@@ -93,12 +93,19 @@ class MainActivity : ComponentActivity() {
         val onLogPlan: (com.turfgdd.app.data.PlanItem) -> Unit = { logPlan(it) }
         var planInput by remember { mutableStateOf<Pair<com.turfgdd.app.data.PlanItem?, java.time.LocalDate?>?>(null) } // the item being changed, or the day picked
         val onPlanInput: (com.turfgdd.app.data.PlanItem?, java.time.LocalDate?) -> Unit = { p, d -> planInput = p to d }
+        var work by remember { mutableStateOf<WorkForm?>(null) }
         val snackbar = remember { SnackbarHostState() }
         /** A short message with an Undo button. */
         val onDone: (String, () -> Unit) -> Unit = { msg, undo -> scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             if (snackbar.showSnackbar(msg, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
         } }
+        fun deleteWork(l: List<com.turfgdd.app.data.WorkEntry>, name: String) {
+            val ids = l.map { it.id }
+            Repo.update { d -> d.copy(works = d.works.filter { it.id !in ids }) }
+            work = null
+            onDone("$name deleted") { Repo.update { d -> d.copy(works = d.works.filter { it.id !in ids } + l) } }
+        }
         fun watered(mm: Int, zones: List<Long>) {
             val base = com.turfgdd.app.data.newId()
             Repo.update { it.copy(water = it.water + zones.mapIndexed { i, z ->
@@ -109,6 +116,7 @@ class MainActivity : ComponentActivity() {
         val onLogJob: (com.turfgdd.app.gdd.Job) -> Unit = { j ->
             val log = j.log
             when {
+                j.kind == JobKind.WORK -> allData.works.firstOrNull { "work-${it.id}" == j.keys.first() }?.let { work = WorkForm(it, log = true) }
                 j.kind == JobKind.WATER -> watered(j.mm, log.zones)
                 j.kind == JobKind.PGR -> edit = EditTarget(0, null, log.zoneId)
                 j.kind == JobKind.MOW -> { mowJob = j; edit = EditTarget(1, null, log.zoneId) }
@@ -222,12 +230,13 @@ class MainActivity : ComponentActivity() {
                             onWatered = { mm -> watered(mm, listOf(if (allData.multiZone) allData.currentZone().id else com.turfgdd.app.data.ALL_ZONES)) },
                             onLogJob = onLogJob,
                             onPlanInput = { onPlanInput(null, null) },
+                            onWork = { work = it },
                             setupCard = if (skipped == "card" && Setup.untouched(allData)) ({ SetupCard(onOpen = { setup = true }, onHide = { skip("hidden") }) }) else null,
                             onDone = onDone,
                         )
                     }
                     Screen.TRENDS -> ChartsScreen(view, wx, engine, allData.zoneList().firstOrNull { it.id == vzId } ?: allData.currentZone(), allData, onDone = onDone)
-                    Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) }, onLogPlan = onLogPlan, onPlanInput = onPlanInput, onDone = onDone)
+                    Screen.LOGS -> LogsScreen(view, allData, vzId, engine, logTab, { logTab = it }, { edit = it.copy(zone = vzId) }, onLogPlan = onLogPlan, onPlanInput = onPlanInput, onWork = { work = it }, onDeleteWork = ::deleteWork, onDone = onDone)
                     Screen.SETTINGS -> SettingsScreen(allData, onLocationChanged, onSetup = { setup = true })
                 }
             }
@@ -235,6 +244,20 @@ class MainActivity : ComponentActivity() {
         }
 
         if (report) ReportDialog(allData, vzId, onDismiss = { report = false })
+
+        work?.let { w ->
+            WorkDialog(w, if (!allData.multiZone) com.turfgdd.app.data.ALL_ZONES else if (screen == Screen.LOGS) vzId else zone.id, engine.today, allData,
+                onSave = { l, gone ->
+                    val ids = l.map { it.id } + gone
+                    // The days set here win over an earlier Reschedule.
+                    Repo.update { d -> d.copy(works = d.works.filter { it.id !in ids } + l).clearMarks(ids.map { "work-$it" }) }
+                    val name = if (l[0].group != 0L && l.size > 1) "Renovation" else com.turfgdd.app.gdd.workJob(l[0].job).label
+                    work = null
+                    scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(if (l.any { !it.done }) "$name planned" else "$name saved") }
+                },
+                onDelete = if (w.log) null else w.group?.let { { deleteWork(it, "Renovation") } } ?: w.item?.let { { deleteWork(listOf(it), com.turfgdd.app.gdd.workJob(it.job).label) } },
+                onDismiss = { work = null })
+        }
 
         planInput?.let { (p, date) ->
             PlanInputDialog(p, date ?: engine.today, engine.today, allData, library.items,

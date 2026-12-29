@@ -1,11 +1,12 @@
 // The Today card and the morning summary: every job on the lawn in one list, with the ones that were moved or removed
 // taken into account. Same rules as the Android app's gdd/Today.kt. Pure functions, so the reminder function uses it too.
 import { addDays, fmt, num, Engine, Stress, Hold, Light, InputForm, StockStatus, DEFAULT_SETTINGS, ALL_ZONES, Src, forZone, forView, zoneList, multiZone, zoneName,
-  markFor, planDues, planKind, planLog, planNeedText, mergeUpcoming, mowPlan, targetHeight, reapply, categoryOf, sprayWindows, nextGood, runningLow, fmtAmount, shedList, stockAlertKey, diseaseAlerts } from './engine.js';
+  markFor, planDues, planKind, planLog, planNeedText, mergeUpcoming, mowPlan, targetHeight, reapply, categoryOf, sprayWindows, nextGood, runningLow, fmtAmount, shedList, stockAlertKey, diseaseAlerts,
+  planZoneIds, workJob, workText, workDay, sortWorks, openWorks, workHolds, afterWork } from './engine.js';
 import { waterPlan, minLabel } from './irrigation.js';
 
 const AHEAD = 7;
-const RANK = { water: 0, mow: 1, pgr: 2, input: 3, plan: 4, warn: 5 };
+const RANK = { water: 0, mow: 1, work: 1.5, pgr: 2, input: 3, plan: 4, warn: 5 };
 const RAISED = { HEAT: 'the heat', FROST: 'frost', COLD: 'slow growth' };
 const shortDay = d => `${fmt.dowShort(d)} ${+d.slice(8)}`; // Thu 24
 const listOf = l => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
@@ -72,9 +73,11 @@ function place(c, job) {
   else if (!moved && due < today && job.showLate) notes.push(`Due since ${fmt.pretty(due)}`);
   const isToday = date === today;
   if (isToday && !w && job.spray) notes.push(sprayNote(c));
+  const lead = sentences(notes);
+  if (job.pause && !moved && !isToday) notes.push(`Held for ${job.pause} days after the renovation`);
   notes.push(isToday ? job.todayNote : job.nextNote, job.stock);
-  const { stock, todayNote, nextNote, showLate, reminder, picked, due: _, ...rest } = job;
-  return { ...rest, date, detail: sentences(notes), moved, waitDue: w && w.date ? due : null, hold: job.hold || null, held: !!(w && !w.date), late: !!(w && w.date) && due <= addDays(today, AHEAD) };
+  const { stock, todayNote, nextNote, showLate, reminder, picked, pause, due: _, late, ...rest } = job;
+  return { ...rest, date, detail: sentences(notes), ...(job.group != null ? { lead } : {}), moved, waitDue: w && w.date ? due : null, hold: job.hold || null, held: !!(w && !w.date), late: !!late || (!!(w && w.date) && due <= addDays(today, AHEAD)) };
 }
 
 function pgrJobs(c) {
@@ -87,7 +90,9 @@ function pgrJobs(c) {
     const key = `pgr-${cy.last.id}-z${z.id}`, mark = markFor(c.all, key);
     if (mark && !mark.date) cy = c.e.cycle({ ...data, primo: [{ ...cy.last, date: mark.on }] });
     if (cy.paused) { paused = true; continue; }
-    if (cy.predicted) out.push({ kind: 'pgr', keys: [key], due: cy.predicted, zones: [z.id], hold: Hold.PGR, water: 'before', spray: true, showLate: true, stock: stockNote(low), name: 'PGR' });
+    if (!cy.predicted) continue;
+    const h = afterWork(workHolds(c.all, c.today, z.id), cy.predicted, c.today);
+    out.push({ kind: 'pgr', keys: [key], due: h ? h.day : cy.predicted, pause: h ? h.days : 0, late: !!h && cy.predicted <= addDays(c.today, AHEAD), zones: [z.id], hold: Hold.PGR, water: 'before', spray: true, showLate: true, stock: stockNote(low), name: 'PGR' });
   }
   return { out, paused };
 }
@@ -116,10 +121,11 @@ function inputJobs(c, pgr) {
     // Once the GDD model is running, it says when to spray inside the window.
     const zs = isPgr ? p.zones.filter(z => !pgr.some(j => j.zones.includes(z))) : p.zones;
     if (!zs.length) continue;
+    const h = isPgr ? afterWork(zs.flatMap(z => workHolds(all, today, z)), p.date, today) : null;
     const own = it.kind === 'INPUT', note = own ? planNeedText(all, it, zs) : null;
     const entry = planLog(all, it, today), zone = zs.length === c.covered(it.zoneId ?? 0).length ? it.zoneId ?? 0 : zs[0];
     const m = markFor(all, `plan-${it.id}`);
-    out.push({ kind: 'plan', keys: [`plan-${it.id}`, ...(p.reminders || []).map(id => `input-${id}`)], picked: own, todayNote: note, nextNote: note, due: m && m.date ? m.date : p.date, zones: zs, zoneId: zone, hold: isPgr ? Hold.PGR : Stress.holdOf(entry.category, entry.form),
+    out.push({ kind: 'plan', keys: [`plan-${it.id}`, ...(p.reminders || []).map(id => `input-${id}`)], picked: own, todayNote: note, nextNote: note, pause: h ? h.days : 0, due: m && m.date ? m.date : h ? h.day : p.date, zones: zs, zoneId: zone, hold: isPgr ? Hold.PGR : Stress.holdOf(entry.category, entry.form),
       spray: isPgr || entry.form === InputForm.LIQUID, showLate: !isPgr, stock: isPgr ? null : stockFor(entry, zs), name: isPgr ? 'PGR window' : it.product || planKind(it).label,
       window: isPgr, water: isPgr ? 'before' : waterOrder(entry), log: { entry: null, item: it } });
   }
@@ -128,6 +134,7 @@ function inputJobs(c, pgr) {
 
 function mowJobs(c) {
   const { all, e, s, today } = c; const out = [];
+  const scalping = openWorks(all, today).filter(x => x.w.job === 'SCALP');
   for (const z of c.zones) {
     const p = mowPlan(e, forZone(all, z), targetHeight(all, z));
     if (!p.last) continue;
@@ -136,11 +143,30 @@ function mowJobs(c) {
     let due = fixed ? addDays(p.last.date, s.mowReminderDays) : p.next;
     if (mark && !mark.date) due = addDays(mark.on, fixed ? s.mowReminderDays : Math.max(1, Math.round(p.intervalDays ?? 7)));
     if (!due) continue;
+    // Scalping that day is the mow.
+    if (scalping.some(x => x.on === (due < today ? today : due) && workZones(c, x.w).includes(z.id))) continue;
     const height = p.raiseToMm ?? p.targetMm;
     out.push({ kind: 'mow', keys: [key], due, zones: [z.id], height, name: 'Mow',
       todayNote: `Cut at ${num(height, 0)} mm${p.raiseToMm != null ? `, higher than usual for ${RAISED[p.stress]}` : ''}` });
   }
   return out;
+}
+
+const workZones = (c, w) => { const l = planZoneIds(w).filter(z => c.ids.includes(z)); return l.length ? c.ids.filter(z => l.includes(z)) : c.ids; };
+/** Lawn work that is planned: one job for each day of a renovation, and one for each one-off job. */
+function workJobs(c) {
+  const by = new Map();
+  for (const x of openWorks(c.all, c.today)) { const k = `${x.w.group || x.w.id}|${x.on}`; by.set(k, [...(by.get(k) || []), x]); }
+  return [...by.values()].map(l => {
+    const steps = sortWorks(l.map(x => x.w)), days = new Map(l.map(x => [x.w.id, x.day]));
+    steps.sort((a, b) => (days.get(a.id) < days.get(b.id) ? -1 : days.get(a.id) > days.get(b.id) ? 1 : 0));
+    const w = steps[0], group = w.group || 0;
+    const words = steps.map((x, i) => { const t = workText(c.all, x), n = workJob(x.job).label; return `${i ? lower(n) : n}${t ? ` (${lower(t)})` : ''}`; });
+    const note = group ? listOf(words) : workText(c.all, w);
+    const every = group ? c.all.works.filter(x => x.group === group && (x.done || workDay(c.all, x))) : [];
+    return { kind: 'work', keys: steps.map(x => `work-${x.id}`), due: days.get(w.id), zones: workZones(c, w), picked: true, showLate: true, name: workJob(w.job).label, group,
+      progress: `${every.filter(x => x.done).length} of ${every.length} step${every.length === 1 ? '' : 's'} done`, todayNote: note, nextNote: note };
+  });
 }
 
 function waterJobs(c) {
@@ -184,13 +210,14 @@ function withTitle(c, j) {
   let title;
   if (j.kind === 'water') title = `Water ${c.multi && !whole ? `${names} ` : ''}${num(j.mm, 0)} mm`;
   else if (j.kind === 'mow') title = `Mow ${c.multi ? names : 'the lawn'}${isToday ? '' : ` at ${num(j.height, 0)} mm`}`;
+  else if (j.group) title = `${c.multi && !whole ? names : 'Lawn'} renovation${isToday ? `: ${j.progress}` : ''}`;
   else if (j.kind === 'pgr') title = isToday ? (c.multi && !whole ? `PGR on ${names}` : 'PGR is due') : `PGR${c.multi ? ` on ${names}` : ''}`;
   else {
     const on = c.multi && !whole ? ` on ${names}` : '';
     title = isToday ? `${j.name}${on} is ${j.window ? 'open' : 'due'}` : `${j.name}${on}${j.window ? ' opens' : c.multi && whole ? ', all zones' : ''}`;
   }
   const zoneId = c.multi && !whole ? j.zones[0] : ALL_ZONES;
-  const { name, zoneId: z, window: _, waitDue, ...rest } = j;
+  const { name, zoneId: z, window: _, waitDue, progress, ...rest } = j;
   return { ...rest, title, log: { entry: null, item: null, ...(j.log || {}), zoneId: z ?? zoneId, zones: c.multi && !whole ? j.zones : [ALL_ZONES] } };
 }
 
@@ -255,7 +282,7 @@ export function lawnJobs(all, wx, nowLocal) { return jobsFor(context(all, wx, no
 export function jobDates(all, wx, nowLocal) {
   const c = context(all, wx, nowLocal), pgr = pgrJobs(c).out, out = new Map();
   for (const m of all.marks || []) if (!m.date && m.key.startsWith('plan-')) out.set(m.key, { date: null, moved: false, skipped: true, due: null });
-  for (const raw of [...pgr, ...inputJobs(c, pgr)]) {
+  for (const raw of [...pgr, ...inputJobs(c, pgr), ...workJobs(c)]) {
     const j = place(c, raw), mark = markFor(all, raw.keys[0]);
     for (const k of raw.keys) out.set(k, { date: j.date, moved: j.moved, skipped: !!mark && !mark.date, due: raw.reminder || null, planned: raw.kind === 'plan' && k.startsWith('input-') });
   }
@@ -274,7 +301,7 @@ export function duesOnCard(dues, dates) {
 }
 function jobsFor(c) {
   const pgr = pgrJobs(c);
-  const raw = [...waterJobs(c), ...mowJobs(c), ...pgr.out, ...inputJobs(c, pgr.out)].map(j => place(c, j));
+  const raw = [...waterJobs(c), ...mowJobs(c), ...workJobs(c), ...pgr.out, ...inputJobs(c, pgr.out)].map(j => place(c, j));
   const list = ordered(c, group(c, raw).map(j => withTitle(c, j)))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : RANK[a.kind] - RANK[b.kind]));
   const next = list.filter(j => j.date > c.today && (j.date <= addDays(c.today, AHEAD) || j.moved || j.late));
@@ -333,7 +360,7 @@ export function morningSummary(all, wx, nowLocal, notified) {
   const extra = news(c).filter(n => !notified.has(n.key));
   const fresh = [...warns.filter(w => !notified.has(w.keys[0])), ...extra];
   if (!todo.length && !fresh.length) return null;
-  const short = j => j.title.replace(/ is due$|, all zones$/, '');
+  const short = j => j.title.replace(/ is due$|, all zones$|: \d+ of \d+ steps? done$/, '');
   const line = j => (j.detail ? `${short(j)}: ${lower(j.detail)}` : j.title);
   let title, body = [], lead = null;
   if (todo.length) {

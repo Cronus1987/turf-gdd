@@ -15,7 +15,7 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-enum class JobKind { WATER, MOW, PGR, INPUT, PLAN, WARN }
+enum class JobKind { WATER, MOW, WORK, PGR, INPUT, PLAN, WARN }
 enum class WarnIcon { FROST, HEAT, RAIN, DISEASE }
 
 /** What Log it fills in: the zones the job covers (or the whole lawn), the last log of the product and the planned item. */
@@ -39,6 +39,9 @@ data class Job(
     val why: String = "",
     val icon: WarnIcon? = null,
     val log: JobLog = JobLog(),
+    /** The renovation it is part of (0 = none), and the notes that go above its steps. */
+    val group: Long = 0,
+    val lead: String = "",
 )
 
 /**
@@ -106,13 +109,13 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
         val hold: Hold? = null, val spray: Boolean = false, val showLate: Boolean = false, val stock: String? = null,
         val todayNote: String? = null, val nextNote: String? = null, val height: Double? = null, val mm: Int = 0, val water: WaterOrder? = null,
         val window: Boolean = false, val reminder: Due? = null, val zoneId: Long? = null, val entry: InputEntry? = null, val item: PlanItem? = null,
-        val picked: Boolean = false,
+        val picked: Boolean = false, val pause: Int = 0, val late: Boolean = false, val group: Long = 0, val progress: String = "",
     )
 
     /** A job on its day, before zones are joined and the title is written. */
     private data class Placed(
         val raw: Raw, val keys: List<String>, val zones: List<Long>, val date: LocalDate, val detail: String,
-        val moved: Boolean, val waitDue: LocalDate?, val held: Boolean, val late: Boolean,
+        val moved: Boolean, val waitDue: LocalDate?, val held: Boolean, val late: Boolean, val lead: String = "",
     )
 
     private class Wait(val why: String, val date: LocalDate?)
@@ -186,10 +189,12 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             else "Hold off: ${w.why} and there's no clear day yet"
         else if (!moved && due.isBefore(today) && r.showLate) notes += "Due since ${due.format(pretty)}"
         if (isToday && w == null && r.spray) notes += sprayNote()
+        val lead = sentences(notes)
+        if (r.pause > 0 && !moved && !isToday) notes += "Held for ${r.pause} days after the renovation"
         notes += if (isToday) r.todayNote else r.nextNote
         notes += r.stock
         return Placed(r, r.keys, r.zones, day, sentences(notes), moved, if (w?.date != null) due else null,
-            held = w != null && w.date == null, late = w?.date != null && !due.isAfter(today.plusDays(AHEAD)))
+            held = w != null && w.date == null, late = r.late || (w?.date != null && !due.isAfter(today.plusDays(AHEAD))), lead = lead)
     }
 
     private var paused = false
@@ -203,7 +208,11 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             val key = "pgr-${last.id}-z${z.id}"
             all.markFor(key)?.takeIf { it.date.isBlank() }?.let { c = e.cycle(data.copy(primo = listOf(last.copy(date = it.on)))) }
             if (c.paused) { paused = true; return@mapNotNull null }
-            c.predicted?.let { Raw(JobKind.PGR, listOf(key), it, listOf(z.id), "PGR", Hold.PGR, spray = true, showLate = true, stock = stockNote(low), water = WaterOrder.BEFORE) }
+            c.predicted?.let {
+                val h = afterWork(workHolds(all, today, z.id), it, today)
+                Raw(JobKind.PGR, listOf(key), h?.first ?: it, listOf(z.id), "PGR", Hold.PGR, spray = true, showLate = true, stock = stockNote(low), water = WaterOrder.BEFORE,
+                    pause = h?.second ?: 0, late = h != null && !it.isAfter(today.plusDays(AHEAD)))
+            }
         }
     }
 
@@ -235,15 +244,17 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             val own = it.planKind == PlanKind.INPUT
             val note = if (own) planNeedText(all, it, zones) else null
             val entry = planLog(all, it, today)
-            val due = all.markFor("plan-${it.id}")?.let { m -> date(m.date) } ?: p.date
+            val h = if (isPgr) afterWork(zones.flatMap { z -> workHolds(all, today, z) }, p.date, today) else null
+            val due = all.markFor("plan-${it.id}")?.let { m -> date(m.date) } ?: h?.first ?: p.date
             out += Raw(JobKind.PLAN, listOf("plan-${it.id}") + p.reminders.map { id -> "input-$id" }, due, zones, if (isPgr) "PGR window" else it.product.ifBlank { it.planKind.label },
                 if (isPgr) Hold.PGR else Stress.holdOf(entry.category, entry.form), isPgr || entry.form == InputForm.LIQUID, showLate = !isPgr,
                 stock = if (isPgr) null else stockFor(entry, zones), water = if (isPgr) WaterOrder.BEFORE else waterOrder(entry), window = isPgr, zoneId = if (zones.size == covered(it.zoneId).size) it.zoneId else zones[0], item = it,
-                todayNote = note, nextNote = note, picked = own)
+                todayNote = note, nextNote = note, picked = own, pause = h?.second ?: 0)
         }
         return out
     }
 
+    private val scalping = openWorks(all, today).filter { it.w.job == "SCALP" }
     private fun mowJobs(): List<Raw> = all.zoneList().mapNotNull { z ->
         val p = e.mowPlan(all.forZone(z), targetHeight(all, z))
         val last = p.last ?: return@mapNotNull null
@@ -255,10 +266,28 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             fixed != null -> date(last.date).plusDays(fixed.toLong())
             else -> p.next
         } ?: return@mapNotNull null
+        // Scalping that day is the mow.
+        if (scalping.any { it.on == maxOf(due, today) && z.id in workZones(all, it.w) }) return@mapNotNull null
         val height = p.raiseToMm ?: p.targetMm
         val raised = when (p.stress) { MowStress.HEAT -> "the heat"; MowStress.FROST -> "frost"; else -> "slow growth" }
         Raw(JobKind.MOW, listOf(key), due, listOf(z.id), "Mow", height = height,
             todayNote = "Cut at ${height.roundToInt()} mm" + if (p.raiseToMm != null) ", higher than usual for $raised" else "")
+    }
+
+    private fun String.lower() = replaceFirstChar { it.lowercaseChar() }
+
+    /** Lawn work that is planned: one job for each day of a renovation, and one for each one-off job. */
+    private fun workJobs(): List<Raw> = openWorks(all, today).groupBy { (if (it.w.group != 0L) it.w.group else it.w.id) to it.on }.values.map { l ->
+        val days = l.associate { it.w.id to it.day }
+        val steps = sortWorks(l.map { it.w }).sortedBy { days.getValue(it.id) }
+        val w = steps[0]
+        val note = if (w.group == 0L) workText(all, w) else listOfNames(steps.mapIndexed { i, x ->
+            val n = workJob(x.job).label; val t = workText(all, x)
+            (if (i > 0) n.lower() else n) + if (t.isEmpty()) "" else " (${t.lower()})"
+        })
+        val every = if (w.group == 0L) emptyList() else renoSteps(all, w.group)
+        Raw(JobKind.WORK, steps.map { "work-${it.id}" }, days.getValue(w.id), workZones(all, w), workJob(w.job).label, showLate = true, picked = true, todayNote = note, nextNote = note,
+            group = w.group, progress = "${every.count { it.done }} of ${every.size} step${if (every.size == 1) "" else "s"} done")
     }
 
     private fun waterJobs(): List<Raw> = all.zoneList().mapNotNull { z ->
@@ -301,7 +330,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
         val isToday = j.date == today
         val part = multi && j.zones.size != ids.size
         val names = listOfNames(j.zones.map { all.zoneName(it) })
-        val title = when (r.kind) {
+        val title = if (r.group != 0L) "${if (part) names else "Lawn"} renovation" + (if (isToday) ": ${r.progress}" else "") else when (r.kind) {
             JobKind.WATER -> "Water ${if (part) "$names " else ""}${r.mm} mm"
             JobKind.MOW -> "Mow ${if (multi) names else "the lawn"}" + if (isToday) "" else " at ${r.height!!.roundToInt()} mm"
             JobKind.PGR -> if (isToday) (if (part) "PGR on $names" else "PGR is due") else "PGR" + if (multi) " on $names" else ""
@@ -312,7 +341,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             }
         }
         return Job(r.kind, j.keys, j.date, title, j.detail, j.zones, r.hold, r.spray, j.moved, j.held, j.late, r.height, r.mm,
-            log = JobLog(r.zoneId ?: if (part) j.zones.first() else ALL_ZONES, if (part) j.zones else listOf(ALL_ZONES), r.entry, r.item))
+            log = JobLog(r.zoneId ?: if (part) j.zones.first() else ALL_ZONES, if (part) j.zones else listOf(ALL_ZONES), r.entry, r.item), group = r.group, lead = if (r.kind == JobKind.WORK) j.lead else "")
     }
 
     private enum class WaterOrder { BEFORE, AFTER }
@@ -378,7 +407,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
 
     private fun jobs(): Jobs {
         val pgr = pgrJobs()
-        val list = ordered(group((waterJobs() + mowJobs() + pgr + inputJobs(pgr)).map { place(it) }).map { finish(it) to it.raw.water })
+        val list = ordered(group((waterJobs() + mowJobs() + workJobs() + pgr + inputJobs(pgr)).map { place(it) }).map { finish(it) to it.raw.water })
             .sortedWith(compareBy({ it.date }, { it.kind.ordinal }))
         val next = list.filter { it.date.isAfter(today) && (!it.date.isAfter(today.plusDays(AHEAD)) || it.moved || it.late) }
         return Jobs(list.filter { it.date == today } + warnings(list), next, paused)
@@ -388,7 +417,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
         val out = HashMap<String, JobDate>()
         all.marks.filter { it.date.isBlank() && it.key.startsWith("plan-") }.forEach { out[it.key] = JobDate(null, moved = false, skipped = true) }
         val pgr = pgrJobs()
-        for (r in pgr + inputJobs(pgr)) {
+        for (r in pgr + inputJobs(pgr) + workJobs()) {
             val j = place(r)
             val d = JobDate(j.date, j.moved, all.markFor(r.keys.first())?.date?.isBlank() == true, r.reminder)
             r.keys.forEach { out[it] = if (r.kind == JobKind.PLAN && it.startsWith("input-")) d.copy(planned = true) else d }
@@ -446,7 +475,7 @@ class Today private constructor(private val all: AppData, private val wx: Weathe
             JobKind.WARN -> true
             else -> s.inputNotify
         }
-        fun short(j: Job) = j.title.removeSuffix(" is due").removeSuffix(", all zones")
+        fun short(j: Job) = j.title.replace(Regex(" is due$|, all zones$|: \\d+ of \\d+ steps? done$"), "")
         fun line(j: Job) = if (j.detail.isNotEmpty()) "${short(j)}: ${j.detail.replaceFirstChar { it.lowercaseChar() }}" else j.title
         val jobs = now.filter { wanted(it) }
         val warns = jobs.filter { it.kind == JobKind.WARN }

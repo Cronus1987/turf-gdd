@@ -10,10 +10,11 @@ import { LibraryProductDialog } from './dialogs.js';
 import { StockTag, stockLine, BoughtMoreDialog, StocktakeDialog } from './stock.js';
 import { COLORS, ZONE_COLORS } from './home.js';
 import { PlannerView } from './planner.js';
-import { planNeedText, planZoneIds, planKind, planEnd, planDate, matchEntry, planView, localNow } from './engine.js';
+import { WorkList } from './work.js';
+import { planNeedText, planZoneIds, planKind, planEnd, planDate, workDay, workJob, workText, matchEntry, planView, localNow } from './engine.js';
 
-export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [6, 'Planner', 'calendar-range'], [0, 'PGR', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [4, 'Products', 'package']];
-const FAB = { 0: 'Log PGR', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 4: 'Add product' };
+export const LOG_TABS = [[5, 'Calendar', 'calendar-days'], [6, 'Planner', 'calendar-range'], [0, 'PGR', 'flower-2'], [1, 'Mowing', 'scissors'], [2, 'Inputs', 'flask-conical'], [3, 'Water', 'droplets'], [7, 'Lawn work', 'layers'], [4, 'Products', 'package']];
+const FAB = { 0: 'Log PGR', 1: 'Log mow', 2: 'Log input', 3: 'Log irrigation', 7: 'Lawn work', 4: 'Add product' };
 
 /** The part of a card that opens it, for a finger, a mouse or the keyboard. */
 function Tap({ onClick, on, children, cls = '' }) {
@@ -70,7 +71,7 @@ function Fab({ label, onClick }) {
   return html`<button class=${'btn fab' + (mini ? ' mini' : '')} aria-label=${label} onClick=${onClick}><${Icon} name="plus" /><span>${label}</span></button>`;
 }
 
-const CAL = { primo: '#7B1FA2', mow: '#2E7D32', input: '#EF6C00', water: '#0288D1' };
+const CAL = { primo: '#7B1FA2', mow: '#2E7D32', input: '#EF6C00', water: '#0288D1', work: '#795548' };
 // Zone tag for a calendar entry: name + the zone's Home gauge colour (null when there's only one zone).
 function zoneTag(all, id) {
   if (!showZoneNames(all)) return null;
@@ -90,6 +91,11 @@ function events(data, engine, all, zoneId) {
   data.mows.forEach(p => add(p.date, { color: CAL.mow, text: `Mowed at ${num(p.heightMm)} mm`, photos: p.photos, zone: zt(p.zoneId) }));
   data.inputs.forEach(p => add(p.date, { color: CAL.input, text: `${p.product} ${num(p.rate, 3)} ${p.rateUnit}`, photos: p.photos, zone: zt(p.zoneId) }));
   data.water.forEach(p => add(p.date, { color: CAL.water, text: `Irrigation ${num(p.mm)} mm`, photos: p.photos, zone: zt(p.zoneId) }));
+  (data.works || []).forEach(w => {
+    const on = dates.get(`work-${w.id}`), day = w.done ? w.date : on ? on.date : workDay(all, w), text = workText(all, w), ids = planZoneIds(w); // no day = removed on the Today card
+    if (day) add(day, { color: CAL.work, text: [`${w.done ? '' : 'Planned: '}${w.done ? workJob(w.job).label : workJob(w.job).label.toLowerCase()}`, text].filter(Boolean).join(' · '), planned: !w.done, photos: w.photos,
+      zone: w.zones ? dueTag(all, ids) : zt(w.zoneId), work: w });
+  });
   // Predicted PGR reapply: one per zone in All areas, otherwise for the zone being viewed.
   const pred = data.allAreas ? zoneList(all) : [zoneList(all).find(z => z.id === zoneId) || currentZone(all)];
   pred.forEach(z => { const c = cycleOnCard(engine.cycle(forZone(all, z)), dates, z.id);
@@ -122,7 +128,7 @@ function dayWords(list) {
 }
 
 /** `slim` = beside the logs on a widescreen: the day goes under the month. */
-function CalendarView({ data, all, engine, zoneId, onLogPlan, onPlanInput, slim }) {
+function CalendarView({ data, all, engine, zoneId, onLogPlan, onPlanInput, onWork, slim }) {
   const words = useWide(HD) && !slim; // room to write what is on each day, not only dots
   const [month, setMonth] = useState(engine.today.slice(0, 7));
   const [sel, setSel] = useState(engine.today);
@@ -151,21 +157,24 @@ function CalendarView({ data, all, engine, zoneId, onLogPlan, onPlanInput, slim 
         <div class="grow center title" style="font-size:17px">${fmt.monthYear(month)}</div>
         <button class="iconbtn" aria-label="Next month" onClick=${() => shift(1)}><${Icon} name="chevron-right" /></button></div>
       <div class="cal mt">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => html`<div class="h">${x}</div>`)}${cells}</div>
-      <div class="legend mt">${[['PGR', CAL.primo], ['Mow', CAL.mow], ['Input', CAL.input], ['Irrigation', CAL.water]].map(([l, c]) => html`<span><span class="dot" style=${{ background: c, width: '8px', height: '8px' }}></span> ${l}</span>`)}
+      <div class="legend mt">${[['PGR', CAL.primo], ['Mow', CAL.mow], ['Input', CAL.input], ['Irrigation', CAL.water], ['Lawn work', CAL.work]].map(([l, c]) => html`<span><span class="dot" style=${{ background: c, width: '8px', height: '8px' }}></span> ${l}</span>`)}
         <span><span class="dot o" style="width:8px;height:8px;border-color:var(--muted)"></span> Due / planned</span></div>
     <//>
     <${Card} title=${fmt.long(sel)}>
       ${!list.length && html`<p class="small muted">Nothing logged or due.</p>`}
-      ${list.map(e => html`<div class="row" style="padding:4px 0"><span class=${'dot' + (e.planned ? ' o' : '')} style=${{ background: e.color, borderColor: e.color }}></span><span class="grow">${e.text}${e.note && html`<span class="small muted" style="display:block">${[e.zone && e.zone.name, e.note].filter(Boolean).join(': ')}</span>`}</span>${e.zone && !e.note && html`<span class="ztag"><span class=${'dot' + (e.zone.color ? '' : ' o')} style=${{ background: e.zone.color, borderColor: 'var(--muted)' }}></span>${e.zone.name}</span>`}${e.plan && onLogPlan && html`<button class="btn text" onClick=${() => onLogPlan(e.plan)}>Log it</button>`}${e.plan && e.plan.kind === 'INPUT' && html`<button class="iconbtn" aria-label=${`Edit ${e.plan.product}`} onClick=${() => onPlanInput({ item: e.plan })}><${Icon} name="pencil" /></button>`}</div>
+      ${list.map(e => html`<div class="row" style="padding:4px 0"><span class=${'dot' + (e.planned ? ' o' : '')} style=${{ background: e.color, borderColor: e.color }}></span><span class="grow">${e.text}${e.note && html`<span class="small muted" style="display:block">${[e.zone && e.zone.name, e.note].filter(Boolean).join(': ')}</span>`}</span>${e.zone && !e.note && html`<span class="ztag"><span class=${'dot' + (e.zone.color ? '' : ' o')} style=${{ background: e.zone.color, borderColor: 'var(--muted)' }}></span>${e.zone.name}</span>`}${e.plan && onLogPlan && html`<button class="btn text" onClick=${() => onLogPlan(e.plan)}>Log it</button>`}${e.plan && e.plan.kind === 'INPUT' && html`<button class="iconbtn" aria-label=${`Edit ${e.plan.product}`} onClick=${() => onPlanInput({ item: e.plan })}><${Icon} name="pencil" /></button>`}${e.work && onWork && html`${!e.work.done && html`<button class="btn text" onClick=${() => onWork({ item: e.work, log: true })}>Log it</button>`}
+          <button class="iconbtn" aria-label=${`Edit ${workJob(e.work.job).label.toLowerCase()}`} onClick=${() => onWork({ item: e.work })}><${Icon} name="pencil" /></button>`}</div>
         <${PhotoStrip} photos=${e.photos} size=${56} />`)}
       ${w.tMax != null && html`<p class="tiny muted mt">Weather: ${num(w.tMin || 0, 0)}–${num(w.tMax, 0)}°C · ${num(w.gdd, 1)} GDD${(w.rain || 0) >= 0.5 ? ` · ${num(w.rain, 0)} mm rain` : ''}</p>`}
       ${sel >= engine.today && html`<button class="btn tonal mt" onClick=${() => onPlanInput({ date: sel })}><${Icon} name="plus" />Plan input</button>`}
+      ${onWork && html`<button class="btn tonal mt" style="margin-left:8px" onClick=${() => onWork({ date: sel })}><${Icon} name="layers" />Lawn work</button>`}
     <//>
   </div>`;
 }
 
-export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onLogPlan, onPlanInput }) {
+export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit: editLog, onLogPlan, onPlanInput, onWork, onDeleteWork }) {
   const wide = useWide(), hd = useWide(HD), ultra = useWide(ULTRA);
+  const edit = (t, id) => (t === 7 ? onWork({}) : editLog(t, id));
   const [picked, setPicked] = useState({}); // wide screens: the log shown on the right, per tab
   const [imp, setImp] = useState(null);
   const [pq, setPq] = useState('');
@@ -196,7 +205,8 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onLog
   let shown = null, detail = null;
   const desc = arr => [...arr].sort((a, b) => b.date.localeCompare(a.date));
   let body;
-  if (tab === 5) body = html`<${CalendarView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLogPlan=${onLogPlan} onPlanInput=${onPlanInput} />`;
+  if (tab === 5) body = html`<${CalendarView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLogPlan=${onLogPlan} onPlanInput=${onPlanInput} onWork=${onWork} />`;
+  else if (tab === 7) body = html`<${WorkList} data=${data} all=${all} today=${engine.today} onOpen=${onWork} onDelete=${onDeleteWork} />`;
   else if (tab === 6) body = html`<${PlannerView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLog=${onLogPlan} onPlanInput=${onPlanInput} />`;
   else if (tab === 0) {
     const list = desc(data.primo);
@@ -329,7 +339,7 @@ export function LogsScreen({ data, all, engine, zoneId, tab, setTab, edit, onLog
     <div class="tabs">${LOG_TABS.map(([id, l, ic]) => html`<button class=${'chip' + (tab === id ? ' on' : '')} aria-pressed=${tab === id} onClick=${() => setTab(id)}><${Icon} name=${ic} />${l}</button>`)}
       ${wide && FAB[tab] && html`<button class="btn add-log" onClick=${() => edit(tab, null)}><${Icon} name="plus" />${FAB[tab]}</button>`}</div>
     ${detail ? html`<div class=${'split' + (tab === 4 ? ' products' : ultra ? ' three' : '')}><div class=${'col' + (tab === 4 ? ' cards' : '')}>${body}</div><div class="split-side">${detail}</div>
-        ${ultra && tab !== 4 && html`<div class="split-side"><${CalendarView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLogPlan=${onLogPlan} onPlanInput=${onPlanInput} slim /></div>`}</div>`
+        ${ultra && tab !== 4 && html`<div class="split-side"><${CalendarView} data=${data} all=${all} engine=${engine} zoneId=${zoneId} onLogPlan=${onLogPlan} onPlanInput=${onPlanInput} onWork=${onWork} slim /></div>`}</div>`
       : html`<div class=${tab === 5 ? '' : 'col'} style=${{ maxWidth: tab === 5 || (hd && tab === 6) ? 'none' : wide && tab === 6 ? '900px' : '760px', margin: '0 auto' }}>${body}</div>`}
     ${!wide && FAB[tab] && html`<${Fab} label=${FAB[tab]} onClick=${() => edit(tab, null)} />`}
     ${imp && (() => { const names = new Set(all.products.map(p => p.name.trim().toLowerCase().replace(/\s+/g, ' ')));

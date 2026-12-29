@@ -51,7 +51,7 @@ object Storage {
     }.getOrNull()
 
     fun referencedPhotos(d: AppData): Set<String> =
-        (d.primo.flatMap { it.photos } + d.mows.flatMap { it.photos } + d.inputs.flatMap { it.photos } + d.water.flatMap { it.photos }).toSet()
+        (d.primo.flatMap { it.photos } + d.mows.flatMap { it.photos } + d.inputs.flatMap { it.photos } + d.water.flatMap { it.photos } + d.works.flatMap { it.photos }).toSet()
 
     /** Removes photo files no entry refers to (older than a day, so photos in an open dialog are safe). */
     fun cleanOrphans(ctx: Context, d: AppData) {

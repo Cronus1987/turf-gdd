@@ -34,7 +34,7 @@ export const setupGuide = a => (grass(a.g) && grass(a.g).height) || mowProfile(a
 export const areaHeight = a => a.h || setupGuide(a);
 export const areaCool = a => coolSeason(areaModel(a));
 
-const noLogs = d => ['primo', 'mows', 'inputs', 'water'].every(k => !d[k].length);
+const noLogs = d => ['primo', 'mows', 'inputs', 'water', 'works'].every(k => !(d[k] || []).length);
 /** Still on the settings the app came with, and no zones of its own. */
 export const untouched = d => !d.zones.length && isDefaultSettings(sharedSettings(d.settings));
 /** A new lawn: nothing logged, planned or added, and every setting as the app came. */

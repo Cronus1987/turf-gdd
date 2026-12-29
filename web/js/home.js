@@ -202,7 +202,7 @@ function Stat({ title, value, sub, icon, color }) {
     <div class="v">${value}</div>${sub && html`<div class="small muted">${sub}</div>`}<//>`;
 }
 
-export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLogJob, onPlanInput, onWatered }) {
+export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLogJob, onPlanInput, onWork, onWatered }) {
   const wide = useWide(), hd = useWide(HD), ultra = useWide(ULTRA);
   const s = data.settings;
   const today = engine.today;
@@ -264,7 +264,8 @@ export function HomeScreen({ data, all, wx, engine, go, edit, onSelectZone, onLo
 
   const quick = html`<div class="quick"><button class="btn" onClick=${() => edit(1, null)}><${Icon} name="scissors" />Log mow</button>
     <button class="btn" onClick=${() => edit(2, null)}><${Icon} name="flask-conical" />Log input</button>
-    <button class="btn" onClick=${() => edit(3, null)}><${Icon} name="droplets" />Log irrigation</button></div>`;
+    <button class="btn" onClick=${() => edit(3, null)}><${Icon} name="droplets" />Log water</button>
+    <button class="btn" onClick=${() => onWork({})}><${Icon} name="layers" />Lawn work</button></div>`;
   // Order: Today, PGR, log buttons, today's tiles, spray, stress, disease risk, forecast, seasonal, radar (same as the Android app).
   // On wide screens the PGR card and today's tiles sit side by side, with the log buttons under them.
   const today1 = html`<${TodayCard} jobs=${jobs} all=${lawn} wx=${wx} onLog=${onLogJob} onPlan=${() => onPlanInput({})} onAll=${() => go('logs', 2)} />`;
