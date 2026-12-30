@@ -143,13 +143,13 @@ export const RATE_UNITS = ['g/m²', 'kg/100 m²', 'kg total', 'mL/100 m²', 'L/1
 
 // ---------------- AppData helpers ----------------
 export function emptyData() {
-  return { version: 1, settings: { ...DEFAULT_SETTINGS }, primo: [], mows: [], inputs: [], water: [], notified: [], zones: [], products: [], plan: [], marks: [] };
+  return { version: 1, settings: { ...DEFAULT_SETTINGS }, primo: [], mows: [], inputs: [], water: [], notified: [], zones: [], products: [], plan: [], marks: [], works: [] };
 }
 export function normalise(d) {
   const e = emptyData();
   const out = { ...e, ...(d || {}) };
   out.settings = { ...DEFAULT_SETTINGS, ...(d && d.settings || {}) };
-  for (const k of ['primo', 'mows', 'inputs', 'water', 'zones', 'products', 'notified', 'plan', 'marks']) if (!Array.isArray(out[k])) out[k] = [];
+  for (const k of ['primo', 'mows', 'inputs', 'water', 'zones', 'products', 'notified', 'plan', 'marks', 'works']) if (!Array.isArray(out[k])) out[k] = [];
   return out;
 }
 /** Zones in use. A zone deleted in Settings stays in d.zones with removed = true, so its old logs keep their name and area. */
@@ -163,6 +163,7 @@ export function removeZone(d, id) {
   const left = all.filter(z => !z.removed);
   if (!left.length || left.length === zoneList(d).length) return d;
   return { ...stampAreas(d), zones: all, plan: (d.plan || []).flatMap(p => dropPlanZone(p, id)),
+    works: stampAreas(d).works.flatMap(w => (w.done ? [w] : dropPlanZone(w, id))),
     settings: { ...d.settings, selectedZoneId: d.settings.selectedZoneId === id ? left[0].id : d.settings.selectedZoneId } };
 }
 // Marks record what was done to a job on the Today card: { id, key, date, on }. date = the day it was moved to, or '' when it
@@ -184,14 +185,15 @@ export function entryArea(d, e) { return e.areaM2 > 0 ? e.areaM2 : areaFor(d, e.
 /** Saves today's area with every log that has none, so a change to the zones doesn't change the amounts in old logs. */
 export function stampAreas(d) {
   const f = e => (e.areaM2 > 0 ? e : { ...e, areaM2: areaFor(d, e.zoneId ?? ALL_ZONES) });
-  return { ...d, inputs: d.inputs.map(f), water: d.water.map(f) };
+  return { ...d, inputs: d.inputs.map(f), water: d.water.map(f), works: (d.works || []).map(w => (w.done && !(w.areaM2 > 0) ? { ...w, areaM2: planArea(d, w) } : w)) };
 }
 /** Changes a zone's area. past = the old area was wrong, so the logs are corrected too; otherwise they keep the area they had. */
 export function setZoneArea(d, id, area, past = false) {
   const old = zoneList(d).find(z => z.id === id);
   if (!old || old.areaM2 === area) return d;
   const fix = e => (!(e.areaM2 > 0) ? e : e.zoneId === id ? { ...e, areaM2: area } : (e.zoneId ?? ALL_ZONES) === ALL_ZONES ? { ...e, areaM2: Math.max(area, e.areaM2 + area - old.areaM2) } : e);
-  const x = past ? { ...d, inputs: d.inputs.map(fix), water: d.water.map(fix) } : stampAreas(d);
+  const fixWork = w => (someZones(w) && w.areaM2 > 0 ? (w.zones.includes(id) ? { ...w, areaM2: Math.max(area, w.areaM2 + area - old.areaM2) } : w) : fix(w));
+  const x = past ? { ...d, inputs: d.inputs.map(fix), water: d.water.map(fix), works: (d.works || []).map(fixWork) } : stampAreas(d);
   return { ...x, zones: x.zones.map(z => (z.id === id ? { ...z, areaM2: area } : z)) };
 }
 export function forZone(d, z) {
@@ -201,7 +203,8 @@ export function forZone(d, z) {
   return { ...d, settings: { ...(multi ? zoneModel(d.settings, z) : d.settings), lawnAreaM2: z.areaM2 },
     primo: d.primo.filter(x => ok(x.zoneId ?? 0)), mows: d.mows.filter(x => ok(x.zoneId ?? 0)),
     inputs: d.inputs.filter(x => ok(x.zoneId ?? 0)), water: d.water.filter(x => ok(x.zoneId ?? 0)),
-    plan: (d.plan || []).filter(x => (x.zones && x.zones.length ? x.zones.some(ok) : ok(x.zoneId ?? 0))) };
+    plan: (d.plan || []).filter(x => (x.zones && x.zones.length ? x.zones.some(ok) : ok(x.zoneId ?? 0))),
+    works: (d.works || []).filter(x => (x.zones && x.zones.length ? x.zones.some(ok) : ok(x.zoneId ?? 0))) };
 }
 // Trends/Logs view: ALL_ZONES = every entry across the whole lawn, otherwise one zone.
 export function forView(d, id) {
@@ -1029,10 +1032,11 @@ export function mowPlan(engine, data, targetMm) {
     : week.some(([v]) => v.src !== Src.NORMAL && (v.tMin ?? 99) <= 0) ? 'FROST'
       : gps.length && gps.reduce((a, b) => a + b, 0) / gps.length < 20 ? 'COLD' : 'NONE';
   const raiseToMm = stress === 'NONE' ? null : Math.round(targetMm * 1.2);
-  const last = latest(data.mows);
+  const last = latest([...scalps(data), ...data.mows]), scalped = !!last && !!last.scalp;
   const base = { profile, targetMm, last, heightNowMm: null, mowAtMm: null, next: null, nextSrc: null, intervalDays, stress, raiseToMm };
   if (!last || !e.hasWeather) return base;
-  const cut = last.heightMm, mowAt = cut * 1.5;
+  // After a scalp the grass first grows back to the usual height.
+  const cut = last.heightMm, mowAt = (scalped ? Math.max(cut, targetMm) : cut) * 1.5;
   const start = addDays(last.date, 1);
   const span = Math.max(0, daysBetween(start, today) + 1) + 60;
   let grown = 0, nowH = cut, next = null, nextSrc = null;
@@ -1324,4 +1328,73 @@ export function planNeedText(d, p, ids) {
 export function coolFor(all, zoneId) {
   const z = zoneList(all).find(x => x.id === zoneId);
   return coolSeason(z && multiZone(all) ? zoneModel(all.settings, z) : all.settings);
+}
+
+// ---------------- lawn work: scalping, dethatching, scarifying, coring and top dressing ----------------
+// One record per job in d.works: { id, date, job, done, mm, zoneId, zones?, areaM2?, notes, photos, group, holdDays }.
+// The steps of a renovation share a `group`. mm = height of cut or depth, 0 = not recorded. Same as gdd/Work.kt.
+/** The jobs, in the order a renovation does them. usual = the depth filled in the first time (scalping follows the cut height). */
+export const WORK_JOBS = [
+  { id: 'SCALP', label: 'Scalping', field: 'Height of cut', usual: 0 },
+  { id: 'DETHATCH', label: 'Dethatching', field: 'Depth (optional)', usual: 0 },
+  { id: 'SCARIFY', label: 'Scarifying', field: 'Depth (optional)', usual: 3 },
+  { id: 'CORE', label: 'Coring', field: 'Depth (optional)', usual: 75 },
+  { id: 'TOPDRESS', label: 'Top dressing', field: 'Depth', usual: 5 },
+];
+export const workJob = id => WORK_JOBS.find(j => j.id === id) || { id, label: 'Lawn work', field: 'Depth (optional)', usual: 0 };
+const workOrder = w => { const i = WORK_JOBS.findIndex(j => j.id === w.job); return i < 0 ? WORK_JOBS.length : i; };
+export const HOLD_DAYS = 14; // PGR waits this long after a renovation unless changed on the form
+export const MAX_SAND_MM = 10;
+const WORK_LATE = 14; // days a planned job stays on the Today card
+export const workArea = (d, w) => (w.areaM2 > 0 ? w.areaM2 : planArea(d, w));
+/** Cubic metres for a depth over an area. */
+export const sandM3 = (mm, areaM2) => mm * areaM2 / 1000;
+export const m3Text = v => { const k = v < 1 ? 100 : 10; return `${num(Math.floor(v * k + 0.5 + 1e-9) / k)} m³`; }; // rounded here, so both apps round 1.65 the same way
+/** "75 mm deep", "Cut to 10 mm", "5 mm, 0.6 m³ of sand". '' when no depth was recorded. */
+export function workText(d, w) {
+  if (!(w.mm > 0)) return '';
+  return w.job === 'SCALP' ? `Cut to ${num(w.mm)} mm` : w.job === 'TOPDRESS' ? `${num(w.mm)} mm, ${m3Text(sandM3(w.mm, workArea(d, w)))} of sand` : `${num(w.mm)} mm deep`;
+}
+/** The depth to start with: the last one recorded for that job, or the usual one. */
+export function workMm(d, job, targetMm) {
+  const last = (d.works || []).filter(w => w.job === job && w.done && w.mm > 0).reduce((b, w) => (!b || w.date > b.date || (w.date === b.date && w.id > b.id) ? w : b), null);
+  return last ? last.mm : job === 'SCALP' ? Math.max(5, Math.round(targetMm / 2)) : workJob(job).usual;
+}
+/** The day a job was done or is planned for, after Reschedule. null = taken off the Today card. */
+export function workDay(d, w) {
+  const m = w.done ? null : markFor(d, `work-${w.id}`);
+  return m ? m.date || null : w.date;
+}
+/** Whether a saved job counts as done. was = the job before this change; tick = the "already done" switch, for today. */
+export const workDone = (was, date, today, tick) => (date > today ? false : date === today ? tick : was && was.date === date ? was.done : true);
+export const sortWorks = l => [...l].sort((a, b) => workOrder(a) - workOrder(b) || a.id - b.id);
+/** Logs > Lawn work: renovations and one-off jobs, newest first: [{ key, group, items, from, to, open }]. */
+export function groupWorks(d, works) {
+  const by = new Map();
+  for (const w of works) { const k = w.group ? `g${w.group}` : `w${w.id}`; by.set(k, [...(by.get(k) || []), w]); }
+  return [...by.entries()].map(([key, l]) => { const items = sortWorks(l), days = items.map(w => workDay(d, w) || w.date).sort();
+    return { key, group: items[0].group || 0, items, from: days[0], to: days[days.length - 1], open: items.some(w => !w.done) };
+  }).sort((a, b) => (a.to < b.to ? 1 : a.to > b.to ? -1 : a.key < b.key ? 1 : -1));
+}
+/** Scalps as mows: the grass was cut to that height, but it says nothing about the usual clippings. */
+export const scalps = data => (data.works || []).filter(w => w.job === 'SCALP' && w.done && w.mm > 0).map(w => ({ id: w.id, date: w.date, heightMm: w.mm, clippingsCollected: true, scalp: true }));
+/** Planned jobs that still belong on the Today card, with the day they are on (today when that has passed). */
+export function openWorks(d, today) {
+  return (d.works || []).filter(w => !w.done).map(w => ({ w, day: workDay(d, w) })).filter(x => x.day && x.day >= addDays(today, -WORK_LATE)).map(x => ({ ...x, on: x.day < today ? today : x.day }));
+}
+/** The days PGR waits for a renovation on a zone: [{ from, until, days }], from the first step to so many days after the last. */
+export function workHolds(d, today, zoneId) {
+  const ids = zoneList(d).map(z => z.id), by = new Map();
+  const add = (w, day) => { if (!w.group || !(w.holdDays > 0) || !planZones(w, ids).includes(zoneId)) return;
+    const g = by.get(w.group) || { from: day, last: day, days: 0 };
+    by.set(w.group, { from: day < g.from ? day : g.from, last: day > g.last ? day : g.last, days: Math.max(g.days, w.holdDays) }); };
+  for (const w of d.works || []) if (w.done && !isRemovedZone(d, w.zoneId ?? ALL_ZONES)) add(w, w.date);
+  for (const x of openWorks(d, today)) add(x.w, x.on);
+  return [...by.values()].map(g => ({ from: g.from, until: addDays(g.last, g.days), days: g.days })).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.until < b.until ? -1 : a.until > b.until ? 1 : 0));
+}
+/** The first day PGR can go on from `due`, and the wait behind it (null = no renovation in the way). */
+export function afterWork(holds, due, today) {
+  let day = due < today ? today : due, hold = null;
+  for (const h of holds) if (day >= h.from && day < h.until) { day = h.until; hold = h; }
+  return hold ? { day, days: hold.days } : null;
 }

@@ -165,7 +165,7 @@ fun Engine.soilTiming(latitude: Double): SoilTiming? {
         in springMonths -> {
             val cross = (4 until days.size).firstOrNull { mean5(it) >= 13.0 }
             when {
-                cross == null -> SoilTiming("Spring pre-emergent", "Soil is ${"%.0f".format(cur)}°C (5-day avg). Summer grass starts " +
+                cross == null -> SoilTiming("Spring pre-emergent", "Soil is ${com.turfgdd.app.ui.num(cur, 0)}°C (5-day avg). Summer grass starts " +
                     "germinating once soil holds above 13°C, so get pre-emergent down before then.", null, false)
                 days[cross].date.isAfter(today) -> SoilTiming("Spring pre-emergent: apply soon",
                     "Soil is forecast to reach a 13°C average around ${days[cross].date.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM"))}. " +
@@ -173,16 +173,16 @@ fun Engine.soilTiming(latitude: Double): SoilTiming? {
                 cur < 18 -> SoilTiming("Spring pre-emergent window open",
                     "Soil has averaged above 13°C since ${days[cross].date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}. " +
                         "Summer grass is germinating: apply pre-emergent now if you haven't.", "preem-spring-$yr", true)
-                else -> SoilTiming("Spring pre-emergent window closing", "Soil is ${"%.0f".format(cur)}°C. Pre-emergent applied now " +
+                else -> SoilTiming("Spring pre-emergent window closing", "Soil is ${com.turfgdd.app.ui.num(cur, 0)}°C. Pre-emergent applied now " +
                     "will miss early germination; consider post-emergent control instead.", null, false)
             }
         }
         in autumnMonths -> when {
-            cur > 21 -> SoilTiming("Autumn window approaching", "Soil is ${"%.0f".format(cur)}°C. When it drops below 21°C it's " +
+            cur > 21 -> SoilTiming("Autumn window approaching", "Soil is ${com.turfgdd.app.ui.num(cur, 0)}°C. When it drops below 21°C it's " +
                 "time for spring dead spot preventative fungicide and winter grass (Poa) pre-emergent.", null, false)
-            cur >= 15 -> SoilTiming("Autumn window open", "Soil is ${"%.0f".format(cur)}°C (21→15°C window). Apply spring dead " +
+            cur >= 15 -> SoilTiming("Autumn window open", "Soil is ${com.turfgdd.app.ui.num(cur, 0)}°C (21→15°C window). Apply spring dead " +
                 "spot preventative and winter grass pre-emergent now.", "autumn-$yr", true)
-            else -> SoilTiming("Autumn window closing", "Soil is ${"%.0f".format(cur)}°C. Couch is heading into dormancy.", null, false)
+            else -> SoilTiming("Autumn window closing", "Soil is ${com.turfgdd.app.ui.num(cur, 0)}°C. Couch is heading into dormancy.", null, false)
         }
         else -> null
     }

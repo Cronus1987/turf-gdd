@@ -11,6 +11,8 @@ import com.turfgdd.app.gdd.Src
 import com.turfgdd.app.gdd.inputCost
 import com.turfgdd.app.gdd.nPer100
 import com.turfgdd.app.gdd.parseN
+import com.turfgdd.app.gdd.workJob
+import com.turfgdd.app.gdd.workText
 import com.turfgdd.app.ui.num
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -97,6 +99,7 @@ class ReportModel(val all: AppData, wx: WeatherCache?, val o: ReportOptions, val
     val mows = d.mows.filter { inR(it.date) }.sortedBy { it.date }
     val inputs = d.inputs.filter { inR(it.date) }.sortedBy { it.date }
     val water = d.water.filter { inR(it.date) }.sortedBy { it.date }
+    val works = d.works.filter { it.done && inR(it.date) }.sortedWith(compareBy({ it.date }, { it.id }))
 
     val W: Wx = run {
         val ds = if (!wxTo.isBefore(from)) eng.range(from, wxTo) else emptyList()
@@ -161,6 +164,7 @@ class ReportModel(val all: AppData, wx: WeatherCache?, val o: ReportOptions, val
         mows.forEach { e -> e.photos.forEach { out += PhotoItem(it, LocalDate.parse(e.date), e.zoneId, "Mowed ${num(e.heightMm)} mm") } }
         inputs.forEach { e -> e.photos.forEach { out += PhotoItem(it, LocalDate.parse(e.date), e.zoneId, e.product) } }
         water.forEach { e -> e.photos.forEach { out += PhotoItem(it, LocalDate.parse(e.date), e.zoneId, "Irrigation ${num(e.mm)} mm") } }
+        works.forEach { e -> e.photos.forEach { out += PhotoItem(it, LocalDate.parse(e.date), e.zoneId, workJob(e.job).label) } }
         out.sortBy { it.date }
         if (out.size <= 6) return out
         return (0..5).map { out[(it * (out.size - 1) / 5.0).roundToInt()] }
@@ -302,6 +306,17 @@ private fun Doc.mowingSection(R: ReportModel) {
     else table(cols, listOf(row(if (R.zid == ALL_ZONES) "Lawn" else R.all.zoneName(R.zid), R.M)))
     val hs = R.mows.map { it.heightMm }
     if (hs.min() != hs.max()) para("Height of cut ranged from ${num(hs.min())} to ${num(hs.max())} mm.")
+}
+
+private fun Doc.workSection(R: ReportModel) {
+    if (R.works.isEmpty()) return // most reports have none
+    heading("Lawn work", 60f)
+    val ac = R.hasArea
+    table(listOfNotNull(Col("Date", 70f), Col("Job", 100f), if (ac) Col("Area", 110f) else null, Col("Details")), R.works.map { w ->
+        listOfNotNull(LocalDate.parse(w.date).pr(), Cell(workJob(w.job).label, bold = true),
+            if (!ac) null else if (w.zones.isNotEmpty()) Cell(w.zones.joinToString(", ") { R.all.zoneName(it) }) else R.areaCell(w.zoneId),
+            listOf(if (w.group != 0L) "Renovation" else "", workText(R.all, w)).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { "–" })
+    })
 }
 
 private fun Doc.weatherSection(R: ReportModel, charts: Boolean) {
@@ -451,6 +466,7 @@ private fun Doc.notesSection(R: ReportModel) {
     R.mows.forEach { add(it.date, "Mow", it.zoneId, it.notes) }
     R.inputs.forEach { add(it.date, it.product, it.zoneId, it.notes) }
     R.water.forEach { add(it.date, "Irrigation", it.zoneId, it.notes) }
+    R.works.forEach { add(it.date, workJob(it.job).label, it.zoneId, it.notes) }
     if (rows.isEmpty()) { para("No notes on entries in these dates."); return }
     rows.sortBy { it[0] as String }
     table(listOfNotNull(Col("Date", 50f), Col("Entry", 110f), if (ac) Col("Area", 78f) else null, Col("Note")),
@@ -472,6 +488,7 @@ fun layoutReport(R: ReportModel, logo: Bitmap?, photos: List<PhotoItem>): Doc {
     if (o.on("inputs")) doc.inputsSection(R)
     if (o.on("nitrogen")) doc.nitrogenSection(R)
     if (o.on("mowing")) doc.mowingSection(R)
+    if (o.on("work")) doc.workSection(R)
     if (o.on("weather")) doc.weatherSection(R, charts)
     if (o.on("water")) doc.waterSection(R, charts)
     if (o.on("spray")) doc.spraySection(R)

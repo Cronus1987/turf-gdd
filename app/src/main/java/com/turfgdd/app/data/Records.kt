@@ -18,7 +18,7 @@ import java.security.MessageDigest
 object Records {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true; isLenient = true }
     private val DEVICE_SETTINGS = setOf("themeMode", "dynamicColor", "autoBackup", "backupTreeUri", "lastAutoBackup", "selectedZoneId")
-    private val LIST_KINDS = listOf("zone", "product", "primo", "mow", "input", "water", "plan", "mark")
+    private val LIST_KINDS = listOf("zone", "product", "primo", "mow", "input", "water", "plan", "mark", "work")
 
     private fun sha(s: String): String =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
@@ -54,6 +54,7 @@ object Records {
         d.water.forEach { m["water/${it.id}"] = json.encodeToJsonElement(it) }
         d.plan.forEach { m["plan/${it.id}"] = json.encodeToJsonElement(it) }
         d.marks.forEach { m["mark/${it.id}"] = json.encodeToJsonElement(it) }
+        d.works.forEach { m["work/${it.id}"] = json.encodeToJsonElement(it) }
         return m
     }
 
@@ -72,6 +73,7 @@ object Records {
             "water" -> json.encodeToJsonElement(json.decodeFromJsonElement<WaterEntry>(data))
             "plan" -> json.encodeToJsonElement(json.decodeFromJsonElement<PlanItem>(data))
             "mark" -> json.encodeToJsonElement(json.decodeFromJsonElement<Mark>(data))
+            "work" -> json.encodeToJsonElement(json.decodeFromJsonElement<WorkEntry>(data))
             else -> null // from a newer version
         }
     }.getOrNull()
@@ -85,7 +87,8 @@ object Records {
         return d.copy(settings = settings, zones = list("zone", d.zones) { json.decodeFromJsonElement(it) }, products = list("product", d.products) { json.decodeFromJsonElement(it) },
             primo = list("primo", d.primo) { json.decodeFromJsonElement(it) }, mows = list("mow", d.mows) { json.decodeFromJsonElement(it) },
             inputs = list("input", d.inputs) { json.decodeFromJsonElement(it) }, water = list("water", d.water) { json.decodeFromJsonElement(it) },
-            plan = list("plan", d.plan) { json.decodeFromJsonElement(it) }, marks = list("mark", d.marks) { json.decodeFromJsonElement(it) })
+            plan = list("plan", d.plan) { json.decodeFromJsonElement(it) }, marks = list("mark", d.marks) { json.decodeFromJsonElement(it) },
+            works = list("work", d.works) { json.decodeFromJsonElement(it) })
     }
 
     /** Settings changed on two devices: each keeps what it changed since [base], the settings as last synced. Both changed one = ours. */

@@ -58,7 +58,7 @@ export function lawn(n, today) {
   const log = () => ({ id: id++, notes: '', zoneId: zone(), photos: [] });
   const settings = { ...E.DEFAULT_SETTINGS, modelPreset: 'couch_220', nSeasonStartMonth: pick([0, 1, 9]), pgrProductId: pick([0, products[0].id]), nTargetKgPer100m2: pick([0, 2]), mowHeightMm: pick([0, 18]),
     mowReminderSmart: rnd() < 0.4, mowReminderDays: pick([0, 0, 7]) };
-  return { version: 1, settings, zones, products, notified: [], marks: [],
+  return { version: 1, settings, zones, products, notified: [], marks: [], works: [],
     primo: some(6, () => ({ ...log(), date: ago(240), rateMlPer100m2: pick([4, 8]), areaM2: 100 })),
     mows: some(20, () => ({ ...log(), date: ago(40), heightMm: pick([15, 20, 25]), clippingsCollected: false })),
     inputs: some(14, () => { const p = pick(products); return { ...log(), date: ago(150), form: p.form, category: p.category, product: p.name, rate: p.rate, rateUnit: p.rateUnit, npk: p.npk,
@@ -79,6 +79,20 @@ export function planInputs(data, today) {
       data.inputs.push(...logs); if (x < 0.25) p.loggedId = logs[0].id;
     }
     data.plan.push(p);
+  }
+}
+
+/** Lawn work: one-off jobs and renovations, some done, some planned and some late. */
+export function addWorks(data, today) {
+  data.works = [];
+  const zones = E.zoneList(data).map(z => z.id);
+  const put = (i, k, job, date, o) => { const done = date < today ? rnd() < 0.7 : date === today && rnd() < 0.4;
+    const w = E.withPlanZones({ id: 1.78e15 + i * 10 + k, job, date, done, mm: pick([0, 3, 5, 12.5, 75]), notes: '', photos: [], group: 0, holdDays: 0 }, o.zones, data);
+    data.works.push({ ...w, group: o.group || 0, holdDays: o.hold || 0, ...(done && rnd() < 0.7 ? { areaM2: E.planArea(data, w) } : {}) }); };
+  for (let i = 0, n = Math.floor(rnd() * 5); i < n; i++) {
+    const on = E.addDays(today, Math.floor(rnd() * 34) - 22), o = { zones: zones.filter((_, k) => k === i % zones.length || rnd() < 0.5) };
+    if (rnd() < 0.5) put(i, 0, pick(E.WORK_JOBS).id, on, o);
+    else { Object.assign(o, { group: 1.78e15 + i * 10, hold: pick([0, 7, 14, 14]) }); E.WORK_JOBS.forEach((j, k) => { if (rnd() < 0.8) put(i, k, j.id, E.addDays(on, Math.floor(rnd() * 3)), o); }); }
   }
 }
 

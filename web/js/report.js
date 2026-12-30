@@ -3,7 +3,7 @@
 import { jobDates, cycleOnCard, duesOnCard } from './today.js';
 import {
   Engine, localNow, ALL_ZONES, isRemovedZone, currentZone, addDays, daysBetween, fmt, num, zoneList, multiZone, forZone, forView, zoneName, areaFor, entryArea, mowGaps, totalArea,
-  categoryOf, nPer100, inputCost, latest, InputForm, DEFAULT_N_TARGET, grassName,
+  categoryOf, nPer100, inputCost, latest, planZoneIds, workJob, workText, InputForm, DEFAULT_N_TARGET, grassName,
 } from './engine.js';
 
 // ---------------- options ----------------
@@ -13,6 +13,7 @@ export const SECTIONS = [
   { id: 'inputs', label: 'Inputs', sub: 'Fertiliser, iron, seaweed, wetting agent, herbicide…' },
   { id: 'nitrogen', label: 'Nitrogen budget', sub: 'kg N applied vs your yearly target' },
   { id: 'mowing', label: 'Mowing', sub: 'Cuts, heights, clippings, days between' },
+  { id: 'work', label: 'Lawn work', sub: 'Renovations, coring, scalping, top dressing…' },
   { id: 'weather', label: 'Weather', sub: 'Temps, rain, GDD vs 10-year normal' },
   { id: 'water', label: 'Irrigation & water balance', sub: 'Rain + irrigation vs evaporation' },
   { id: 'spray', label: 'Spray record', sub: 'Wind, temp and rain on each spray day' },
@@ -299,6 +300,7 @@ export function reportModel(all, wx, opts, today, library = []) {
   const inputs = d.inputs.filter(inR).sort((a, b) => a.date.localeCompare(b.date));
   const water = d.water.filter(inR).sort((a, b) => a.date.localeCompare(b.date));
 
+  const works = (d.works || []).filter(w => w.done && inR(w)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id));
   // weather
   const days = wxTo >= from ? eng.range(from, wxTo) : [];
   const actual = days.filter(v => v.src !== 'NORMAL' && v.tMax != null);
@@ -370,7 +372,7 @@ export function reportModel(all, wx, opts, today, library = []) {
     return { ...s, n: nOf(zi, () => 1), mow: mowStats(zm), irrMm: sum(zw, e => e.mm), irrRuns: zw.length, irrKl: sum(zw, kl) };
   }) : null;
 
-  return { all, d, eng, opts, from, to, wxTo, today, zid, zoneId: zid === ALL_ZONES ? currentZone(all).id : zid, cycleOf, dues, split, zoneSets, areaCell, zoneColor, area, primo, mows, inputs, water, W, LY,
+  return { all, d, eng, opts, from, to, wxTo, today, zid, zoneId: zid === ALL_ZONES ? currentZone(all).id : zid, cycleOf, dues, split, zoneSets, areaCell, zoneColor, area, primo, mows, inputs, water, works, W, LY,
     pgrRows, gaps, nApplied, nTarget, nMissing, M: M_, irrMm, irrKl, costRows, costTotal, unpriced, inputCostOf, perZone, share };
 }
 
@@ -497,6 +499,16 @@ function mowingSection(doc, R) {
   if (Math.min(...hs) !== Math.max(...hs)) doc.para(`Height of cut ranged from ${num(Math.min(...hs))} to ${num(Math.max(...hs))} mm.`);
 }
 
+/** Zones of a job as an area cell. */
+const workArea1 = (R, w) => (w.zones && w.zones.length ? { s: w.zones.map(z => zoneName(R.all, z)).join(', ') } : R.areaCell(planZoneIds(w)[0]));
+function workSection(doc, R) {
+  if (!R.works.length) return; // most reports have none
+  doc.heading('Lawn work', 60);
+  const ac = !!R.areaCell(0);
+  table(doc, [{ h: 'Date', w: 70 }, { h: 'Job', w: 100 }, ...(ac ? [{ h: 'Area', w: 110 }] : []), { h: 'Details', w: 0 }],
+    R.works.map(w => [fmt.pretty(w.date), { s: workJob(w.job).label, bold: true }, ...(ac ? [workArea1(R, w)] : []), [w.group ? 'Renovation' : '', workText(R.all, w)].filter(Boolean).join(' · ') || '–']));
+}
+
 function weatherSection(doc, R, charts) {
   const { W } = R;
   doc.heading('Weather');
@@ -591,7 +603,7 @@ function costsSection(doc, R) {
 function photoList(R) {
   const out = [];
   const add = (list, label) => list.forEach(e => (e.photos || []).forEach(name => out.push({ name, date: e.date, zone: e.zoneId ?? 0, label: label(e) })));
-  add(R.primo, () => 'PGR'); add(R.mows, m => `Mowed ${num(m.heightMm)} mm`); add(R.inputs, e => e.product); add(R.water, w => `Irrigation ${num(w.mm)} mm`);
+  add(R.primo, () => 'PGR'); add(R.mows, m => `Mowed ${num(m.heightMm)} mm`); add(R.inputs, e => e.product); add(R.water, w => `Irrigation ${num(w.mm)} mm`); add(R.works, w => workJob(w.job).label);
   out.sort((a, b) => a.date.localeCompare(b.date));
   if (out.length <= 6) return out;
   return [0, 1, 2, 3, 4, 5].map(i => out[Math.round(i * (out.length - 1) / 5)]);
@@ -636,6 +648,7 @@ function notesSection(doc, R) {
   R.mows.forEach(e => e.notes && rows.push([e.date, 'Mow', e.zoneId, e.notes]));
   R.inputs.forEach(e => e.notes && rows.push([e.date, e.product, e.zoneId, e.notes]));
   R.water.forEach(e => e.notes && rows.push([e.date, 'Irrigation', e.zoneId, e.notes]));
+  R.works.forEach(w => w.notes && rows.push([w.date, workJob(w.job).label, w.zoneId, w.notes]));
   if (!rows.length) { doc.para('No notes on entries in these dates.'); return; }
   rows.sort((a, b) => a[0].localeCompare(b[0]));
   const ac = !!R.areaCell(0);
@@ -658,6 +671,7 @@ export function layoutReport(R, assets = {}) {
   if (on.inputs) inputsSection(doc, R);
   if (on.nitrogen) nitrogenSection(doc, R);
   if (on.mowing) mowingSection(doc, R);
+  if (on.work) workSection(doc, R);
   if (on.weather) weatherSection(doc, R, charts);
   if (on.water) waterSection(doc, R, charts);
   if (on.spray) spraySection(doc, R);

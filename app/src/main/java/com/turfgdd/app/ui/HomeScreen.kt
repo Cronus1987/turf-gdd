@@ -53,6 +53,7 @@ fun HomeScreen(
     onWatered: (Int) -> Unit = {},
     onLogJob: (com.turfgdd.app.gdd.Job) -> Unit = {},
     onPlanInput: () -> Unit = {},
+    onWork: (WorkForm) -> Unit = {},
     onDone: (String, () -> Unit) -> Unit = { _, _ -> },
     setupCard: (@Composable () -> Unit)? = null,
 ) {
@@ -72,7 +73,7 @@ fun HomeScreen(
         setupCard?.invoke()
         // ---------- today's jobs for every zone, worked out the same way as the morning summary ----------
         val jobs = remember(allData, wx, today, hour) { com.turfgdd.app.gdd.Today.jobs(allData, wx) }
-        TodayCard(jobs, allData, wx, today, onLog = onLogJob, onPlan = onPlanInput, onAll = onOpenInputs, onDone = onDone)
+        TodayCard(jobs, allData, wx, today, onLog = onLogJob, onPlan = onPlanInput, onAll = onOpenInputs, onDone = onDone, onLogWork = { onWork(WorkForm(it, log = true)) })
     }
     val statePart: @Composable ColumnScope.() -> Unit = {
         if (allData.settings.backupLate()) BackupWarning(allData.settings)
@@ -121,9 +122,10 @@ fun HomeScreen(
 
         // ---------- quick actions ----------
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickAction("Mow", Icons.Filled.ContentCut, onLogMow, Modifier.weight(1f))
-            QuickAction("Input", Icons.Filled.Science, onLogInput, Modifier.weight(1f))
-            QuickAction("Irrigation", Icons.Filled.WaterDrop, onLogWater, Modifier.weight(1f))
+            QuickAction("Log mow", Icons.Filled.ContentCut, onLogMow, Modifier.weight(1f))
+            QuickAction("Log input", Icons.Filled.Science, onLogInput, Modifier.weight(1f))
+            QuickAction("Log water", Icons.Filled.WaterDrop, onLogWater, Modifier.weight(1f))
+            QuickAction("Lawn work", Icons.Filled.Layers, { onWork(WorkForm()) }, Modifier.weight(1f))
         }
 
         if (!engine.hasWeather) {
@@ -251,7 +253,7 @@ private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector
         contentPadding = PaddingValues(4.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null, Modifier.size(20.dp))
-            Text("Log ${label.lowercase()}", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
 }

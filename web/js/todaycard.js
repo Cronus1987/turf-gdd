@@ -2,13 +2,14 @@ import { html, useState, Card, Icon, Modal, DateField, toast } from './ui.js';
 import { moveOptions } from './today.js';
 import { addDays, fmt, localNow, setMarks, clearMarks } from './engine.js';
 import { update, today as localToday } from './store.js';
+import { WorkStep, renoSteps } from './work.js';
 
-const ICON = { water: 'droplets', mow: 'scissors', pgr: 'sprout', plan: 'calendar-days', warn: 'triangle-alert', frost: 'snowflake', heat: 'sun', rain: 'cloud-rain' };
+const ICON = { water: 'droplets', mow: 'scissors', work: 'layers', pgr: 'sprout', plan: 'calendar-days', warn: 'triangle-alert', frost: 'snowflake', heat: 'sun', rain: 'cloud-rain' };
 const COLOR = { warn: 'var(--danger)', disease: 'var(--danger)', frost: '#1E88E5', heat: '#E53935', rain: '#1E88E5' };
 const iconOf = j => ICON[j.icon] || (j.kind === 'input' ? (j.spray ? 'flask-conical' : 'wheat') : ICON[j.kind]);
 const dayName = (d, today) => (d === addDays(today, 1) ? 'Tomorrow' : `${fmt.dowShort(d)} ${+d.slice(8)}`);
 /** The job without its day, for messages: "Liquid Iron", "Mow Front and Back". */
-const plain = j => j.title.replace(/ is (due|open)$/, '').replace(/ risk high.*$/, ' warning');
+const plain = j => j.title.replace(/ is (due|open)$/, '').replace(/ risk high.*$/, ' warning').replace(/: \d+ of \d+ steps? done$/, '');
 
 function Reschedule({ job, all, wx, onClose }) {
   const today = localToday();
@@ -33,7 +34,7 @@ function Reschedule({ job, all, wx, onClose }) {
   <//>`;
 }
 
-function Job({ job, onLog, onMove }) {
+function Job({ job, all, onLog, onMove }) {
   const [why, setWhy] = useState(false);
   const warn = job.kind === 'warn', disease = job.icon === 'disease';
   const remove = () => {
@@ -42,11 +43,13 @@ function Job({ job, onLog, onMove }) {
   };
   return html`<div class="job"><${Icon} name=${iconOf(job)} style=${{ color: COLOR[job.icon] || 'var(--primary)' }} />
     <div class="grow"><div class="strong">${job.title}</div>
-      ${job.detail && html`<div class="small muted">${job.detail}</div>`}
+      ${job.group ? html`${job.lead && html`<div class="small muted">${job.lead}</div>`}
+          ${renoSteps(all, job.group).map(w => html`<${WorkStep} key=${w.id} all=${all} w=${w} today=${localToday()} onLog=${job.keys.includes(`work-${w.id}`) ? () => onLog(job, w) : null} />`)}`
+        : job.detail && html`<div class="small muted">${job.detail}</div>`}
       ${why && html`<div class="small muted">${job.why}. See the Disease risk card for more.</div>`}
       ${(!warn || disease) && html`<div class="job-act">
         ${warn ? html`<button class="btn tonal" aria-expanded=${why} onClick=${() => setWhy(!why)}>Why?</button>`
-          : html`<button class="btn" onClick=${() => onLog(job)}>${job.kind === 'water' ? 'Done' : 'Log it'}</button>
+          : html`${!job.group && html`<button class="btn" onClick=${() => onLog(job)}>${job.kind === 'water' ? 'Done' : 'Log it'}</button>`}
             <button class="btn tonal" onClick=${() => onMove(job)}>Reschedule</button>`}
         <button class="iconbtn bin" aria-label=${`Remove ${plain(job)}`} onClick=${remove}><${Icon} name="trash-2" /></button></div>`}
     </div></div>`;
@@ -56,7 +59,7 @@ function Job({ job, onLog, onMove }) {
 export function TodayCard({ jobs, all, wx, onLog, onPlan, onAll }) {
   const [move, setMove] = useState(null);
   const today = localToday(), { next } = jobs;
-  const blank = !jobs.today.length && !next.length && !all.primo.length && !all.mows.length && !all.inputs.length;
+  const blank = !jobs.today.length && !next.length && !all.primo.length && !all.mows.length && !all.inputs.length && !(all.works || []).length;
   const later = next.some(j => j.date > addDays(today, 7));
   const todo = jobs.today.some(j => j.kind !== 'warn');
   // Folded, the card still names today's jobs, or the next one.
@@ -65,7 +68,7 @@ export function TodayCard({ jobs, all, wx, onLog, onPlan, onAll }) {
   return html`<${Card} cls="today" title="Today" icon="list" fold="today" summary=${blank ? null : line}
     summaryColor=${jobs.today.some(j => j.kind === 'warn') ? 'var(--danger)' : null} action=${html`<span class="small muted">${fmt.pretty(today)}</span>`}>
     ${jobs.today.length > 0 && html`${todo && html`<div class="label muted">Do today</div>`}
-      ${jobs.today.map(j => html`<${Job} key=${j.keys[0]} job=${j} onLog=${onLog} onMove=${setMove} />`)}`}
+      ${jobs.today.map(j => html`<${Job} key=${j.keys[0]} job=${j} all=${all} onLog=${onLog} onMove=${setMove} />`)}`}
     ${!jobs.today.length && !blank && html`<div class="row none"><${Icon} name="check" style="color:var(--primary)" /><span class="strong">Nothing to do today</span></div>`}
     ${blank && html`<p class="small muted">Log a mow, a PGR application or a product with a reminder, and your jobs will show here.</p>`}
     ${next.length > 0 && html`<div class="label muted mt">${later ? 'Coming up' : 'Next 7 days'}</div>

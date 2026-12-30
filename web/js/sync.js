@@ -87,7 +87,7 @@ const stopPush = () => unsubscribePush().catch(() => {});
 /** Signs out this device only. Reminders stop here too, or they would go on for an account that isn't signed in. */
 export async function signOut() { await stopPush(); await sb.auth.signOut({ scope: 'local' }); set({ session: null, recovery: false, libraryOwner: false, libraryAt: 0, sync: { status: 'idle', at: 0, error: null } }); }
 
-const usedPhotos = d => new Set(['primo', 'mows', 'inputs', 'water'].flatMap(k => (d[k] || []).flatMap(e => e.photos || [])));
+const usedPhotos = d => new Set(['primo', 'mows', 'inputs', 'water', 'works'].flatMap(k => (d[k] || []).flatMap(e => e.photos || [])));
 /** Removes photos of a deleted account. Other accounts' photos wait here with their logs. */
 async function photosDrop(names) { for (const n of names) await photoDel(n); }
 

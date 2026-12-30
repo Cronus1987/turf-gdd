@@ -2,7 +2,7 @@
 
 Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf couch (hybrid bermudagrass) lawn in Dubbo, NSW. It was built around timing a **plant growth regulator (PGR)** such as Primo Maxx (trinexapac-ethyl) by growing degree days (GDD). It now also covers spray conditions, nutrition, mowing, water and seasonal jobs.
 
-Current version: **2.37** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **2.39** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
 1. Open the latest [release](../../releases) on your phone and download the `.apk`.
@@ -41,7 +41,7 @@ A new lawn starts with five short steps: location, areas (name, size, grass), so
 - Yearly nitrogen: couch keeps the TifTuf maximum (1.4 kg/100 m²). Other grasses get the lower of the published figures from [UC IPM](https://ipm.ucanr.edu/TOOLS/TURF/MAINTAIN/fertrate.html), [NC State](https://content.ces.ncsu.edu/caring-for-your-lawn-and-the-environment) and the [University of Maryland](https://extension.umd.edu/node/3112): buffalo, kikuyu and zoysia 1.0, tall fescue and Kentucky bluegrass 1.3, ryegrass 1.5.
 
 ## Home screen
-Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge with Log PGR, the Log mow / input / irrigation buttons, today's tiles (min/max, soil temp, growth potential, next watering), spray conditions, Stress watch (heat and frost), disease risk, the 14-day forecast, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
+Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge with Log PGR, the Log mow / Log input / Log water / Lawn work buttons, today's tiles (min/max, soil temp, growth potential, next watering), spray conditions, Stress watch (heat and frost), disease risk, the 14-day forecast, nitrogen this season, seasonal soil timing, and a live rain radar at the bottom.
 
 - **Today card**: every zone's jobs for today (watering, mowing, PGR, products, planner items) and any warnings, then the next 7 days. **Log it** opens the log already filled in. The **bin** removes a job this time only, and it comes back one normal interval later. **Reschedule** moves it to a suggested day or any date. Both have Undo and sync between devices.
 - Jobs that fall due in a hot or frosty spell move to the first clear day and say why. PGR and liquid products also wait for a day with a usable spray window.
@@ -96,6 +96,12 @@ Top to bottom (same on the phone and the iPad): the Today card, the PGR gauge wi
 ### Lawn records
 - **Mowing log** (date, height in mm, clippings) with an optional mow reminder: after a fixed number of days, or **Smart** (on the day the mowing guide predicts).
 - **Mowing guide**: the Today card shows the predicted mow day and cut height for each zone. Each grass has a home-lawn cut height guide (couch 20–30 mm, buffalo 35–50, zoysia 25–40, kikuyu 30–40, ryegrass 40–50, Kentucky bluegrass 45–65, tall fescue 50–75) and you can set your own cut height in Settings or per zone. The next mow follows the one-third rule (mow before the grass reaches 1.5× the last cut). Daily growth is estimated from growth potential and the PGR regulation % (about half the growth at peak suppression); the growth rates are estimates, so treat the day as a guide. Before heat runs (2+ days over 35°C, 30°C for cool-season grass), frost, or in slow cool-season growth, the guide suggests raising the cut by about 20%. The Log mow dialog shows the suggested height, and Logs > Mowing shows the guide's gap next to your typical gap.
+- **Lawn work** (Home, Logs > Lawn work, or a day in Logs > Calendar): scalping, dethatching, scarifying, coring and top dressing.
+  - **One-off job**: one of them, with its areas, date, depth, notes and photos.
+  - **Renovation**: several of them as steps, in the usual order, each with its own depth and day. The Today card shows how many steps are done, and each has **Log it**.
+  - A day to come is a plan: it goes on the Calendar, and on the Today card from 7 days before (up to 14 days after, if it isn't done).
+  - Top dressing works out the sand (m³) and warns above 10 mm at once. A scalp counts as a mow at that height for the mowing guide, but not in clipping tracking.
+  - PGR waits 14 days after the last step of a renovation. Change the days on the form; 0 turns it off. The 14 days are a cautious default, not a label rule.
 - **Irrigation log** (mm).
 - **Irrigation scheduler**: a daily soil-water bucket for each zone. It loses ET₀ × 0.6 (warm-season) or × 0.8 (cool-season) each day, or × 0.2 while cold has stopped growth, and gains rain (2 mm or more, and 60%+ chance for forecasts) and logged irrigation. When the root zone is half dry it says "Water X mm on <day>", enough to fill it back up, using the 16-day forecast. It waits when rain due in the next two days will do the job. Each zone has a soil type (sandy, loam or clay sets the bucket size), an optional sprinkler rate (shows minutes) and optional watering days. The Home tile shows the next watering, 7 day dots and a **Done** button that logs it; tap it for the 14-day plan. Trends > History shows the plan for the next 7 days. Watering days are in the Today card and the morning summary.
 - **Photos** on any entry, from the gallery or the camera.

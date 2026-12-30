@@ -36,12 +36,12 @@ import com.turfgdd.app.gdd.targetHeight
 data class EditTarget(val tab: Int, val id: Long?, val zone: Long? = null)
 
 @Composable
-fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit, onLogPlan: (PlanItem) -> Unit = {}, onPlanInput: (PlanItem?, java.time.LocalDate?) -> Unit = { _, _ -> }, onDone: (String, () -> Unit) -> Unit = { _, _ -> }) {
-    // logical ids: 0 Primo, 1 Mowing, 2 Inputs, 3 Water, 4 Products, 5 Calendar, 6 Planner
+fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: Int, onTab: (Int) -> Unit, onEdit: (EditTarget) -> Unit, onLogPlan: (PlanItem) -> Unit = {}, onPlanInput: (PlanItem?, java.time.LocalDate?) -> Unit = { _, _ -> }, onWork: (WorkForm) -> Unit = {}, onDeleteWork: (List<WorkEntry>, String) -> Unit = { _, _ -> }, onDone: (String, () -> Unit) -> Unit = { _, _ -> }) {
+    // logical ids: 0 Primo, 1 Mowing, 2 Inputs, 3 Water, 4 Products, 5 Calendar, 6 Planner, 7 Lawn work
     val tabs = listOf(
         Triple(5, "Calendar", Icons.Filled.CalendarMonth), Triple(6, "Planner", Icons.Filled.Event), Triple(0, "PGR", Icons.Filled.Spa),
         Triple(1, "Mowing", Icons.Filled.ContentCut), Triple(2, "Inputs", Icons.Filled.Science),
-        Triple(3, "Water", Icons.Filled.WaterDrop), Triple(4, "Products", Icons.Filled.Inventory2),
+        Triple(3, "Water", Icons.Filled.WaterDrop), Triple(7, "Lawn work", Icons.Filled.Layers), Triple(4, "Products", Icons.Filled.Inventory2),
     )
     fun zl(id: Long) = if (all.showZoneNames) all.zoneName(id) else null
     val wide = wideLayout()
@@ -83,8 +83,17 @@ fun LogsScreen(data: AppData, all: AppData, zoneId: Long, engine: Engine, tab: I
             }
         }
         HorizontalDivider() // the row's own line stops at the last tab on a wide screen
-        if (tab == 5) { CalendarView(data, all, zoneId, engine, onLogPlan, onPlanInput); return@Column }
+        if (tab == 5) { CalendarView(data, all, zoneId, engine, onLogPlan, onPlanInput, onWork); return@Column }
         if (tab == 6) { PlannerView(data, all, zoneId, engine, onLogPlan, onPlanInput); return@Column }
+        if (tab == 7) {
+            val state = rememberLazyListState()
+            Box(Modifier.fillMaxSize()) {
+                WorkList(data, all, engine.today, state, onWork, onDeleteWork)
+                ExtendedFloatingActionButton(expanded = expandedWhileReading(state), onClick = { onWork(WorkForm()) }, icon = { Icon(Icons.Filled.Add, null) },
+                    text = { Text("Lawn work") }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
+            }
+            return@Column
+        }
         val dates = rememberJobDates(all)
         val listState = key(tab) { rememberLazyListState() }
         // The log on the right of a wide screen: the picked one, or the newest.
@@ -454,7 +463,7 @@ private fun DayCard(icon: ImageVector, title: String, rows: List<DayRow>, shown:
 }
 
 @Composable
-private fun LogIcon(icon: ImageVector) {
+internal fun LogIcon(icon: ImageVector) {
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
         Icon(icon, null, Modifier.padding(8.dp).size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
     }

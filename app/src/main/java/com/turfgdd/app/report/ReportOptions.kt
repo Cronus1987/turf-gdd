@@ -15,6 +15,7 @@ val SECTIONS = listOf(
     Section("inputs", "Inputs", "Fertiliser, iron, seaweed, wetting agent, herbicide…"),
     Section("nitrogen", "Nitrogen budget", "kg N applied vs your yearly target"),
     Section("mowing", "Mowing", "Cuts, heights, clippings, days between"),
+    Section("work", "Lawn work", "Renovations, coring, scalping, top dressing…"),
     Section("weather", "Weather", "Temps, rain, GDD vs 10-year normal"),
     Section("water", "Irrigation & water balance", "Rain + irrigation vs evaporation"),
     Section("spray", "Spray record", "Wind, temp and rain on each spray day"),

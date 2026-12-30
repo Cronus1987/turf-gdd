@@ -1,10 +1,10 @@
 // CSV export from the Create report screen: logs, daily weather and GDD, and products, for spreadsheets or a contractor.
 // Uses the report's date range and area. The Android app has the same export in report/CsvExport.kt; keep them in step.
-import { ALL_ZONES, areaFor, entryArea, zoneName, zoneList, showZoneNames, categoryOf, productKgPer100, rateMeasure, nPer100 } from './engine.js';
+import { ALL_ZONES, areaFor, entryArea, zoneName, zoneList, showZoneNames, categoryOf, productKgPer100, rateMeasure, nPer100, planZoneIds, workJob, workArea, sandM3 } from './engine.js';
 import { reportModel } from './report.js';
 
 export const CSV_FILES = [
-  { id: 'logs', label: 'Logs', sub: 'Every PGR, mowing, input and irrigation entry, one row each' },
+  { id: 'logs', label: 'Logs', sub: 'Every PGR, mowing, input, irrigation and lawn work entry, one row each' },
   { id: 'weather', label: 'Daily weather and GDD', sub: 'Max, min, rain, evaporation, GDD and the 10-year normal' },
   { id: 'products', label: 'Products', sub: 'Your product list with analysis, rate, pack size and price' },
 ];
@@ -27,7 +27,7 @@ export function toCsv(head, rows) {
 
 const LOG_HEAD = ['Date', 'Type', 'Area', 'Area m²', 'Product', 'Brand', 'Category', 'Rate', 'Rate unit', 'Amount used', 'Amount unit',
   'N kg/100m²', 'Height mm', 'Clippings collected', 'Water mm', 'Days since last PGR', 'GDD since last PGR', 'Cost $', 'Notes', 'Catchers'];
-const TYPE_ORDER = { PGR: 0, Input: 1, Mowing: 2, Irrigation: 3 };
+const TYPE_ORDER = { PGR: 0, Input: 1, Mowing: 2, Irrigation: 3, 'Lawn work': 4 };
 
 /** Amount of product used as [quantity, unit], in g/mL under 1 kg/L. */
 function amount(rate, unit, area) {
@@ -59,6 +59,9 @@ export function logRows(R, library = []) {
     n(m.heightMm, 1), m.clippingsCollected ? 'Yes' : 'No', '', '', '', '', m.notes || '', n(m.catcher)]));
   R.water.forEach(w => rows.push([w.date, 'Irrigation', name(w.zoneId), n(entryArea(all, w), 1), '', '', '', '', '', '', '', '', '', '',
     n(w.mm, 1), '', '', '', w.notes || '', '']));
+  R.works.forEach(w => { const a = workArea(all, w), sand = w.job === 'TOPDRESS' && w.mm > 0;
+    rows.push([w.date, 'Lawn work', planZoneIds(w).map(name).join(', '), n(a, 1), '', '', workJob(w.job).label, w.job === 'SCALP' ? '' : w.mm > 0 ? n(w.mm, 1) : '', w.job !== 'SCALP' && w.mm > 0 ? 'mm' : '',
+      sand ? n(sandM3(w.mm, a), 2) : '', sand ? 'm³' : '', '', w.job === 'SCALP' && w.mm > 0 ? n(w.mm, 1) : '', '', '', '', '', '', w.notes || '', '']); });
   rows.sort((a, b) => a[0].localeCompare(b[0]) || TYPE_ORDER[a[1]] - TYPE_ORDER[b[1]]);
   return rows;
 }

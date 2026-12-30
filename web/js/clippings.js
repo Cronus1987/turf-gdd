@@ -1,5 +1,5 @@
 // Clipping tracking: how much each mow caught against what the zone would usually grow (port of gdd/Clippings.kt).
-import { addDays, daysBetween, regulationAt, gp, num, zoneList, forZone, multiZone } from './engine.js';
+import { addDays, daysBetween, regulationAt, gp, num, zoneList, forZone, multiZone, scalps } from './engine.js';
 
 /** Interval lengths tried when looking for the one that fits a zone's clippings (GDD). */
 const TRY = Array.from({ length: 43 }, (_, i) => 80 + i * 10);
@@ -49,7 +49,7 @@ export function clippings(engine, data, since = '') {
   const e = engine.forSettings(data.settings), s = data.settings, area = s.lawnAreaM2;
   if (!e.hasWeather || !(area > 0)) return null;
   const apps = [...new Set(data.primo.map(p => p.date))].sort();
-  const all = [...data.mows].filter(m => m.date <= e.today).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  const all = [...data.mows, ...scalps(data)].filter(m => m.date <= e.today).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   const from = apps[Math.max(0, apps.length - CLIP.LOOKBACK - 1)] || '';
   const mows = [];
   all.forEach((m, i) => {

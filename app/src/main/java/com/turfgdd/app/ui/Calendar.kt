@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,7 +43,7 @@ import java.time.format.DateTimeFormatter
 private data class ZoneTag(val name: String, val color: Color?)
 
 private data class CalEvent(val color: Color, val text: String, val planned: Boolean, val photos: List<String> = emptyList(), val zone: ZoneTag? = null,
-                            val plan: com.turfgdd.app.data.PlanItem? = null, val note: String? = null)
+                            val plan: com.turfgdd.app.data.PlanItem? = null, val work: com.turfgdd.app.data.WorkEntry? = null, val note: String? = null)
 
 private fun zoneTag(all: AppData, id: Long): ZoneTag? {
     if (!all.showZoneNames) return null
@@ -55,6 +56,7 @@ private val cPrimo = Color(0xFF7B1FA2)
 private val cMow = Color(0xFF2E7D32)
 private val cInput = Color(0xFFEF6C00)
 private val cWater = Color(0xFF0288D1)
+private val cWork = Color(0xFF795548)
 
 /** [dates] = the days jobs are on, the same as on the Today card. */
 private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine, dates: Map<String, JobDate>, jobs: com.turfgdd.app.gdd.Jobs): Map<LocalDate, List<CalEvent>> {
@@ -67,6 +69,13 @@ private fun events(data: AppData, all: AppData, zoneId: Long, engine: Engine, da
     data.mows.forEach { add(it.date.toDate(), CalEvent(cMow, "Mowed at ${num(it.heightMm)} mm", false, it.photos, zt(it.zoneId))) }
     data.inputs.forEach { add(it.date.toDate(), CalEvent(cInput, "${it.product} ${num(it.rate, 3)} ${it.rateUnit}", false, it.photos, zt(it.zoneId))) }
     data.water.forEach { add(it.date.toDate(), CalEvent(cWater, "Irrigation ${num(it.mm)} mm", false, it.photos, zt(it.zoneId))) }
+    data.works.forEach { w ->
+        val on = dates["work-${w.id}"]
+        val day = if (w.done) w.date.toDate() else if (on != null) on.date else com.turfgdd.app.gdd.workDay(all, w) // no day = removed on the Today card
+        val name = com.turfgdd.app.gdd.workJob(w.job).label
+        if (day != null) add(day, CalEvent(cWork, listOf(if (w.done) name else "Planned: ${name.lowercase()}", com.turfgdd.app.gdd.workText(all, w)).filter { it.isNotEmpty() }.joinToString(" · "), !w.done, w.photos,
+            if (w.zones.isNotEmpty()) due(w.zones) else zt(w.zoneId), work = w))
+    }
     // Predicted PGR reapply: one per zone in All areas, otherwise for the zone being viewed.
     val pred = if (data.allAreas) all.zoneList() else listOf(all.zoneList().firstOrNull { it.id == zoneId } ?: all.currentZone())
     pred.forEach { z ->
@@ -115,7 +124,7 @@ private fun rememberJobs(all: AppData): com.turfgdd.app.gdd.Jobs {
 
 @Composable
 fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLogPlan: (com.turfgdd.app.data.PlanItem) -> Unit = {},
-                 onPlanInput: (com.turfgdd.app.data.PlanItem?, LocalDate?) -> Unit = { _, _ -> }) {
+                 onPlanInput: (com.turfgdd.app.data.PlanItem?, LocalDate?) -> Unit = { _, _ -> }, onWork: (WorkForm) -> Unit = {}) {
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     val ym = YearMonth.parse(month)
     var selected by remember { mutableStateOf(engine.today) }
@@ -177,7 +186,7 @@ fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLo
         }
         Spacer(Modifier.height(8.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(cPrimo to "PGR", cMow to "Mow", cInput to "Input", cWater to "Irrigation").forEach { (c, l) ->
+            listOf(cPrimo to "PGR", cMow to "Mow", cInput to "Input", cWater to "Irrigation", cWork to "Lawn work").forEach { (c, l) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(4.dp))
                     Text(l, style = MaterialTheme.typography.labelSmall)
@@ -209,6 +218,10 @@ fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLo
                         TextButton(onClick = { onLogPlan(p) }) { Text("Log it") }
                         if (com.turfgdd.app.gdd.PlanKind.of(p.kind) == com.turfgdd.app.gdd.PlanKind.INPUT) IconButton(onClick = { onPlanInput(p, null) }) { Icon(Icons.Filled.Edit, "Edit ${p.product}") }
                     }
+                    e.work?.let { w ->
+                        if (!w.done) TextButton(onClick = { onWork(WorkForm(w, log = true)) }) { Text("Log it") }
+                        IconButton(onClick = { onWork(WorkForm(w)) }) { Icon(Icons.Filled.Edit, "Edit ${com.turfgdd.app.gdd.workJob(w.job).label.lowercase()}") }
+                    }
                 }
                 if (e.photos.isNotEmpty()) PhotoStrip(e.photos, 56.dp)
             }
@@ -219,8 +232,13 @@ fun CalendarView(data: AppData, all: AppData, zoneId: Long, engine: Engine, onLo
                     (w.rain?.takeIf { it >= 0.5 }?.let { " · ${num(it, 0)} mm rain" } ?: ""),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (!selected.isBefore(engine.today)) FilledTonalButton(onClick = { onPlanInput(null, selected) }, modifier = Modifier.padding(top = 8.dp)) {
-                Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Plan input")
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!selected.isBefore(engine.today)) FilledTonalButton(onClick = { onPlanInput(null, selected) }) {
+                    Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Plan input")
+                }
+                FilledTonalButton(onClick = { onWork(WorkForm(date = selected)) }) {
+                    Icon(Icons.Filled.Layers, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Lawn work")
+                }
             }
         }
     }

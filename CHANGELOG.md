@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.39
+**Lawn work**: track scalping, dethatching, scarifying, coring and top dressing.
+- Tap **Lawn work** on Home, in Logs > Lawn work, or on a day in Logs > Calendar. Pick **One-off job** for one of them, or **Renovation** for several together.
+- A **renovation** lists the steps in the usual order. Tick the ones you want and give each its own depth and day. The Today card shows how far along it is, such as "Front renovation: 2 of 4 steps done", with **Log it** on each step.
+- Pick a day to come to **plan** it. It goes on the calendar now, and on the Today card from 7 days before.
+- **Top dressing** works out how much sand each area needs, and warns you above 10 mm at once.
+- **Scalping** counts as a mow at that height, so your next mow date follows from it. It doesn't count in your clipping tracking.
+- **PGR waits 14 days** after the last step of a renovation, so the grass can grow back. You can change the days on the form, or set 0 to not wait.
+- Lawn work is in the lawn report and the CSV export too.
+
+The Home button **Log irrigation** is now called **Log water**. Update both the phone app and the iPad, because an older version doesn't show lawn work.
+
+For the morning notification on the iPad to include lawn work, paste the new `send-reminders` into Supabase. There is no SQL to run.
+
 ## 2.38
 **Plan input**: put a product on the calendar for a day you pick.
 - Tap **Plan input** on the Today card, or on a day in Logs > Calendar. Pick the product, the areas and the date.

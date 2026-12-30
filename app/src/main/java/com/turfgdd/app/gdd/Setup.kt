@@ -81,7 +81,7 @@ object Setup {
 
     /** A new lawn: nothing logged, planned or added, and every setting as the app came. */
     fun needed(d: AppData) = d.primo.isEmpty() && d.mows.isEmpty() && d.inputs.isEmpty() && d.water.isEmpty() &&
-        d.products.isEmpty() && d.plan.isEmpty() && untouched(d)
+        d.products.isEmpty() && d.plan.isEmpty() && d.works.isEmpty() && untouched(d)
 
     /** A further area starts on the first one's grass. */
     fun newArea(i: Int, first: SetupArea? = null) = SetupArea(name = when (i) { 0 -> "Front lawn"; 1 -> "Back lawn"; else -> "Area ${i + 1}" },

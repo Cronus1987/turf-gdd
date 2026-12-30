@@ -320,6 +320,33 @@ data class WaterEntry(
     val areaM2: Double? = null,
 )
 
+/**
+ * One lawn work job: scalping, dethatching, scarifying, coring or top dressing ([job] is a [com.turfgdd.app.gdd.WorkJob] id).
+ * [done] = false for a planned one. [mm] = height of cut for a scalp, otherwise the depth, 0 = not recorded. The steps of a
+ * renovation share a [group] (0 = a one-off job), and PGR waits [holdDays] after the last one.
+ */
+@Serializable
+data class WorkEntry(
+    val id: Long,
+    val date: String,
+    val job: String,
+    val done: Boolean = false,
+    val mm: Double = 0.0,
+    val zoneId: Long = ALL_ZONES,
+    val notes: String = "",
+    val photos: List<String> = emptyList(),
+    val group: Long = 0,
+    val holdDays: Int = 0,
+    /** The zones when it is for some of them; [zoneId] is then ALL_ZONES. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val zones: List<Long> = emptyList(),
+    /** The area it covered (m²), saved once it is done. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val areaM2: Double? = null,
+)
+
 @Serializable
 data class AppData(
     val version: Int = 1,
@@ -335,6 +362,8 @@ data class AppData(
     val plan: List<PlanItem> = emptyList(),
     /** Jobs moved or removed on the Today card. */
     val marks: List<Mark> = emptyList(),
+    /** Lawn work: renovations and one-off scalping, coring and so on, done and planned. */
+    val works: List<WorkEntry> = emptyList(),
     /** True for the Trends/Logs "All areas" view (never saved). */
     @Transient val allAreas: Boolean = false,
 ) {
@@ -362,7 +391,7 @@ data class AppData(
         val all = zones.map { if (it.id == id) it.copy(removed = true) else it }
         val left = all.filter { !it.removed }
         if (left.isEmpty() || left.size == zoneList().size) return this
-        return stampAreas().copy(zones = all, plan = plan.mapNotNull { com.turfgdd.app.gdd.dropPlanZone(it, id) },
+        return stampAreas().let { d -> d.copy(works = d.works.mapNotNull { if (it.done) it else com.turfgdd.app.gdd.dropWorkZone(it, id) }) }.copy(zones = all, plan = plan.mapNotNull { com.turfgdd.app.gdd.dropPlanZone(it, id) },
             settings = if (settings.selectedZoneId == id) settings.copy(selectedZoneId = left.first().id) else settings)
     }
     fun zoneName(id: Long): String = if (id == ALL_ZONES) "All zones" else zoneList().firstOrNull { it.id == id }?.name
@@ -373,9 +402,11 @@ data class AppData(
     /** The area an input or irrigation log covered: the one saved with it, or today's for logs from before 2.30. */
     fun entryArea(e: InputEntry): Double = e.areaM2?.takeIf { it > 0 } ?: areaFor(e.zoneId)
     fun entryArea(e: WaterEntry): Double = e.areaM2?.takeIf { it > 0 } ?: areaFor(e.zoneId)
+    fun entryArea(w: WorkEntry): Double = w.areaM2?.takeIf { it > 0 } ?: w.zones.ifEmpty { listOf(w.zoneId) }.sumOf { areaFor(it) }
 
     /** Saves today's area with every log that has none, so a change to the zones doesn't change the amounts in old logs. */
-    fun stampAreas(): AppData = copy(inputs = inputs.map { it.copy(areaM2 = entryArea(it)) }, water = water.map { it.copy(areaM2 = entryArea(it)) })
+    fun stampAreas(): AppData = copy(inputs = inputs.map { it.copy(areaM2 = entryArea(it)) }, water = water.map { it.copy(areaM2 = entryArea(it)) },
+        works = works.map { if (it.done) it.copy(areaM2 = entryArea(it)) else it })
 
     /** Changes a zone's area. [past] = the old area was wrong, so the logs are corrected too; otherwise they keep the area they had. */
     fun setZoneArea(id: Long, area: Double, past: Boolean = false): AppData {
@@ -387,7 +418,8 @@ data class AppData(
             zoneId == ALL_ZONES -> maxOf(area, a + area - old.areaM2)
             else -> a
         }
-        val x = if (past) copy(inputs = inputs.map { it.copy(areaM2 = fix(it.zoneId, it.areaM2)) }, water = water.map { it.copy(areaM2 = fix(it.zoneId, it.areaM2)) }) else stampAreas()
+        fun fixWork(w: WorkEntry) = if (w.zones.isEmpty() || (w.areaM2 ?: 0.0) <= 0) fix(w.zoneId, w.areaM2) else if (id in w.zones) maxOf(area, w.areaM2!! + area - old.areaM2) else w.areaM2
+        val x = if (past) copy(works = works.map { it.copy(areaM2 = fixWork(it)) }, inputs = inputs.map { it.copy(areaM2 = fix(it.zoneId, it.areaM2)) }, water = water.map { it.copy(areaM2 = fix(it.zoneId, it.areaM2)) }) else stampAreas()
         return x.copy(zones = x.zones.map { if (it.id == id) it.copy(areaM2 = area) else it })
     }
 
@@ -405,6 +437,7 @@ data class AppData(
             primo = primo.filter { ok(it.zoneId) }, mows = mows.filter { ok(it.zoneId) },
             inputs = inputs.filter { ok(it.zoneId) }, water = water.filter { ok(it.zoneId) },
             plan = plan.filter { if (it.zones.isNotEmpty()) it.zones.any(::ok) else ok(it.zoneId) },
+            works = works.filter { if (it.zones.isNotEmpty()) it.zones.any(::ok) else ok(it.zoneId) },
         )
     }
 }

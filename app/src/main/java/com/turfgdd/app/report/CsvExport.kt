@@ -10,6 +10,9 @@ import com.turfgdd.app.gdd.Src
 import com.turfgdd.app.gdd.nPer100
 import com.turfgdd.app.gdd.productKgPer100
 import com.turfgdd.app.gdd.rateMeasure
+import com.turfgdd.app.gdd.sandM3
+import com.turfgdd.app.gdd.workJob
+import com.turfgdd.app.gdd.zoneIds
 import java.math.BigDecimal
 import java.math.RoundingMode
 
@@ -19,7 +22,7 @@ import java.math.RoundingMode
 data class CsvFile(val id: String, val label: String, val sub: String)
 
 val CSV_FILES = listOf(
-    CsvFile("logs", "Logs", "Every PGR, mowing, input and irrigation entry, one row each"),
+    CsvFile("logs", "Logs", "Every PGR, mowing, input, irrigation and lawn work entry, one row each"),
     CsvFile("weather", "Daily weather and GDD", "Max, min, rain, evaporation, GDD and the 10-year normal"),
     CsvFile("products", "Products", "Your product list with analysis, rate, pack size and price"),
 )
@@ -43,7 +46,7 @@ object Csv {
 
 private val LOG_HEAD = listOf("Date", "Type", "Area", "Area m²", "Product", "Brand", "Category", "Rate", "Rate unit", "Amount used", "Amount unit",
     "N kg/100m²", "Height mm", "Clippings collected", "Water mm", "Days since last PGR", "GDD since last PGR", "Cost $", "Notes", "Catchers")
-private val TYPE_ORDER = mapOf("PGR" to 0, "Input" to 1, "Mowing" to 2, "Irrigation" to 3)
+private val TYPE_ORDER = mapOf("PGR" to 0, "Input" to 1, "Mowing" to 2, "Irrigation" to 3, "Lawn work" to 4)
 
 /** Amount of product used as quantity and unit, in g/mL under 1 kg/L. */
 private fun amount(rate: Double, unit: String, area: Double): Pair<String, String> {
@@ -77,6 +80,11 @@ fun logRows(R: ReportModel, library: List<Product>): List<List<String>> {
     R.water.forEach { w ->
         rows += listOf(w.date, "Irrigation", name(w.zoneId), Csv.n(all.entryArea(w), 1), "", "", "", "", "", "", "", "", "", "",
             Csv.n(w.mm, 1), "", "", "", w.notes, "")
+    }
+    R.works.forEach { w ->
+        val a = all.entryArea(w); val scalp = w.job == "SCALP"; val mm = if (w.mm > 0) Csv.n(w.mm, 1) else ""; val sand = w.job == "TOPDRESS" && w.mm > 0
+        rows += listOf(w.date, "Lawn work", w.zoneIds.joinToString(", ") { name(it) }, Csv.n(a, 1), "", "", workJob(w.job).label, if (scalp) "" else mm, if (scalp || mm.isEmpty()) "" else "mm",
+            if (sand) Csv.n(sandM3(w.mm, a), 2) else "", if (sand) "m³" else "", "", if (scalp) mm else "", "", "", "", "", "", w.notes, "")
     }
     return rows.sortedWith(compareBy({ it[0] }, { TYPE_ORDER[it[1]] ?: 9 }))
 }

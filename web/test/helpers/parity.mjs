@@ -8,7 +8,7 @@ import * as V from '../../js/logview.js';
 import * as C from '../../js/clippings.js';
 import * as S from '../../js/setupplan.js';
 import { clipLogs } from './clipseason.mjs';
-import { climate, weather, lawn, planInputs, stretch } from './lawns.mjs';
+import { climate, weather, lawn, planInputs, addWorks, stretch } from './lawns.mjs';
 
 const dir = process.argv[2];
 if (!dir) throw new Error('Give a folder to write to');
@@ -65,8 +65,14 @@ export function answers(data, wx, today, n) {
   for (const v of [view, E.forZone(data, E.zoneList(data)[0])]) { const t = E.planTotals(v, v.plan || []); p('planN', [f(t.plannedN), t.fertItems, t.withoutN, ...(v.plan || []).map(x => x.id)]); }
   p('need', (data.plan || []).filter(x => x.kind === 'INPUT').map(x => `${x.id}:${f(E.planArea(data, x))}:${E.planNeedText(data, x, E.planZoneIds(x))}`));
   p('zoneGone', data.zones.length ? E.removeZone(data, data.zones[0].id).plan.map(x => `${x.id}:${E.planZoneIds(x).join('+')}`) : []);
+  const works = data.works || [];
+  p('works', E.groupWorks(data, works).map(g => `${g.key}:${g.group}:${g.from}:${g.to}:${g.open}:${g.items.map(x => x.id).join('+')}`));
+  p('workText', works.map(w => `${w.id}:${E.workText(data, w)}`));
+  p('workMm', E.WORK_JOBS.map(j => f(E.workMm(data, j.id, E.targetHeight(data, E.zoneList(data)[0])))));
+  for (const z of E.zoneList(data)) p('holds', E.workHolds(data, today, z.id).map(h => `${h.from}:${h.until}:${h.days}`));
+  if (data.zones.length) p('worksLeft', E.removeZone(data, data.zones[0].id).works.map(w => `${w.id}:${E.planZoneIds(w).join('+')}:${f(w.areaM2)}`));
   const jobs = T.lawnJobs(data, wx, now);
-  const line = j => [j.kind, j.keys.join('+'), j.date, j.title, j.detail, (j.zones || []).join('+'), !!j.moved, !!j.held, j.why || '', j.log ? `${j.log.zoneId}:${j.log.zones.join('+')}:${j.log.entry ? j.log.entry.id : ''}:${j.log.item ? j.log.item.id : ''}` : ''].join('|');
+  const line = j => [j.kind, j.keys.join('+'), j.date, j.title, j.detail, (j.zones || []).join('+'), !!j.moved, !!j.held, j.why || '', j.log ? `${j.log.zoneId}:${j.log.zones.join('+')}:${j.log.entry ? j.log.entry.id : ''}:${j.log.item ? j.log.item.id : ''}` : '', j.group || '', j.lead || ''].join('|');
   for (const j of jobs.today) p('today', line(j));
   for (const j of jobs.next) p('next', line(j));
   p('paused', jobs.paused);
@@ -80,7 +86,7 @@ export function answers(data, wx, today, n) {
   const zs = E.zoneList(data);
   for (const x of data.inputs.slice(0, 4)) p('split', [f(E.reapply(data, x, [zs[0].id]).rate), ...E.inputsFrom(data, x, zs.map(z => z.id)).map(y => `${y.id}:${y.zoneId}:${f(y.rate)}:${f(y.areaM2)}`)]);
   for (const past of [false, true]) { const x = E.setZoneArea(data, zs[0].id, zs[0].areaM2 + 40, past);
-    p('resized', [f(E.totalArea(x)), ...x.inputs.map(y => f(E.entryArea(x, y))), ...x.water.map(y => f(E.entryArea(x, y))), ...E.shedList(x).map(([q, s]) => q.id + f(s.left))]); }
+    p('resized', [f(E.totalArea(x)), ...x.inputs.map(y => f(E.entryArea(x, y))), ...x.water.map(y => f(E.entryArea(x, y))), ...(x.works || []).map(y => f(E.workArea(x, y))), ...E.shedList(x).map(([q, s]) => q.id + f(s.left))]); }
   p('spray', E.sprayWindows(wx, data.settings, 7, `${today}T12:00`).map(x => x.date + x.morning + x.light.id + x.passed));
   out.push(...setupLines(data, today, n));
   if (n < 5) out.push(...setupLines({ ...E.emptyData(), mows: data.mows, settings: { ...E.DEFAULT_SETTINGS, mowHeightMm: 18 } }, today, n));
@@ -111,6 +117,7 @@ for (let n = 0; n < N; n++) {
   if (n % 3 === 1 && data.zones.length) Object.assign(data, E.setZoneArea(data, E.zoneList(data)[0].id, 90, n % 2 === 0)); // logs made before the zone changed size
   if (n >= 52) stretch(data, wx, today); // more lawns than usual: odd ones too
   if (n % 2) planInputs(data, today);
+  if (n % 5 !== 4) addWorks(data, today);
   addMarks(data, wx, today, n);
   const name = String(n).padStart(String(N - 1).length, '0');
   fs.writeFileSync(`${dir}/${name}.json`, JSON.stringify({ today, data, wx }));

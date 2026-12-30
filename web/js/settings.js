@@ -196,7 +196,7 @@ function LocationCard({ s, onLocationChanged }) {
 
 /** What a restore does, with how many logs made since the backup would go. */
 export function restoreText(now, backup, synced) {
-  const lost = ['primo', 'mows', 'inputs', 'water'].reduce((n, k) => { const ids = new Set((backup[k] || []).map(e => e.id)); return n + (now[k] || []).filter(e => !ids.has(e.id)).length; }, 0);
+  const lost = ['primo', 'mows', 'inputs', 'water', 'works'].reduce((n, k) => { const ids = new Set((backup[k] || []).map(e => e.id)); return n + (now[k] || []).filter(e => !ids.has(e.id)).length; }, 0);
   return `This replaces all current logs and settings with the backup.${lost ? ` ${lost} ${lost === 1 ? "log that isn't" : "logs that aren't"} in the backup will be deleted.` : ''}${synced ? ' The change syncs to your account and your other devices.' : ''}`;
 }
 const zoneGrassLabel = (z, lawn) => (!z.modelPreset ? `Lawn default (${presetOf(lawn.modelPreset).short})`

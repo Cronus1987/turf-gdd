@@ -79,7 +79,7 @@ object Clip {
         val e = engine.forSettings(data.settings); val s = data.settings; val area = s.lawnAreaM2
         if (!e.hasWeather || !(area > 0)) return null
         val apps = data.primo.map { LocalDate.parse(it.date) }.distinct().sorted()
-        val all = data.mows.map { it to LocalDate.parse(it.date) }.filter { !it.second.isAfter(e.today) }.sortedWith(compareBy({ it.second }, { it.first.id }))
+        val all = (data.mows + data.scalps()).map { it to LocalDate.parse(it.date) }.filter { !it.second.isAfter(e.today) }.sortedWith(compareBy({ it.second }, { it.first.id }))
         val from = apps.getOrNull(max(0, apps.size - LOOKBACK - 1))
         val mows = all.zipWithNext().mapNotNull { (p, cur) ->
             val (prev, prevDate) = p; val (m, date) = cur
