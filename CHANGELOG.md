@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.40
+**Sign in** and **Create account** can always be tapped, on the web app and the phone app. If something is missing, the box turns red and says what to fix, such as "Choose a password with at least 6 characters." Before, the buttons stayed grey without saying why.
+
+There is nothing to paste into Supabase.
+
 ## 2.39
 **Lawn work**: track scalping, dethatching, scarifying, coring and top dressing.
 - Tap **Lawn work** on Home, in Logs > Lawn work, or on a day in Logs > Calendar. Pick **One-off job** for one of them, or **Renovation** for several together.

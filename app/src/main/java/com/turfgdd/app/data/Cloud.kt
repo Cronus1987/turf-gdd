@@ -510,3 +510,22 @@ object Cloud {
     private fun normaliseTs(ts: String): String = runCatching { java.time.OffsetDateTime.parse(ts).toInstant().toString() }
         .getOrDefault("1970-01-01T00:00:00Z")
 }
+
+/** What to fix in each box of the sign-in card; null for a box that is fine. */
+data class SignInProblems(val email: String?, val password: String?)
+
+/** What to fix before signing in or creating an account, or null when it can go ahead. Same as signInProblems in web/js/ui.js. */
+fun signInProblems(email: String, password: String, create: Boolean): SignInProblems? {
+    val e = email.trim()
+    val badEmail = when {
+        e.isEmpty() -> "Enter your email address."
+        !Regex("[^\\s@]+@[^\\s@]+").matches(e) -> "Check the email address. It should look like name@example.com."
+        else -> null
+    }
+    val badPassword = when {
+        password.isEmpty() -> if (create) "Choose a password with at least 6 characters." else "Enter your password."
+        password.length < 6 -> "The password needs at least 6 characters."
+        else -> null
+    }
+    return if (badEmail == null && badPassword == null) null else SignInProblems(badEmail, badPassword)
+}

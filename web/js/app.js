@@ -1,4 +1,4 @@
-import { html, useState, useEffect, Icon, Toaster, PhotoViewer, TextField, toast } from './ui.js';
+import { html, useState, useEffect, Icon, Toaster, PhotoViewer, TextField, signInProblems, toast } from './ui.js';
 import { render } from '../vendor/preact-htm.mjs';
 import { state, subscribe, init, update, refreshWeather, today } from './store.js';
 import { loadLibraryCache } from './library.js';
@@ -35,6 +35,7 @@ function Login() {
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
+  const [tried, setTried] = useState(null); // 'in' or 'up': the button tapped with something missing
   const [msg, setMsg] = useState(state.authMessage ? { err: true, text: state.authMessage } : null);
   const run = async f => {
     setBusy(true); setMsg(null);
@@ -45,6 +46,15 @@ function Login() {
     if (create) { const live = await signUp(email.trim(), pw); if (!live) setMsg({ text: 'Check your email and tap the confirmation link, then sign in here.' }); }
     else await signIn(email.trim(), pw);
   });
+  // The buttons always work: with something missing they say what, and put the cursor in that box.
+  const tap = (e, create) => {
+    const p = signInProblems(email, pw, create);
+    setTried(p ? (create ? 'up' : 'in') : null);
+    if (!p) return go(create);
+    setMsg(null);
+    e.currentTarget.closest('.col').querySelector(`input[type=${p.email ? 'email' : 'password'}]`).focus();
+  };
+  const missing = (tried && signInProblems(email, pw, tried === 'up')) || {};
   const reset = () => run(async () => {
     await sendPasswordReset(email.trim());
     setMsg({ text: 'If that email has an account, a reset link is on its way. Open it on this device to choose a new password.' });
@@ -63,11 +73,11 @@ function Login() {
       <button class="btn text block" onClick=${() => { setForgot(false); setMsg(null); }}>Back to sign in</button>
     </div>` : html`
     <div class="col mt2">
-      <${TextField} label="Email" type="email" value=${email} onInput=${setEmail} />
-      <${TextField} label="Password" type="password" value=${pw} onInput=${setPw} supporting="At least 6 characters" />
+      <${TextField} label="Email" type="email" value=${email} onInput=${setEmail} error=${missing.email} />
+      <${TextField} label="Password" type="password" value=${pw} onInput=${setPw} error=${missing.password} supporting="At least 6 characters" />
       ${note}
-      <button class="btn block" disabled=${busy || !email || pw.length < 6} onClick=${() => go(false)}>Sign in</button>
-      <button class="btn outline block" disabled=${busy || !email || pw.length < 6} onClick=${() => go(true)}>Create account</button>
+      <button class="btn block" disabled=${busy} onClick=${e => tap(e, false)}>Sign in</button>
+      <button class="btn outline block" disabled=${busy} onClick=${e => tap(e, true)}>Create account</button>
       <button class="btn text block" onClick=${() => { setForgot(true); setMsg(null); }}>Forgot password?</button>
     </div>`}
   </div>`;

@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.turfgdd.app.data.Cloud
 import com.turfgdd.app.data.CloudConfig
 import com.turfgdd.app.data.Repo
+import com.turfgdd.app.data.signInProblems
 import kotlinx.coroutines.launch
 
 /** Sign in / sync status for sharing data with the iPad web app. */
@@ -71,35 +72,48 @@ fun CloudCard() {
             var pw by remember { mutableStateOf("") }
             var working by remember { mutableStateOf(false) }
             var msg by remember { mutableStateOf<String?>(null) }
+            var tried by remember { mutableStateOf<Boolean?>(null) } // tapped with something missing: true = Create account, false = Sign in
+            val missing = tried?.let { signInProblems(email, pw, it) }
+            // The buttons always work: with something missing they say what.
+            fun ready(create: Boolean): Boolean {
+                val ok = signInProblems(email, pw, create) == null
+                tried = if (ok) null else create
+                msg = null
+                return ok
+            }
             Text("Sign in to share your logs with Turf Pilot on your iPad. Your existing logs upload the first time you sign in.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                isError = missing?.email != null, supportingText = missing?.email?.let { { Text(it) } })
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(pw, { pw = it }, label = { Text("Password") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                supportingText = { Text("At least 6 characters") })
+                isError = missing?.password != null, supportingText = { Text(missing?.password ?: "At least 6 characters") })
             msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             Spacer(Modifier.height(8.dp))
-            val ok = !working && email.isNotBlank() && pw.length >= 6
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = ok, onClick = {
-                    working = true; msg = null
-                    scope.launch {
-                        Cloud.signIn(email.trim(), pw)
-                            .onSuccess { Toast.makeText(ctx, "Signed in. Syncing your logs…", Toast.LENGTH_SHORT).show() }
-                            .onFailure { msg = it.message }
-                        working = false
+                Button(enabled = !working, onClick = {
+                    if (ready(create = false)) {
+                        working = true
+                        scope.launch {
+                            Cloud.signIn(email.trim(), pw)
+                                .onSuccess { Toast.makeText(ctx, "Signed in. Syncing your logs…", Toast.LENGTH_SHORT).show() }
+                                .onFailure { msg = it.message }
+                            working = false
+                        }
                     }
                 }) { Text("Sign in") }
-                OutlinedButton(enabled = ok, onClick = {
-                    working = true; msg = null
-                    scope.launch {
-                        Cloud.signUp(email.trim(), pw)
-                            .onSuccess { live -> if (!live) msg = "Check your email and tap the confirmation link, then sign in here." }
-                            .onFailure { msg = it.message }
-                        working = false
+                OutlinedButton(enabled = !working, onClick = {
+                    if (ready(create = true)) {
+                        working = true
+                        scope.launch {
+                            Cloud.signUp(email.trim(), pw)
+                                .onSuccess { live -> if (!live) msg = "Check your email and tap the confirmation link, then sign in here." }
+                                .onFailure { msg = it.message }
+                            working = false
+                        }
                     }
                 }) { Text("Create account") }
             }
