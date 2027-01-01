@@ -19,6 +19,9 @@ Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`),
 ## Getting started guide
 New users: **[turf-pilot.turfpilot.workers.dev/guide](https://turf-pilot.turfpilot.workers.dev/guide)**. It opens without signing in, so the link can go in a message or a bio. The page is `web/guide.html`, with its pictures and a PDF copy in `web/guide-files/`. To update the PDF, print the page to A4. `web/test/guide.test.mjs` fails if a button the guide names is renamed in the app.
 
+## User guide
+How to use every part of the app after signing in, including what each report tells you: **[turf-pilot.turfpilot.workers.dev/how-to](https://turf-pilot.turfpilot.workers.dev/how-to)**. The page is `web/how-to.html`, with its pictures, sample reports and a PDF copy in `web/how-to-files/`. The pictures show a made-up lawn, so keep real account data out of them. To update the PDF, print the page to A4. `web/test/how-to.test.mjs` fails if a report section or a button the guide names changes in the app.
+
 ## Computer screens and layouts
 The web app also runs in a browser on a computer. It picks a layout from the width of the window, and changes as you resize it:
 
