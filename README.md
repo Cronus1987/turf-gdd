@@ -16,6 +16,9 @@ Turf Pilot also runs on the iPad as a web app saved to the Home Screen (`web/`),
 
 **Account:** Forgot password (on the sign-in screen), change password, change email and delete account (Settings > Account & sync), on both the phone and the iPad. Reset and email-change links open the web app.
 
+## Getting started guide
+New users: **[turf-pilot.turfpilot.workers.dev/guide](https://turf-pilot.turfpilot.workers.dev/guide)**. It opens without signing in, so the link can go in a message or a bio. The page is `web/guide.html`, with its pictures and a PDF copy in `web/guide-files/`. To update the PDF, print the page to A4. `web/test/guide.test.mjs` fails if a button the guide names is renamed in the app.
+
 ## Computer screens and layouts
 The web app also runs in a browser on a computer. It picks a layout from the width of the window, and changes as you resize it:
 
