@@ -8,7 +8,7 @@ const page = read('guide.html');
 test('every file and jump link on the guide exists', () => {
   for (const [, u] of page.matchAll(/(?:src|href)="([^"]+)"/g)) {
     if (u.startsWith('#')) assert.ok(page.includes(`id="${u.slice(1)}"`), `${u} goes nowhere`);
-    else if (!/^https:|^\/$/.test(u)) assert.ok(fs.existsSync(new URL(u, root)), `${u} is missing`);
+    else if (!/^https:|^\/$|^\/how-to$/.test(u)) assert.ok(fs.existsSync(new URL(u, root)), `${u} is missing`);
   }
 });
 

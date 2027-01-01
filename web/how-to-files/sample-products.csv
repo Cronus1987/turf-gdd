@@ -1,0 +1,8 @@
+﻿Brand,Product,Category,Form,NPK / analysis,Rate,Rate unit,Pack size,Pack unit,Price $,Price per kg or L $,Notes
+Example Turf,Green Foliar 12-0-5,Fertiliser (liquid / foliar),Liquid,12-0-5,300,mL/100 m²,5,L,55,11,
+Example Turf,PGR 120 g/L,Other,Liquid,,40,mL/100 m²,1,L,180,180,
+Example Turf,Pre-emergent granules,Pre-emergent herbicide,Granular,,10,g/m²,10,kg,95,9.5,
+Example Turf,Slow Release 24-2-8,Fertiliser (granular),Granular,24-2-8,20,g/m²,20,kg,79,3.95,
+Sample Lawn Co,Liquid Iron,Iron,Liquid,6% Fe,200,mL/100 m²,5,L,42,8.4,
+Sample Lawn Co,Seaweed tonic,Seaweed / biostimulant,Liquid,,200,mL/100 m²,5,L,30,6,
+Sample Lawn Co,Soil Wetter,Wetting agent,Liquid,,300,mL/100 m²,5,L,60,12,

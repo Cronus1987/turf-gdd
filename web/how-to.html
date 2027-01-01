@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Turf Pilot user guide</title>
+  <meta name="description" content="How to use every part of Turf Pilot, with pictures, and what each report tells you." />
+  <meta property="og:title" content="Turf Pilot user guide" />
+  <meta property="og:description" content="How to use every part of Turf Pilot, with pictures, and what each report tells you." />
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="https://turf-pilot.turfpilot.workers.dev/how-to" />
+  <meta property="og:image" content="https://turf-pilot.turfpilot.workers.dev/icons/icon-512.png" />
+  <!-- With the app's manifest, adding this page to the Home Screen by mistake saves the app, not the guide. -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-title" content="Turf Pilot" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <style>
+  :root { --bg: #f7fbf1; --card: #ebefe6; --text: #191d17; --muted: #42493f; --line: #c2c9bd; --green: #2e6b30; --on: #fff; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #11140f; --card: #1d211b; --text: #e1e4da; --muted: #c2c9bd; --line: #42493f; --green: #9cd595; --on: #00390a; } }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { margin: 0 auto; max-width: 720px; padding: 24px max(18px, env(safe-area-inset-right)) 64px max(18px, env(safe-area-inset-left)); background: var(--bg); color: var(--text); font: 17px/1.55 -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif; overflow-wrap: break-word; }
+  header img { width: 72px; height: 72px; border-radius: 16px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 14px 0 8px; }
+  h2 { font-size: 25px; line-height: 1.25; margin: 52px 0 10px; padding-top: 20px; border-top: 1px solid var(--line); }
+  h3 { font-size: 19px; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  a { color: var(--green); }
+  ol, ul { padding-left: 1.5em; } li { margin: 8px 0; } li p { margin: 0; }
+  .pick { display: grid; gap: 10px; margin: 20px 0; }
+  .pick a { display: block; padding: 15px 18px; border-radius: 16px; background: var(--green); color: var(--on); font-weight: 600; text-decoration: none; }
+  .pick a.light { background: var(--card); color: var(--text); }
+  .note { background: var(--card); border-radius: 16px; padding: 14px 18px; font-size: 16px; }
+  .shots { display: flex; gap: 12px; margin: 20px 0; } .shots img { flex: 1 1 0; min-width: 0; width: 50%; height: auto; border: 1px solid var(--line); border-radius: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 16px; margin: 14px 0; } th { text-align: left; color: var(--muted); font-size: 14px; }
+  th, td { padding: 10px 10px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; } td:first-child { width: 36%; font-weight: 600; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 15px; }
+  h2, h3, h4 { scroll-margin-top: 12px; }
+  h4 { font-size: 17px; margin: 26px 0 4px; }
+  .toc { columns: 2; padding-left: 1.4em; } .toc li { break-inside: avoid; }
+  .shots { align-items: flex-start; } figure { margin: 0; } .shots figure { flex: 1 1 0; min-width: 0; }
+  .shots img { width: 100%; } .shots.one figure { flex: 0 1 380px; }
+  figcaption { margin-top: 6px; color: var(--muted); font-size: 14px; line-height: 1.35; }
+  .full, .report { margin: 16px 0; } .full img, .report img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
+  .report { max-width: 380px; } .paper img { background: #fff; }
+  summary { min-height: 44px; line-height: 44px; cursor: pointer; color: var(--green); font-weight: 600; }
+  .top { margin: 36px 0 -36px; font-size: 15px; }
+  @media (max-width: 480px) { .toc { columns: 1; } }
+  @media print { :root { --bg: #fff; --card: #f1f4ec; --text: #191d17; --muted: #42493f; --line: #c2c9bd; --green: #2e6b30; } body { max-width: none; padding: 0; font-size: 10.5pt; } .screen, .pick { display: none !important; }
+    h2 { break-before: page; margin-top: 0; padding-top: 0; border: 0; } h2, h3, h4 { break-after: avoid; } figure, .shots, tr, li, .note { break-inside: avoid; } p { orphans: 3; widows: 3; }
+    .shots { justify-content: flex-start; } .shots figure { flex: 0 1 215px; } .shots.one figure { flex: 0 1 260px; } .shots img { max-height: 12cm; object-fit: contain; object-position: left top; width: auto; max-width: 100%; }
+    .full { max-width: 15cm; } .report { max-width: 8cm; } table { font-size: 10pt; } th, td { padding: 6px 8px 6px 0; } }
+  .shots a, .full a, .report > a { display: block; }
+  </style>
+</head>
+<body>
+<header>
+  <img src="icons/icon-192.png" alt="" />
+  <h1>Turf Pilot user guide</h1>
+  <p>How to use every part of the app once you're signed in and your lawn is set up. It covers the Android app and the iPhone, iPad and computer version, which work the same unless this guide says otherwise.</p>
+  <p>Not set up yet? Start with <a href="/guide">Getting started with Turf Pilot</a>.</p>
+</header>
+<p class="note"><strong>Short on time?</strong> Read the <a href="#today">Today card</a> each morning, tap <strong>Log it</strong> or <strong>Done</strong> when you finish a job, and log anything else you do. The rest builds on that.</p>
+<nav aria-labelledby="contents"><h3 id="contents">Contents</h3><ol class="toc"><li><a href="#around">Find your way around</a></li><li><a href="#home">Home</a></li><li><a href="#record">Record what you do</a></li><li><a href="#trends">Trends</a></li><li><a href="#logs">Logs</a></li><li><a href="#reports">Reports</a></li><li><a href="#reminders">Reminders and the Android widget</a></li><li><a href="#settings">Settings</a></li><li><a href="#help">If something looks wrong</a></li></ol></nav>
+<p class="screen"><a href="how-to-files/turf-pilot-user-guide.pdf">Save this guide as a PDF</a></p>
+<p>The pictures show a made-up lawn and products. Don't use their rates on your own lawn. <span class="screen">Tap a picture to see it bigger.</span></p>
+<main>
+<h2 id="around">1. Find your way around</h2>
+<p>Turf Pilot has four screens. The buttons are along the bottom on a phone, and down the left side on a wide screen.</p>
+<table><thead><tr><th>Screen</th><th>What it's for</th></tr></thead><tbody>
+<tr><td>Home</td><td>What to do today, how the lawn is going, and the weather</td></tr>
+<tr><td>Trends</td><td>Charts of what's ahead and what has happened</td></tr>
+<tr><td>Logs</td><td>Everything you've recorded, plus a calendar, a 12-month planner and your products</td></tr>
+<tr><td>Settings</td><td>Your account, location, zones, reminders and backup</td></tr></tbody></table>
+<h3>Things that work the same everywhere</h3>
+<ul>
+<li><strong>Refresh</strong> (the circling arrows, top right) downloads the latest weather. The app also does it by itself when you open it.</li>
+<li><strong>Report</strong> (the page icon, top right on Trends and Logs) makes a PDF or spreadsheet. See <a href="#reports">Reports</a>.</li>
+<li><strong>Cards fold.</strong> Tap a card's heading to close or open it. A closed card keeps a one-line summary. Stress watch, Disease risk and Rain radar start closed on most screens.</li>
+<li><strong>Zones</strong> are parts of your lawn, such as Front and Back. On Home, tap a zone's name under the PGR rings to switch to it. On Trends and Logs, use the drop-down under the heading, which starts on <strong>All areas</strong>.</li>
+<li><strong>Undo</strong> appears at the bottom for a moment after you delete a log or move a job.</li>
+</ul>
+<div class="shots"><figure><a href="how-to-files/home.webp"><img src="how-to-files/home.webp" alt="The Home screen on a phone" width="780" height="1688" loading="lazy" /></a><figcaption>The Home screen on a phone</figcaption></figure><figure><a href="how-to-files/today.webp"><img src="how-to-files/today.webp" alt="The full Today card" width="756" height="2107" loading="lazy" /></a><figcaption>The full Today card</figcaption></figure></div>
+<h3>On an iPad or computer</h3>
+<p>The same features spread out into columns when there's room. In Logs, tap an entry on the left to see it in full on the right, with <strong>Edit</strong> and <strong>Delete</strong>.</p>
+<figure class="full"><a href="how-to-files/ipad-home.webp"><img src="how-to-files/ipad-home.webp" alt="Home on an iPad held sideways" width="1400" height="973" loading="lazy" /></a><figcaption>Home on an iPad held sideways</figcaption></figure>
+<h3>Words you'll see</h3>
+<table class="wide1"><tbody>
+<tr><td>GDD</td><td>Growing degree days. Each day's warmth above a base temperature, added up. It tracks how much the grass has grown better than counting days.</td></tr>
+<tr><td>PGR</td><td>Plant growth regulator, a spray that slows leaf growth. If you don't use one, ignore the PGR parts. The rest of the app works without it.</td></tr>
+<tr><td>Growth potential</td><td>How close the weather is to ideal for your grass, from 0 to 100%.</td></tr>
+<tr><td>ET0</td><td>Evaporation from a reference lawn, in mm. It's how fast the weather is drying things out.</td></tr>
+<tr><td>Input</td><td>Any product you put on: fertiliser, iron, wetting agent, weedkiller and so on.</td></tr>
+<tr><td>Delta T</td><td>A measure of how fast spray droplets dry in the air. Between 2 and 8 is best.</td></tr></tbody></table>
+
+<p class="top screen"><a href="#contents">Back to contents</a></p>
+<h2 id="home">2. Home</h2>
+<h3 id="today">Today card: your job list</h3>
+<p>This is the part to read each day. <strong>Do today</strong> lists jobs for every zone, and <strong>Next 7 days</strong> shows what's coming. A job due in hot, frosty or poor spraying weather moves to the first clear day, and the card says why.</p>
+<table><thead><tr><th>Button</th><th>What happens</th></tr></thead><tbody>
+<tr><td>Log it</td><td>Opens the log with the product, rate and zones filled in. Check it and tap <strong>Save</strong>.</td></tr>
+<tr><td>Done</td><td>On a watering job. Records the amount shown, in one tap.</td></tr>
+<tr><td>Reschedule</td><td>Suggests days with the forecast for each, or lets you pick a date.</td></tr>
+<tr><td>Bin</td><td>Skips the job this time. It comes back when it's next due.</td></tr>
+<tr><td>Why?</td><td>On a disease warning. Shows the weather behind it.</td></tr>
+<tr><td>Plan input</td><td>Puts a product on the calendar for a day you choose. See <a href="#plan">Plan input</a>.</td></tr>
+<tr><td>All reminders</td><td>Opens Logs &gt; Inputs, where you can dismiss or restore reminders.</td></tr></tbody></table>
+<p>When jobs fall on the same day, the card gives the order. For example, it says to put granular fertiliser out before you water so it washes in, and to leave 6 hours between mowing and PGR.</p>
+<div class="shots"><figure><a href="how-to-files/reschedule.webp"><img src="how-to-files/reschedule.webp" alt="Reschedule suggests days and says why" width="780" height="1688" loading="lazy" /></a><figcaption>Reschedule suggests days and says why</figcaption></figure><figure><a href="how-to-files/pgr.webp"><img src="how-to-files/pgr.webp" alt="The PGR card with two zones" width="756" height="481" loading="lazy" /></a><figcaption>The PGR card with two zones</figcaption></figure></div>
+<h3 id="pgr">PGR card: when to spray again</h3>
+<p>The ring fills as GDD build up since your last PGR spray. A full ring means it's time to reapply. With more than one zone, each has its own coloured ring.</p>
+<table><thead><tr><th>Status</th><th>What it means</th></tr></thead><tbody>
+<tr><td>Taking effect</td><td>Recently sprayed. Control is building.</td></tr>
+<tr><td>Peak suppression</td><td>The spray is at or near its strongest.</td></tr>
+<tr><td>Reapply soon</td><td>Close to the end. Get ready for the next one.</td></tr>
+<tr><td>Reapply now</td><td>You've reached the interval.</td></tr>
+<tr><td>Overdue: rebound risk</td><td>Well past it. Grass can grow faster than normal as the spray wears off.</td></tr>
+<tr><td>Paused: not growing</td><td>It's too cold for growth, so reminders stop until it warms up.</td></tr></tbody></table>
+<h3 id="tiles">Today's numbers</h3>
+<ul>
+<li><strong>Today's min / max:</strong> the forecast low and high, and the GDD expected today.</li>
+<li><strong>Soil temp 6 cm:</strong> under 10°C is too cool for growth, 10 to 18°C is slow, and above that the grass is active.</li>
+<li><strong>Growth potential (7 d):</strong> the last week's average. Under 10% is dormant, and 85% or more is ideal.</li>
+<li><strong>Watering:</strong> the next watering, with a dot for each of the next 7 days. A filled dot is a watering day and a blue ring is rain.</li>
+</ul>
+<div class="shots"><figure><a href="how-to-files/tiles.webp"><img src="how-to-files/tiles.webp" alt="Today's numbers" width="756" height="633" loading="lazy" /></a><figcaption>Today's numbers</figcaption></figure><figure><a href="how-to-files/water-plan.webp"><img src="how-to-files/water-plan.webp" alt="The watering plan" width="780" height="1688" loading="lazy" /></a><figcaption>The watering plan</figcaption></figure></div>
+<h3 id="watering">Watering plan</h3>
+<p>Tap the <strong>Watering</strong> tile for the next 14 days. The app keeps a running balance for each zone. Hot, dry weather takes water out, and rain and the watering you log put it back. When the soil is about half empty, it tells you how many mm to put on.</p>
+<ul>
+<li><strong>Soil</strong> is how full the root zone is each morning.</li>
+<li><strong>Wait for rain</strong> means rain is due that should do the job for you.</li>
+<li>Minutes show only if you've entered a sprinkler rate for the zone.</li>
+</ul>
+<p>It relies on your logs, so tap <strong>Done</strong> or <strong>Log water</strong> each time you water. Set the soil type, sprinkler rate and allowed days in <strong>Settings &gt; Lawn zones</strong>.</p>
+<h3 id="spray">Spray conditions</h3>
+<p>A traffic light for spraying liquids, morning and evening, for the next 7 days.</p>
+<ul>
+<li><strong>Good (green):</strong> go ahead.</li>
+<li><strong>Marginal (amber):</strong> OK with care. Use coarse nozzles and low pressure.</li>
+<li><strong>Poor (red):</strong> hold off.</li>
+</ul>
+<p>It looks at wind, gusts, Delta T, rain during and up to 3 hours after, and heat. Tap any window to see each hour and the reason. Near-calm air can be amber too, because fine spray can hang and drift.</p>
+<div class="shots"><figure><a href="how-to-files/spray.webp"><img src="how-to-files/spray.webp" alt="Spray conditions for the week" width="756" height="1157" loading="lazy" /></a><figcaption>Spray conditions for the week</figcaption></figure><figure><a href="how-to-files/spray-detail.webp"><img src="how-to-files/spray-detail.webp" alt="Tap a window for the reason" width="780" height="1688" loading="lazy" /></a><figcaption>Tap a window for the reason</figcaption></figure></div>
+<h3 id="stress">Stress watch</h3>
+<p>Lists hot and frosty days and what to hold off on. The warning covers the day you apply and the 2 days after. You'll see the same warning if you log a product for one of those days, but you can still save.</p>
+<p>The limits start at 30°C for herbicide, 35°C for PGR, liquid fertiliser and iron, 38°C for granular fertiliser, and 2°C for frost. Zones with a cool-season grass hold 4°C sooner. Change them in <strong>Settings &gt; Heat and frost stress</strong>.</p>
+<h3 id="disease">Disease risk</h3>
+<p>Rates lawn diseases Low, Moderate or High for today and the next 5 days, from humidity and temperature. Tap a disease to see what it looks like, why the risk is up and what to do. It's a weather guide, so look at the grass and confirm the disease before you treat it.</p>
+<div class="shots"><figure><a href="how-to-files/stress.webp"><img src="how-to-files/stress.webp" alt="Stress watch" width="756" height="739" loading="lazy" /></a><figcaption>Stress watch</figcaption></figure><figure><a href="how-to-files/disease-detail.webp"><img src="how-to-files/disease-detail.webp" alt="What to do about dollar spot" width="780" height="2000" loading="lazy" /></a><figcaption>What to do about dollar spot</figcaption></figure></div>
+<h3 id="forecast">14-day forecast</h3>
+<p>Swipe sideways for later days. As well as the weather, each day has its GDD, two spray dots (morning and evening), and a sun or snowflake on a stress day.</p>
+<h3 id="nitrogen">Nitrogen this season</h3>
+<p>Shows the nitrogen you've put on against your yearly target. The amber marker is where you'd expect to be by now. <strong>Behind pace</strong> means there's room to feed, and <strong>Ahead of pace</strong> means ease off. Only products with an NPK number count.</p>
+<div class="shots"><figure><a href="how-to-files/forecast.webp"><img src="how-to-files/forecast.webp" alt="14-day forecast" width="756" height="830" loading="lazy" /></a><figcaption>14-day forecast</figcaption></figure><figure><a href="how-to-files/nitrogen.webp"><img src="how-to-files/nitrogen.webp" alt="Nitrogen this season" width="756" height="463" loading="lazy" /></a><figcaption>Nitrogen this season</figcaption></figure></div>
+<h3 id="seasonal">Seasonal timing</h3>
+<p>In spring and autumn a card appears with the soil temperature and what it means. In spring it says when to put down pre-emergent for summer grass. In autumn it covers winter grass and spring dead spot.</p>
+<h3 id="radar">Rain radar</h3>
+<p>Open the card for a live map centred on your location. Press play for the last few hours, or tap the corners icon for full screen.</p>
+<div class="shots one"><figure><a href="how-to-files/radar.webp"><img src="how-to-files/radar.webp" alt="Live rain radar from Windy, on Android" width="780" height="883" loading="lazy" /></a><figcaption>Live rain radar from Windy, on Android</figcaption></figure></div>
+
+<p class="top screen"><a href="#contents">Back to contents</a></p>
+<h2 id="record">3. Record what you do</h2>
+<p>Turf Pilot works out your next jobs from what you log. The buttons are on Home, and each tab in Logs has its own button for adding an entry.</p>
+<div class="shots one"><figure><a href="how-to-files/quick.webp"><img src="how-to-files/quick.webp" alt="The log buttons on Home" width="756" height="168" loading="lazy" /></a><figcaption>The log buttons on Home</figcaption></figure></div>
+<p>Every log has a date, a zone, notes and photos. You can log something from an earlier day by changing the date. Choose <strong>All zones</strong> if you did the whole lawn.</p>
+<h3 id="logmow">Log mow</h3>
+<ol>
+<li>Tap <strong>Log mow</strong> and check the date and zone.</li>
+<li>Enter the height of cut. The suggested height for your grass is underneath.</li>
+<li>Leave <strong>Clippings collected</strong> on if you used a catcher.</li>
+<li>Tap how full the catcher was, if you know. This feeds the <a href="#clippings">clippings chart</a>.</li>
+<li>Tap <strong>Save</strong>.</li>
+</ol>
+<p>The next mow date comes from the one-third rule: cut before the grass reaches one and a half times the height you last cut it to.</p>
+<h3 id="logpgr">Log PGR</h3>
+<p>Enter the rate in mL per 100 m² and check the area. The green box shows how much product to measure out, and the cost if you've set a price. Saving it restarts the ring for that zone. Use the rate on your product's label.</p>
+<div class="shots"><figure><a href="how-to-files/log-mow.webp"><img src="how-to-files/log-mow.webp" alt="Log mow" width="780" height="1920" loading="lazy" /></a><figcaption>Log mow</figcaption></figure><figure><a href="how-to-files/log-pgr.webp"><img src="how-to-files/log-pgr.webp" alt="Log PGR, with a heat warning" width="780" height="1920" loading="lazy" /></a><figcaption>Log PGR, with a heat warning</figcaption></figure></div>
+<h3 id="loginput">Log input</h3>
+<p>Use this for fertiliser, iron, seaweed, wetting agent, weedkiller, fungicide and soil products.</p>
+<ol>
+<li>Tap <strong>Log input</strong> and search for the product. Picking one fills in the rest. If it isn't there, type the details and turn on <strong>Save to my products</strong>.</li>
+<li>Check the zone and rate. <strong>Product needed</strong> shows how much each zone takes and the total.</li>
+<li>Choose a <strong>Reminder to reapply</strong>, then <strong>Save</strong>.</li>
+</ol>
+<table><thead><tr><th>Reminder</th><th>When it's due</th></tr></thead><tbody>
+<tr><td>None</td><td>Never</td></tr>
+<tr><td>Manual</td><td>After the number of days you enter</td></tr>
+<tr><td>Auto</td><td>Worked out for the type of product. Feeds and iron come due sooner in warm weather and later in cool weather.</td></tr></tbody></table>
+<details><summary>How long Auto waits for each type</summary>
+<table><thead><tr><th>Type</th><th>Due after</th></tr></thead><tbody>
+<tr><td>Granular fertiliser</td><td>600 GDD, or 70 days at most</td></tr><tr><td>Liquid fertiliser</td><td>200 GDD, or 35 days</td></tr><tr><td>Iron</td><td>150 GDD, or 28 days</td></tr><tr><td>Seaweed / biostimulant</td><td>200 GDD, or 28 days</td></tr><tr><td>Wetting agent</td><td>30 days</td></tr><tr><td>Pre-emergent</td><td>90 days</td></tr><tr><td>Post-emergent</td><td>42 days</td></tr><tr><td>Fungicide / insecticide</td><td>28 days</td></tr><tr><td>Soil amendment</td><td>180 days</td></tr><tr><td>Topdressing</td><td>120 days</td></tr></tbody></table></details>
+<h3 id="logwater">Log water</h3>
+<p>Enter how many mm you put on. To measure it, put a few tuna cans out while the sprinkler runs and check the depth. Don't log rain, because it's added for you.</p>
+<div class="shots"><figure><a href="how-to-files/log-input.webp"><img src="how-to-files/log-input.webp" alt="Log input with the amount for each zone" width="780" height="3120" loading="lazy" /></a><figcaption>Log input with the amount for each zone</figcaption></figure><figure><a href="how-to-files/log-water.webp"><img src="how-to-files/log-water.webp" alt="Log water" width="780" height="1688" loading="lazy" /></a><figcaption>Log water</figcaption></figure></div>
+<h3 id="work">Lawn work</h3>
+<p>For scalping, dethatching, scarifying, coring and top dressing. Pick one of two forms:</p>
+<ul>
+<li><strong>One-off job:</strong> a single job, such as coring the back lawn.</li>
+<li><strong>Renovation:</strong> several jobs together, listed in the usual order. Tick the steps you want, then tap one to set its depth and day.</li>
+</ul>
+<p>Top dressing works out how much sand to order, and warns you above 10 mm. Scalping counts as a mow. After a renovation, PGR waits 14 days so the grass can grow back, and you can change that on the form.</p>
+<p>Choose a later date to plan the work. It goes on the calendar straight away and on the Today card from 7 days before.</p>
+<h3 id="plan">Plan input</h3>
+<p>To put a product on the calendar for a particular day, tap <strong>Plan input</strong> on the Today card, or on a day in the calendar. Pick the product, the date and the areas. It shows how much you'll need, so you can check what's in the shed. On the day, tap <strong>Log it</strong>.</p>
+<p>PGR can't be planned this way because its dates come from GDD.</p>
+<div class="shots"><figure><a href="how-to-files/work-reno.webp"><img src="how-to-files/work-reno.webp" alt="A renovation with the sand worked out" width="780" height="2400" loading="lazy" /></a><figcaption>A renovation with the sand worked out</figcaption></figure><figure><a href="how-to-files/plan-input.webp"><img src="how-to-files/plan-input.webp" alt="Plan input" width="780" height="2120" loading="lazy" /></a><figcaption>Plan input</figcaption></figure></div>
+<h3 id="edit">Change or delete a log</h3>
+<p>Go to <strong>Logs</strong>, open the right tab and tap the entry to change it. Tap the bin to delete it. If you delete something by mistake, tap <strong>Undo</strong> straight away.</p>
+
+<p class="top screen"><a href="#contents">Back to contents</a></p>
+<h2 id="trends">4. Trends</h2>
+<p>Pick <strong>Outlook</strong> for what's ahead or <strong>History</strong> for what happened, then a range from 30 days to a year. Vertical dotted lines mark PGR sprays.</p>
+<h3>Outlook</h3>
+<p>Solid lines use the weather forecast, up to 16 days. Dashed lines use the 10-year average for your location, so treat them as a rough guide.</p>
+<ul>
+<li><strong>Growth regulation outlook:</strong> when each zone will reach its reapply line, with a list of likely spray dates.</li>
+<li><strong>Growth regulation %:</strong> how strongly the PGR is holding growth back. It rises to a peak, then fades.</li>
+<li><strong>Growth potential, Daily GDD and Temperature outlook:</strong> how good the growing weather looks.</li>
+</ul>
+<div class="shots"><figure><a href="how-to-files/trend-outlook.webp"><img src="how-to-files/trend-outlook.webp" alt="When each zone is next due" width="756" height="1269" loading="lazy" /></a><figcaption>When each zone is next due</figcaption></figure><figure><a href="how-to-files/trend-percent.webp"><img src="how-to-files/trend-percent.webp" alt="How strong the PGR is" width="756" height="919" loading="lazy" /></a><figcaption>How strong the PGR is</figcaption></figure></div>
+<h3>History</h3>
+<ul>
+<li><strong>Actual growth regulation:</strong> each past PGR cycle. A peak above the red line means you sprayed later than the interval.</li>
+<li><strong>Temperatures, Daily GDD and Growth potential:</strong> what the weather did.</li>
+<li><strong>Rain &amp; irrigation:</strong> what fell, what you put on, and how much evaporated.</li>
+</ul>
+<div class="shots"><figure><a href="how-to-files/trend-history.webp"><img src="how-to-files/trend-history.webp" alt="Past PGR cycles" width="756" height="792" loading="lazy" /></a><figcaption>Past PGR cycles</figcaption></figure><figure><a href="how-to-files/trend-rain.webp"><img src="how-to-files/trend-rain.webp" alt="Rain and watering" width="756" height="708" loading="lazy" /></a><figcaption>Rain and watering</figcaption></figure></div>
+<h3 id="clippings">Clippings since PGR</h3>
+<p>This appears if you record catcher fill. Each dot is a mow, and a lower dot means the PGR was holding the grass back more. Pick one zone to see its chart.</p>
+<p>After three full cycles, the app may suggest a better interval for your lawn. Nothing changes until you tap <strong>Use</strong>.</p>
+<div class="shots one"><figure><a href="how-to-files/trend-clippings.webp"><img src="how-to-files/trend-clippings.webp" alt="Clippings from one zone" width="756" height="1120" loading="lazy" /></a><figcaption>Clippings from one zone</figcaption></figure></div>
+
+<p class="top screen"><a href="#contents">Back to contents</a></p>
+<h2 id="logs">5. Logs</h2>
+<p>Swipe the row of tabs sideways to see all eight.</p>
+<h3 id="calendar">Calendar</h3>
+<p>Filled dots are things you did, and hollow dots are due or planned. Tap a day for the details. On today or a later day you can tap <strong>Plan input</strong>, and on any day <strong>Lawn work</strong>.</p>
+<h3 id="planner">Planner</h3>
+<p>A 12-month program for PGR, fertiliser, pre-emergent and wetting agent.</p>
+<ol>
+<li>Tap <strong>Use starter program</strong> for a plan that suits your grass, or <strong>Add to plan</strong> to build your own.</li>
+<li>Tap an item to choose the product, rate and date.</li>
+<li>When it's due, tap <strong>Log it</strong>. It's then marked done.</li>
+</ol>
+<p>In <strong>Season at a glance</strong>, a filled dot is done and a hollow one is planned. <strong>Planned nitrogen</strong> turns red if the plan goes over your yearly target. Next year, tap <strong>Copy last season</strong> to start from this one.</p>
+<div class="shots"><figure><a href="how-to-files/calendar.webp"><img src="how-to-files/calendar.webp" alt="Calendar" width="780" height="1720" loading="lazy" /></a><figcaption>Calendar</figcaption></figure><figure><a href="how-to-files/planner.webp"><img src="how-to-files/planner.webp" alt="The season planner" width="780" height="2200" loading="lazy" /></a><figcaption>The season planner</figcaption></figure></div>
+<h3 id="lists">PGR, Mowing, Inputs, Water and Lawn work</h3>
+<p>Your records, newest first. The top of some lists sums things up, such as how much PGR you've used, your usual gap between mows, or the nitrogen and money spent. In Inputs, each reminder shows how far along it is, with <strong>Dismiss</strong> to turn it off.</p>
+<div class="shots"><figure><a href="how-to-files/logs-inputs.webp"><img src="how-to-files/logs-inputs.webp" alt="Inputs with their reminders" width="780" height="1800" loading="lazy" /></a><figcaption>Inputs with their reminders</figcaption></figure><figure><a href="how-to-files/logs-work.webp"><img src="how-to-files/logs-work.webp" alt="Planned and finished lawn work" width="780" height="1688" loading="lazy" /></a><figcaption>Planned and finished lawn work</figcaption></figure></div>
+<h3 id="products">Products</h3>
+<p>Save a product once and it fills in your logs from then on. Tap <strong>Add product</strong> and enter the name, NPK, usual rate, price and pack size. NPK is needed for the nitrogen budget. Price and pack size are needed for costs.</p>
+<ul>
+<li><strong>Shared library:</strong> products everyone using Turf Pilot can pick. Tap the copy icon to make your own version you can change. Their rates come from the brands' websites, so the app reminds you to check the label.</li>
+<li><strong>Import from spreadsheet</strong> (iPhone, iPad and computer only): adds many products at once from an .xlsx or .csv file. It needs a column called Product name.</li>
+</ul>
+<h3 id="shed">Stock in the shed</h3>
+<ol>
+<li>Open a product, turn on <strong>Stock in the shed</strong> and enter how much you have.</li>
+<li>For your growth regulator, also turn on <strong>This is my plant growth regulator</strong>.</li>
+<li>From then on, each log takes off what it used.</li>
+</ol>
+<p>Tap <strong>Bought more</strong> when you buy a pack, or <strong>Stocktake</strong> to enter what's really there. Products are tagged <strong>Low</strong> or <strong>Out</strong> when you're running short. Use <strong>In the shed</strong> to see only the products you keep count of.</p>
+<div class="shots"><figure><a href="how-to-files/shed.webp"><img src="how-to-files/shed.webp" alt="What's in the shed" width="780" height="1920" loading="lazy" /></a><figcaption>What's in the shed</figcaption></figure><figure><a href="how-to-files/product-edit.webp"><img src="how-to-files/product-edit.webp" alt="A product's details" width="780" height="2900" loading="lazy" /></a><figcaption>A product's details</figcaption></figure></div>
+
+<p class="top screen"><a href="#contents">Back to contents</a></p>
+<h2 id="reports">6. Reports</h2>
+<p>Turn your records into a PDF to keep, print or send, or into a spreadsheet. Open <strong>Logs</strong> or <strong>Trends</strong> and tap the page icon at the top right.</p>
+<div class="pick"><a class="light" href="#which">Which report should I use?</a><a class="light" href="#make">How to make one</a><a class="light" href="#sections">What each section tells you</a><a class="light" href="#csv">Spreadsheets</a></div>
+<h3 id="which">Which report should I use?</h3>
+<p>There are three PDF reports and three spreadsheets. They all use the dates and area you choose, except the product list, which is always the whole list.</p>
+<table><thead><tr><th>You want to</th><th>Use</th></tr></thead><tbody>
+<tr><td>Review the season in full</td><td><a href="#detailed">Detailed</a></td></tr>
+<tr><td>Show someone how it's going</td><td><a href="#onepage">One page</a></td></tr>
+<tr><td>Print or keep a plain record</td><td><a href="#tableonly">Table only</a></td></tr>
+<tr><td>Keep a spray diary</td><td>Table only, with just <a href="#r-spray">Spray record</a> and <a href="#r-notes">Notes from logs</a> ticked</td></tr>
+<tr><td>Work out what you've spent</td><td>Any PDF with <a href="#r-costs">Costs</a>, or the Logs spreadsheet</td></tr>
+<tr><td>Show a before and after</td><td>Detailed, with <a href="#r-photos">Photos</a> ticked</td></tr>
+<tr><td>Sort, filter or chart your own numbers</td><td>A <a href="#csv">spreadsheet</a></td></tr></tbody></table>
+<h3 id="make">How to make one</h3>
+<ol>
+<li><strong>Dates:</strong> tap a range such as <strong>Last 30 days</strong> or <strong>This season</strong>, or enter your own. South of the equator the season starts on 1 September, and north of it on 1 March.</li>
+<li><strong>Compare with same dates last year:</strong> turn this on to show the change from last year instead of the 10-year average.</li>
+<li><strong>Areas:</strong> choose the whole lawn or one zone. <strong>Break down by area</strong> adds totals for each zone.</li>
+<li><strong>Sections:</strong> turn each part on or off. Spray record and Notes from logs start off.</li>
+<li><strong>Look:</strong> choose <strong>Detailed</strong>, <strong>One page</strong> or <strong>Table only</strong>. You can also add a title, who prepared it and who it's for.</li>
+<li>Tap <strong>Preview</strong> to check it, or <strong>Share PDF</strong> to send it.</li>
+</ol>
+<p>Your choices are remembered for next time. In the preview on an iPhone, iPad or computer, <strong>Save</strong> keeps the PDF on your device. On Android, tap <strong>Share</strong> and pick where to save or send it.</p>
+<div class="shots one"><figure><a href="how-to-files/report-picker.webp"><img src="how-to-files/report-picker.webp" alt="The Create report screen" width="780" height="3000" loading="lazy" /></a><figcaption>The Create report screen</figcaption></figure></div>
+<h3>The three PDF reports</h3>
+<p>The samples below are from a made-up lawn. Tap one to open it.</p>
+<h4 id="detailed">Detailed</h4>
+<p><strong>What you get:</strong> every section you ticked, with charts and tables. It's usually 3 to 5 pages for a season.</p>
+<p><strong>Outcome:</strong> the full story of the period. You can see whether PGR went on at the right time, whether the lawn got enough water and nitrogen, and what it all cost.</p>
+<figure class="report paper"><a href="how-to-files/sample-detailed.pdf"><img src="how-to-files/report-detailed.webp" alt="Open the Detailed sample (PDF)" width="900" height="1272" loading="lazy" /></a><figcaption><a href="how-to-files/sample-detailed.pdf">Open the Detailed sample (PDF)</a></figcaption></figure>
+<h4 id="onepage">One page</h4>
+<p><strong>What you get:</strong> the headline numbers, a few highlights in plain words, and what's due next. Turning a section off also removes its headline number. Charts, tables, photos and notes are left out.</p>
+<p><strong>Outcome:</strong> a quick answer to "how is the lawn going?" that suits a message to a neighbour, client or club.</p>
+<figure class="report paper"><a href="how-to-files/sample-onepage.pdf"><img src="how-to-files/report-onepage.webp" alt="Open the One page sample (PDF)" width="900" height="1273" loading="lazy" /></a><figcaption><a href="how-to-files/sample-onepage.pdf">Open the One page sample (PDF)</a></figcaption></figure>
+<h4 id="tableonly">Table only</h4>
+<p><strong>What you get:</strong> the same sections and numbers as Detailed, without the line and bar charts. The headline numbers, nitrogen bars and photos stay.</p>
+<p><strong>Outcome:</strong> a shorter written record of what went on, when, where and how much. It's the better one to print or file.</p>
+<figure class="report paper"><a href="how-to-files/sample-tables.pdf"><img src="how-to-files/report-tables.webp" alt="Open the Table only sample (PDF)" width="900" height="1273" loading="lazy" /></a><figcaption><a href="how-to-files/sample-tables.pdf">Open the Table only sample (PDF)</a></figcaption></figure>
+<h3 id="sections">What each section tells you</h3>
+<h4 id="r-summary">Summary</h4>
+<p><strong>Shows:</strong> up to eight headline numbers and a Highlights box.</p>
+<p><strong>How to read it:</strong> start here. Small text under a number compares it with the 10-year average or with last year. Green means higher and red means lower, so red rain means a dry spell and doesn't mean you did something wrong.</p>
+<figure class="full paper"><a href="how-to-files/r-summary.webp"><img src="how-to-files/r-summary.webp" alt="Summary section of a sample report" width="1114" height="490" loading="lazy" /></a></figure>
+<h4 id="r-pgr">PGR program</h4>
+<p><strong>Shows:</strong> every PGR spray with its rate, amount used, and the days and GDD since the one before.</p>
+<p><strong>How to read it:</strong> compare <strong>GDD since last</strong> with the red reapply line. Close to it is on time. Well above it means the spray had worn off before you reapplied, and well below it means you went early.</p>
+<figure class="full paper"><a href="how-to-files/r-pgr.webp"><img src="how-to-files/r-pgr.webp" alt="PGR program section of a sample report" width="1114" height="647" loading="lazy" /></a></figure>
+<h4 id="r-inputs">Inputs</h4>
+<p><strong>Shows:</strong> every product you put on, with its rate, nitrogen and cost, and totals at the bottom.</p>
+<p><strong>How to read it:</strong> a dash under nitrogen or cost means it doesn't apply, or the product has no NPK or price saved. Add those in <strong>Logs &gt; Products</strong> and make the report again.</p>
+<figure class="full paper"><a href="how-to-files/r-inputs.webp"><img src="how-to-files/r-inputs.webp" alt="Inputs section of a sample report" width="1114" height="312" loading="lazy" /></a></figure>
+<h4 id="r-nitrogen">Nitrogen budget</h4>
+<p><strong>Shows:</strong> nitrogen put on in these dates as a share of your yearly target, for each zone.</p>
+<p><strong>How to read it:</strong> the target is for a whole year, so a three-month report shouldn't be near 100%. A big gap between zones means one is being fed more than the other.</p>
+<figure class="full paper"><a href="how-to-files/r-nitrogen.webp"><img src="how-to-files/r-nitrogen.webp" alt="Nitrogen budget section of a sample report" width="1114" height="212" loading="lazy" /></a></figure>
+<h4 id="r-mowing">Mowing</h4>
+<p><strong>Shows:</strong> the number of mows, average height, days between mows, and how often you collected clippings.</p>
+<p><strong>How to read it:</strong> a steady height and short gaps are what you're after. A long average gap in the growing season often means too much leaf came off at once.</p>
+<figure class="full paper"><a href="how-to-files/r-mowing.webp"><img src="how-to-files/r-mowing.webp" alt="Mowing section of a sample report" width="1114" height="254" loading="lazy" /></a></figure>
+<h4 id="r-work">Lawn work</h4>
+<p><strong>Shows:</strong> finished scalping, dethatching, scarifying, coring and top dressing, with depths and sand used.</p>
+<p><strong>How to read it:</strong> use it to see when each zone was last renovated. The section is left out if there wasn't any.</p>
+<figure class="full paper"><a href="how-to-files/r-work.webp"><img src="how-to-files/r-work.webp" alt="Lawn work section of a sample report" width="1114" height="263" loading="lazy" /></a></figure>
+<h4 id="r-weather">Weather</h4>
+<p><strong>Shows:</strong> daily temperatures and rain, then each month compared with normal.</p>
+<p><strong>How to read it:</strong> this explains the rest of the report. More GDD than normal means faster growth, so more mowing and PGR closer together. It stops at yesterday, and soil temperature only goes back about 3 months.</p>
+<figure class="full paper"><a href="how-to-files/r-weather.webp"><img src="how-to-files/r-weather.webp" alt="Weather section of a sample report" width="1114" height="541" loading="lazy" /></a></figure>
+<h4 id="r-water">Irrigation &amp; water balance</h4>
+<p><strong>Shows:</strong> rain plus watering against evaporation, week by week, and how many litres you used.</p>
+<p><strong>How to read it:</strong> a deficit is normal. Warm-season grass stays green on about 60 to 70% of evaporation, and cool-season grass needs about 80%. Bars well under the orange line for several weeks mean the lawn was probably thirsty. 1 kL is 1,000 litres.</p>
+<figure class="full paper"><a href="how-to-files/r-water.webp"><img src="how-to-files/r-water.webp" alt="Irrigation and water balance section of a sample report" width="1114" height="699" loading="lazy" /></a></figure>
+<h4 id="r-spray">Spray record</h4>
+<p><strong>Shows:</strong> each PGR and liquid product with that day's strongest wind, low and high temperature, and rain that day and the next.</p>
+<p><strong>How to read it:</strong> if a product didn't work, check for rain straight after it or a very hot day. These are figures for the whole day, and the app doesn't record what time you sprayed. If you need an official spray record, write the time and conditions in the log's notes.</p>
+<figure class="full paper"><a href="how-to-files/r-spray.webp"><img src="how-to-files/r-spray.webp" alt="Spray record section of a sample report" width="1114" height="634" loading="lazy" /></a></figure>
+<h4 id="r-costs">Costs</h4>
+<p><strong>Shows:</strong> what the products you used are worth, by group, with a total and a cost per m².</p>
+<p><strong>How to read it:</strong> it counts the amount you put on, so a half-used bag counts as half. Products with no price aren't included, and the report says how many were missed. Set the PGR price in <strong>Settings &gt; Lawn &amp; product</strong>.</p>
+<figure class="full paper"><a href="how-to-files/r-costs.webp"><img src="how-to-files/r-costs.webp" alt="Costs section of a sample report" width="1114" height="341" loading="lazy" /></a></figure>
+<h4 id="r-photos">Photos</h4>
+<p><strong>Shows:</strong> up to six photos from your logs, in date order. If you have more, it picks some spread across the dates.</p>
+<p><strong>How to read it:</strong> it works best as a before and after, so take photos from the same spot. They're left out of One page.</p>
+<figure class="full paper"><a href="how-to-files/r-photos.webp"><img src="how-to-files/r-photos.webp" alt="Photos section of a sample report" width="1114" height="375" loading="lazy" /></a><figcaption>Photos (drawings in this sample)</figcaption></figure>
+<h4 id="r-upcoming">Coming up</h4>
+<p><strong>Shows:</strong> the next PGR for each zone and products coming due, with the reason.</p>
+<p><strong>How to read it:</strong> it's a to-do list as of the day you made the report. A date with ~ in front is a prediction that will shift with the weather.</p>
+<figure class="full paper"><a href="how-to-files/r-upcoming.webp"><img src="how-to-files/r-upcoming.webp" alt="Coming up section of a sample report" width="1114" height="413" loading="lazy" /></a></figure>
+<h4 id="r-notes">Notes from logs</h4>
+<p><strong>Shows:</strong> what you typed in the notes of each log.</p>
+<p><strong>How to read it:</strong> good for spray diaries and for remembering what you changed. Check it before you share the report, in case a note is private.</p>
+<figure class="full paper"><a href="how-to-files/r-notes.webp"><img src="how-to-files/r-notes.webp" alt="Notes from logs section of a sample report" width="1114" height="227" loading="lazy" /></a></figure>
+<h3 id="csv">Spreadsheets (CSV)</h3>
+<p>At the bottom of Create report, tick the files you want under <strong>Spreadsheet (CSV) files</strong> and tap <strong>Export CSV</strong>. Each is a separate file for Excel, Numbers or Google Sheets.</p>
+<h4>Logs</h4>
+<p><strong>What you get:</strong> one row for each PGR, input, mow, watering and lawn work entry. Columns include the area, product, rate, amount used, nitrogen, mowing height, water, cost and notes.</p>
+<p><strong>Outcome:</strong> a full copy of your records that you can sort, filter, add up or hand to a contractor. <a href="how-to-files/sample-logs.csv" download>Download a sample</a></p>
+<h4>Daily weather and GDD</h4>
+<p><strong>What you get:</strong> one row a day with the high, low, rain, evaporation, GDD, a running total and the 10-year average.</p>
+<p><strong>Outcome:</strong> the numbers for your own charts, or to compare one season with another. <a href="how-to-files/sample-weather.csv" download>Download a sample</a></p>
+<h4>Products</h4>
+<p><strong>What you get:</strong> your whole product list with the NPK, rate, pack size, price and price per kg or litre.</p>
+<p><strong>Outcome:</strong> a price list for comparing products. It doesn't include the shared library. <a href="how-to-files/sample-products.csv" download>Download a sample</a></p>
+
+<p class="top screen"><a href="#contents">Back to contents</a></p>
+<h2 id="reminders">7. Reminders and the Android widget</h2>
+<h3>Morning summary</h3>
+<p>You get one notification each morning with the day's jobs and any warnings, and nothing on a day with nothing to do. In <strong>Settings</strong>, open <strong>Notifications</strong> on Android, or <strong>Notifications on this device</strong> on iPhone and iPad.</p>
+<ul>
+<li>Set the <strong>Morning summary time</strong>.</li>
+<li>Turn each kind of reminder on or off.</li>
+<li><strong>Smart mow reminder</strong> uses the predicted mowing day. Turn it off to be reminded after a set number of days instead.</li>
+<li>Tap <strong>Test</strong> to make sure notifications arrive.</li>
+</ul>
+<p>On an iPhone or iPad, tap <strong>Turn on notifications</strong> first. It only works when you open Turf Pilot from its Home Screen icon.</p>
+<div class="shots"><figure><a href="how-to-files/set-push.webp"><img src="how-to-files/set-push.webp" alt="Reminder settings on iPhone and iPad" width="756" height="1611" loading="lazy" /></a><figcaption>Reminder settings on iPhone and iPad</figcaption></figure><figure><a href="how-to-files/zone-edit.webp"><img src="how-to-files/zone-edit.webp" alt="Editing a zone" width="780" height="2200" loading="lazy" /></a><figcaption>Editing a zone</figcaption></figure></div>
+<h3>Android widget</h3>
+<p>Touch and hold an empty part of your Android home screen, tap <strong>Widgets</strong>, and find Turf Pilot. It shows your PGR progress, the next reapply date and the next spray light. Apple devices don't have the widget.</p>
+
+<p class="top screen"><a href="#contents">Back to contents</a></p>
+<h2 id="settings">8. Settings</h2>
+<table><thead><tr><th>Card</th><th>What you can change</th></tr></thead><tbody>
+<tr><td>Account &amp; sync</td><td>Sync now, sign out, or change your email or password. Delete account is here too, and can't be undone.</td></tr>
+<tr><td>Shared product library</td><td>See how many products are shared and when the list was last checked.</td></tr>
+<tr><td>Guided setup</td><td>Go through the setup questions again. Your logs aren't touched.</td></tr>
+<tr><td>Location</td><td>Search for a town, or tap <strong>Use my location</strong> at home. All the weather follows it.</td></tr>
+<tr><td>GDD model</td><td>Your grass and the PGR interval. Leave it alone unless you know you want a different interval.</td></tr>
+<tr><td>Lawn zones</td><td>Add a zone, or change its name, size, grass, cut height, soil, sprinkler rate and watering days.</td></tr>
+<tr><td>Nitrogen budget</td><td>Your yearly target and the month your season starts.</td></tr>
+<tr><td>Heat and frost stress</td><td>The temperatures that trigger a warning.</td></tr>
+<tr><td>Lawn &amp; product</td><td>Usual PGR rate, strength and price, cut height, and catcher size.</td></tr>
+<tr><td>Spray windows</td><td>The times you like to spray, and your wind limit.</td></tr>
+<tr><td>Disease risk</td><td>Which diseases to show, and the alerts.</td></tr>
+<tr><td>Trends &amp; appearance</td><td>Light or dark theme, and the range charts start on. Android has this as two cards, and can also match your wallpaper colours.</td></tr>
+<tr><td>Backup</td><td>Save or restore a copy of everything. See below.</td></tr>
+<tr><td>About the model</td><td>Where the GDD numbers come from.</td></tr></tbody></table>
+<p>If you change a zone's size, <strong>Correct past logs too</strong> appears. Turn it on if the old size was wrong. Leave it off if the lawn really did get bigger or smaller, so old logs keep the amounts you used.</p>
+<div class="shots"><figure><a href="how-to-files/settings.webp"><img src="how-to-files/settings.webp" alt="All the settings" width="780" height="2900" loading="lazy" /></a><figcaption>All the settings</figcaption></figure><figure><a href="how-to-files/set-zones.webp"><img src="how-to-files/set-zones.webp" alt="Lawn zones" width="756" height="663" loading="lazy" /></a><figcaption>Lawn zones</figcaption></figure></div>
+<h3 id="backup">Backup</h3>
+<p>If you're signed in, your logs and photos are saved to your account. You can also keep your own copy:</p>
+<ul>
+<li><strong>iPhone, iPad and computer:</strong> tap <strong>Export</strong> to save a .json file. It doesn't include photos.</li>
+<li><strong>Android:</strong> tap <strong>Export</strong> for a .zip with photos, or turn on <strong>Automatic every week</strong> and choose a folder. It keeps the latest 4.</li>
+</ul>
+<p><strong>Restore</strong> replaces everything in the app with the backup, and the change syncs to your other devices. The app tells you first how many logs that aren't in the backup will be deleted.</p>
+
+<p class="top screen"><a href="#contents">Back to contents</a></p>
+<h2 id="help">9. If something looks wrong</h2>
+<table><thead><tr><th>Problem</th><th>What to do</th></tr></thead><tbody>
+<tr><td>No jobs on the Today card</td><td>Log your last mow and your last fertiliser with a reminder. Jobs are worked out from those.</td></tr>
+<tr><td>It says to water, but you already have</td><td>Log it with <strong>Log water</strong>. The app can't tell otherwise.</td></tr>
+<tr><td>A report says there are no entries</td><td>Check the dates and the area at the top of Create report.</td></tr>
+<tr><td>Costs or nitrogen are missing</td><td>Add the price, pack size and NPK to the product, then pick that product in the log.</td></tr>
+<tr><td>A log isn't on your other device</td><td>Check both use the same account, then tap <strong>Settings &gt; Account &amp; sync &gt; Sync now</strong> on each.</td></tr>
+<tr><td>The forecast is old or blank</td><td>Connect to the internet and tap Refresh. Without it, the app uses the last weather it saved.</td></tr>
+<tr><td>Trouble installing or signing in</td><td>See <a href="/guide">Getting started with Turf Pilot</a>.</td></tr></tbody></table>
+<p class="note">Turf Pilot's dates and amounts are estimates to help you plan. Always follow the product label.</p>
+</main>
+<footer class="screen"><p><a href="#contents">Back to contents</a></p><p><a href="how-to-files/turf-pilot-user-guide.pdf">Save this guide as a PDF</a></p><p><a href="/guide">Getting started with Turf Pilot</a></p><p><a href="/">Open Turf Pilot</a></p></footer>
+</body>
+</html>
