@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Getting started with Turf Pilot</title>
+  <meta name="description" content="How to install Turf Pilot on iPhone, iPad or Android, and set up your lawn." />
+  <meta property="og:title" content="Getting started with Turf Pilot" />
+  <meta property="og:description" content="How to install Turf Pilot on iPhone, iPad or Android, and set up your lawn." />
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="https://turf-pilot.turfpilot.workers.dev/guide" />
+  <meta property="og:image" content="https://turf-pilot.turfpilot.workers.dev/icons/icon-512.png" />
+  <!-- With the app's manifest, adding this page to the Home Screen by mistake saves the app, not the guide. -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-title" content="Turf Pilot" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <style>
+  :root { --bg: #f7fbf1; --card: #ebefe6; --text: #191d17; --muted: #42493f; --line: #c2c9bd; --green: #2e6b30; --on: #fff; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #11140f; --card: #1d211b; --text: #e1e4da; --muted: #c2c9bd; --line: #42493f; --green: #9cd595; --on: #00390a; } }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { margin: 0 auto; max-width: 680px; padding: 24px max(18px, env(safe-area-inset-right)) 64px max(18px, env(safe-area-inset-left)); background: var(--bg); color: var(--text); font: 17px/1.55 -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif; overflow-wrap: break-word; }
+  header img { width: 72px; height: 72px; border-radius: 16px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 14px 0 8px; }
+  h2 { font-size: 25px; line-height: 1.25; margin: 52px 0 10px; padding-top: 20px; border-top: 1px solid var(--line); }
+  h3 { font-size: 19px; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  a { color: var(--green); }
+  ol, ul { padding-left: 1.5em; } li { margin: 8px 0; } li p { margin: 0; }
+  .pick { display: grid; gap: 10px; margin: 20px 0; }
+  .pick a { display: block; padding: 15px 18px; border-radius: 16px; background: var(--green); color: var(--on); font-weight: 600; text-decoration: none; }
+  .pick a.light { background: var(--card); color: var(--text); }
+  .note { background: var(--card); border-radius: 16px; padding: 14px 18px; font-size: 16px; }
+  .copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; padding: 10px 14px; border-radius: 12px; background: var(--card); font-weight: 600; }
+  .copy a { flex: 1 1 200px; } .copy [hidden] { display: none; }
+  .copy button { font: inherit; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--green); color: var(--on); }
+  .shots { display: flex; gap: 12px; margin: 20px 0; } .shots img { flex: 1 1 0; min-width: 0; width: 50%; height: auto; border: 1px solid var(--line); border-radius: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 16px; margin: 14px 0; } th { text-align: left; color: var(--muted); font-size: 14px; }
+  th, td { padding: 10px 10px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; } td:first-child { width: 36%; font-weight: 600; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 15px; }
+  @media print { :root { --bg: #fff; } body { max-width: none; padding: 0; font-size: 11pt; } .screen, .copy button { display: none !important; } h2 { margin-top: 26px; } h2, h3 { break-after: avoid; } .shots { max-width: 420px; } .shots, tr, li { break-inside: avoid; } }
+  </style>
+</head>
+<body>
+<header>
+  <img src="icons/icon-192.png" alt="" />
+  <h1>Getting started with Turf Pilot</h1>
+  <p>Turf Pilot tells you when to mow, water, feed and spray your lawn, using your own weather and grass. Setting it up takes about 10 minutes.</p>
+</header>
+<nav class="pick screen">
+  <a href="#apple">I have an iPhone or iPad</a>
+  <a href="#android">I have an Android phone</a>
+  <a class="light" href="#both">I want to use both</a>
+  <a class="light" href="#everyday">It's installed. How do I use it?</a>
+</nav>
+<p class="note screen">Did you open this from Instagram or TikTok? Look for the menu (three dots) and choose to open it in your browser. Installing works best from Safari on an iPhone or iPad, and Chrome on Android.</p>
+<main>
+<h2 id="apple">iPhone and iPad</h2>
+<h3>1. Save it to your Home Screen</h3>
+<p>Do this before you create an account. The saved app keeps its own sign-in, and notifications only work from it.</p>
+<ol>
+<li>
+<p>Open <strong>Safari</strong> itself, not the browser inside Instagram or TikTok, and go to this address:</p>
+<p><span class="copy"><a href="https://turf-pilot.turfpilot.workers.dev/">turf-pilot.turfpilot.workers.dev</a><button type="button" hidden>Copy</button></span></p>
+</li>
+<li>
+<p>Tap <strong>Share</strong>, the square with an arrow pointing up. On an iPhone it may be inside the menu button beside the address bar (three dots or three lines).</p>
+</li>
+<li>Scroll down and tap <strong>Add to Home Screen</strong>. If you can't see it, tap <strong>View More</strong> first.</li>
+<li>If you see <strong>Open as Web App</strong>, leave it on.</li>
+<li>Tap <strong>Add</strong>.</li>
+<li>Close Safari and open <strong>Turf Pilot</strong> from its new icon. Always open it this way from now on.</li>
+</ol>
+<p>The icon only appears on the device where you added it. Repeat these steps on each iPhone or iPad. Apple has its own steps for <a href="https://support.apple.com/en-tj/guide/iphone/open-as-web-app-iphea86e5236/ios">iPhone</a> and <a href="https://support.apple.com/guide/ipad/open-as-web-app-ipad8f1f7a29/ipados">iPad</a>.</p>
+<h3>2. Create your account</h3>
+<ol>
+<li>Type your email and a password of at least 6 characters.</li>
+<li>Tap <strong>Create account</strong>. If something is missing, the box turns red and says what to fix.</li>
+<li>If the app says <strong>Check your email</strong>, open the email and tap the confirmation link.</li>
+<li>Go back to Turf Pilot on your Home Screen, type the same email and password, and tap <strong>Sign in</strong>.</li>
+</ol>
+<p>The lawn setup opens next. Go to <a href="#setup">Set up your lawn</a>.</p>
+<div class="shots"><img src="guide-files/sign-in.png" alt="The sign-in page, with Create account under Sign in" width="585" height="996" loading="lazy" /><img src="guide-files/setup-start.png" alt="The first page of the lawn setup, with Start" width="585" height="996" loading="lazy" /></div>
+
+<h2 id="android">Android</h2>
+<p>You need Android 8 or newer.</p>
+<h3>1. Install the app</h3>
+<ol>
+<li>In Chrome on your phone, open the <a href="https://github.com/Cronus1987/turf-gdd/releases/latest">Turf Pilot download page</a>. You don't need a GitHub account.</li>
+<li>Under <strong>Assets</strong>, tap the file that starts with <strong>TurfPilot</strong> and ends in <strong>.apk</strong>. Tap <strong>Assets</strong> if the list is closed.</li>
+<li>Open the file when it has downloaded.</li>
+<li>If Android says your browser can't install unknown apps, tap <strong>Settings</strong>, turn on <strong>Allow from this source</strong>, then go back.</li>
+<li>Tap <strong>Install</strong>, then <strong>Open</strong>.</li>
+</ol>
+<p>Only install Turf Pilot from that page. If Android blocks it because the developer isn't verified, see <a href="#unverified">Android's unverified developer block</a>.</p>
+<h3>2. Create your account</h3>
+<p>An account backs up your logs online and lets you use Turf Pilot on other devices. Without one, your logs stay on the phone only.</p>
+<ol>
+<li>On the first screen, tap <strong>I already have an account</strong>, even though you don't yet. It opens the sign-in page.</li>
+<li>Type your email and a password of at least 6 characters, then tap <strong>Create account</strong>.</li>
+<li>If the app says <strong>Check your email</strong>, tap the confirmation link in the email.</li>
+<li>Go back to the app and tap <strong>Sign in</strong>.</li>
+<li>Tap <strong>Start</strong> to set up your lawn.</li>
+</ol>
+<p>To leave the account for later, tap <strong>Start</strong> straight away. You can add one at any time in <strong>Settings &gt; Account &amp; sync</strong>.</p>
+<h3>Updates</h3>
+<p>Open the same download page and install the newest file over the old one. Your logs stay.</p>
+<h2 id="setup">Set up your lawn</h2>
+<p>Tap <strong>Start</strong> and answer five short questions, the same on both apps. It helps to know your lawn's size and when you last used a growth regulator, if you use one.</p>
+<ol>
+<li><strong>Where is your lawn?</strong> Search for your town or postcode, or tap <strong>Use my location</strong> while you're at home.</li>
+<li><strong>What are you growing?</strong> Name the area, enter its size and choose your grass. Tap <strong>Length × width</strong> if you don't know the size in m². Not sure of the grass? Pick one of the two <strong>Not sure</strong> choices, by whether it browns off in winter. Tap <strong>Add another area</strong> if you treat the front and back differently.</li>
+<li><strong>Soil and watering.</strong> Squeeze a handful of damp soil and pick what happens. Then tap the days you're allowed to water, or leave them all off for any day. The sprinkler rate is optional.</li>
+<li><strong>Mowing and PGR.</strong> Check the cut height and say if you use a catcher. Choose <strong>No, or not yet</strong> for PGR if you don't know what it is. PGR means plant growth regulator, a spray that slows grass growth.</li>
+<li><strong>Morning summary.</strong> Leave <strong>Send me the summary</strong> on, pick a time, and tap <strong>Allow</strong> when your device asks.</li>
+</ol>
+<p>Check your answers on the last page, then tap <strong>Finish</strong>. Nothing is saved until you do. To change an answer later, go to <strong>Settings &gt; Guided setup</strong>.</p>
+<div class="shots"><img src="guide-files/setup-grass.png" alt="Setup question 2: name, size and grass" width="585" height="996" loading="lazy" /><img src="guide-files/setup-mowing.png" alt="Setup question 4: cut height, catcher and PGR" width="585" height="996" loading="lazy" /></div>
+
+<h2 id="both">Use both with one account</h2>
+<p>Set up your lawn on one device only. The other one downloads it when you sign in with the same email and password.</p>
+<ul>
+<li><strong>Adding an iPhone or iPad:</strong> save Turf Pilot to the Home Screen, open it and tap <strong>Sign in</strong>.</li>
+<li><strong>Adding an Android phone:</strong> install the app, tap <strong>I already have an account</strong>, then <strong>Sign in</strong>. Don't tap <strong>Start</strong>.</li>
+</ul>
+<p>After that, a mow logged on one shows on the other. To update straight away, go to <strong>Settings &gt; Account &amp; sync</strong> and tap <strong>Sync now</strong>.</p>
+<h2 id="everyday">Everyday use</h2>
+<p>Open <strong>Home</strong> and read the <strong>Today</strong> card. It lists the day's jobs, then the next 7 days.</p>
+<ul>
+<li>Did the job? Tap <strong>Log it</strong>, or <strong>Done</strong> for watering.</li>
+<li>Can't do it today? Tap <strong>Reschedule</strong> and pick a day.</li>
+<li>Don't want it this time? Tap the bin. The job comes back when it's next due.</li>
+</ul>
+<div class="shots"><img src="guide-files/today.png" alt="The Today card on Home" width="585" height="996" loading="lazy" /><img src="guide-files/log-mow.png" alt="The Log mow form" width="585" height="996" loading="lazy" /></div>
+
+<p>Did something that wasn't on the list? Use the buttons further down Home. Turf Pilot works out the next job from what you log, so log your last mow first.</p>
+<table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Log mow</td>
+<td>Each mow and its cut height</td>
+</tr>
+<tr>
+<td>Log input</td>
+<td>Fertiliser, iron, wetting agent, weedkiller and other products</td>
+</tr>
+<tr>
+<td>Log water</td>
+<td>Sprinkler or hose watering, in mm. Rain is counted for you.</td>
+</tr>
+<tr>
+<td>Lawn work</td>
+<td>Scalping, dethatching, scarifying, coring and top dressing</td>
+</tr>
+<tr>
+<td>Log PGR</td>
+<td>Each growth regulator spray</td>
+</tr>
+</tbody>
+</table>
+<p>Always check the product label for the rate before you apply anything.</p>
+<h3>The four screens</h3>
+<ul>
+<li><strong>Home:</strong> today's jobs, spray conditions, 14-day forecast, disease risk and rain radar.</li>
+<li><strong>Trends:</strong> charts of growth, weather and nitrogen.</li>
+<li><strong>Logs:</strong> everything you've recorded, a calendar, a 12-month planner and the product list.</li>
+<li><strong>Settings:</strong> your account, location, lawn zones and notifications.</li>
+</ul>
+<p>GDD, which you'll see around the app, means growing degree days. It adds up daily warmth to estimate how much the grass has grown.</p>
+<h2 id="help">If something goes wrong</h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No confirmation email</td>
+<td>Check your spam folder and that the email address was typed correctly.</td>
+</tr>
+<tr>
+<td>Forgot your password</td>
+<td>Type your email on the sign-in page and tap <strong>Forgot password?</strong> The link in the email opens a page to choose a new one.</td>
+</tr>
+<tr>
+<td>iPhone or iPad says to add Turf Pilot to the Home Screen</td>
+<td>You opened it in Safari. Open it from the Home Screen icon.</td>
+</tr>
+<tr>
+<td>No morning summary</td>
+<td>None is sent on a day with nothing to do. In <strong>Settings</strong>, open <strong>Notifications on this device</strong> (iPhone and iPad) or <strong>Notifications</strong> (Android) and tap <strong>Test</strong>. On iPhone and iPad, tap <strong>Turn on notifications</strong> first if you see it.</td>
+</tr>
+<tr>
+<td>Notifications are blocked</td>
+<td>Allow them for Turf Pilot in your device's own settings. iPhone and iPad need version 16.4 or newer.</td>
+</tr>
+<tr>
+<td>Weather is for the wrong town</td>
+<td>Change it in <strong>Settings &gt; Location</strong>.</td>
+</tr>
+<tr>
+<td>You skipped the setup</td>
+<td>Tap <strong>Set up my lawn</strong> on Home, or go to <strong>Settings &gt; Guided setup</strong>.</td>
+</tr>
+<tr>
+<td>Android says the developer isn't verified</td>
+<td>See <a href="#unverified">Android's unverified developer block</a>.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="unverified">Android's unverified developer block</h3>
+<p>Google is <a href="https://developer.android.com/developer-verification/guides/faq">bringing in a check during 2027</a> on who makes each Android app. If your phone blocks Turf Pilot, open <a href="https://turf-pilot.turfpilot.workers.dev/">turf-pilot.turfpilot.workers.dev</a> in Chrome instead. It does the same jobs with the same account, apart from the Home Screen widget.</p>
+<p>Android also has a <a href="https://android-developers.googleblog.com/2026/03/android-developer-verification.html">one-time setting</a> that allows unverified apps after a one-day wait. It lowers your phone's protection for every app, so only use it if you understand that.</p>
+</main>
+<footer class="screen"><p><a href="guide-files/turf-pilot-guide.pdf">Save this guide as a PDF</a></p><p><a href="/">Open Turf Pilot</a></p></footer>
+<script>
+  // Copy works only where the browser allows it, so the button stays hidden elsewhere.
+  for (const b of document.querySelectorAll('.copy button')) if (navigator.clipboard) {
+    b.hidden = false;
+    b.onclick = () => navigator.clipboard.writeText('https://turf-pilot.turfpilot.workers.dev/').then(() => { b.textContent = 'Copied'; }, () => { b.hidden = true; });
+  }
+</script>
+</body>
+</html>
