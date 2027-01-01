@@ -126,10 +126,19 @@ export { parseNum };
 /** The rate box after picking a product: its usual rate, or blank when it has none, never the last product's. */
 export const refilled = rate => (rate > 0 ? num(rate, 3) : '');
 
-export function TextField({ label, value, onInput, placeholder, type = 'text', supporting }) {
-  return html`<label class="field"><span>${label}</span>
-    <input type=${type} value=${value} placeholder=${placeholder} onInput=${e => onInput(e.target.value)} autocomplete="off" />
-    ${supporting && html`<small>${supporting}</small>`}</label>`;
+export function TextField({ label, value, onInput, placeholder, type = 'text', supporting, error }) {
+  return html`<label class=${`field${error ? ' err' : ''}`}><span>${label}</span>
+    <input type=${type} value=${value} placeholder=${placeholder} onInput=${e => onInput(e.target.value)} autocomplete="off" aria-invalid=${error ? 'true' : undefined} />
+    ${error ? html`<small role="alert">${error}</small>` : supporting && html`<small>${supporting}</small>`}</label>`;
+}
+/** What to fix before signing in or creating an account, per box, or null when it can go ahead. Same as signInProblems in Cloud.kt. */
+export function signInProblems(email, password, create) {
+  const e = email.trim(), p = {};
+  if (!e) p.email = 'Enter your email address.';
+  else if (!/^[^\s@]+@[^\s@]+$/.test(e)) p.email = 'Check the email address. It should look like name@example.com.';
+  if (!password) p.password = create ? 'Choose a password with at least 6 characters.' : 'Enter your password.';
+  else if (password.length < 6) p.password = 'The password needs at least 6 characters.';
+  return p.email || p.password ? p : null;
 }
 export function NumberField({ label, value, onInput, suffix, supporting, decimal = true }) {
   return html`<label class="field"><span>${label}</span>
