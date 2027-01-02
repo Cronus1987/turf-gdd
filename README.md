@@ -5,7 +5,7 @@ Turf Pilot (formerly Turf GDD) is a personal Android app for managing a TifTuf c
 Current version: **2.40** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## Install / update
-1. Open the latest [release](../../releases) on your phone and download the `.apk`.
+1. On your phone, open **[turf-pilot.turfpilot.workers.dev/android](https://turf-pilot.turfpilot.workers.dev/android)**. The newest version downloads by itself. Older versions are under [releases](../../releases).
 2. Tap it. If Android asks, allow your browser or Files app to install unknown apps.
 3. New versions install over the old one and keep your data.
 
@@ -156,5 +156,5 @@ Cool-season grasses use the cool-season growth potential curve (best at a 20 °C
 Weather data comes from [Open-Meteo](https://open-meteo.com/) (free, no key, CC BY 4.0).
 
 ## Build
-GitHub Actions builds a signed APK on every push to `main` and publishes a GitHub Release. The release notes come from the matching section of `CHANGELOG.md`, so add a section for each new `versionName`.
+GitHub Actions builds a signed APK on every push to `main` and publishes a GitHub Release. The release notes come from the matching section of `CHANGELOG.md`, so add a section for each new `versionName`. Each release also carries the app as `TurfPilot.apk`. The download link (`web/android.html`, and `/android.apk` in `web/_redirects`) needs that fixed name to always get the newest release, so don't rename it.
 To build locally, open the project in Android Studio and run `./gradlew assembleRelease`.

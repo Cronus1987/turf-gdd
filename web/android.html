@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Turf Pilot for Android</title>
+  <meta name="description" content="Download the newest Turf Pilot app for your Android phone or tablet." />
+  <meta property="og:title" content="Turf Pilot for Android" />
+  <meta property="og:description" content="Download the newest Turf Pilot app for your Android phone or tablet." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://turf-pilot.turfpilot.workers.dev/android" />
+  <meta property="og:image" content="https://turf-pilot.turfpilot.workers.dev/icons/icon-512.png" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <style>
+  :root { --bg: #f7fbf1; --card: #ebefe6; --text: #191d17; --muted: #42493f; --line: #c2c9bd; --green: #2e6b30; --on: #fff; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #11140f; --card: #1d211b; --text: #e1e4da; --muted: #c2c9bd; --line: #42493f; --green: #9cd595; --on: #00390a; } }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { margin: 0 auto; max-width: 680px; padding: 24px max(18px, env(safe-area-inset-right)) 64px max(18px, env(safe-area-inset-left)); background: var(--bg); color: var(--text); font: 17px/1.55 -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif; overflow-wrap: break-word; }
+  header img { width: 72px; height: 72px; border-radius: 16px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 14px 0 8px; }
+  h3 { font-size: 19px; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  a { color: var(--green); }
+  ol, ul { padding-left: 1.5em; } li { margin: 8px 0; } li p { margin: 0; }
+  .pick { display: grid; gap: 10px; margin: 20px 0; }
+  .pick a { display: block; padding: 15px 18px; border-radius: 16px; background: var(--green); color: var(--on); font-weight: 600; text-decoration: none; }
+  .pick a.light { background: var(--card); color: var(--text); }
+  .note { background: var(--card); border-radius: 16px; padding: 14px 18px; font-size: 16px; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 15px; }
+  </style>
+</head>
+<body>
+<header>
+  <img src="icons/icon-192.png" alt="" />
+  <h1>Turf Pilot for Android</h1>
+  <p id="lead">Tap the button to download the newest version. You need Android 8 or newer.</p>
+</header>
+<p class="note" id="inapp" hidden><strong>Open this page in Chrome first.</strong> Instagram and TikTok often block downloads. Tap the menu (three dots) and choose to open it in your browser. The download then starts by itself.</p>
+<p class="note" id="apple" hidden><strong>On an iPhone or iPad?</strong> This file only works on Android. <a href="/guide#apple">Set up Turf Pilot on iPhone or iPad</a> instead.</p>
+<nav class="pick"><a href="/android.apk" id="get">Download Turf Pilot</a></nav>
+<main>
+<h3>Then install it</h3>
+<ol>
+<li>If Chrome asks whether to keep the file, tap <strong>Download anyway</strong>.</li>
+<li>Open the file when it has downloaded.</li>
+<li>If Android says your browser can't install unknown apps, tap <strong>Settings</strong>, turn on <strong>Allow from this source</strong>, then go back.</li>
+<li>Tap <strong>Install</strong> (or <strong>Update</strong>), then <strong>Open</strong>.</li>
+</ol>
+<p>Already have Turf Pilot? Install this over the top. Your logs stay.</p>
+<p>New here? <a href="/guide#android">Getting started</a> shows how to create your account and set up your lawn. If Android blocks the app because the developer isn't verified, see <a href="/guide#unverified">what to do</a>.</p>
+</main>
+<script>
+  // Starts the download by itself on Android, once per visit. Not inside Instagram, TikTok or Facebook, which block it.
+  const ua = navigator.userAgent, show = id => { document.getElementById(id).hidden = false; };
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) show('apple');
+  else if (/Instagram|TikTok|musical_ly|Bytedance|trill|FBAN|FBAV/i.test(ua)) show('inapp');
+  else if (/Android/.test(ua)) {
+    let started = false;
+    try { started = sessionStorage.getItem('apk'); sessionStorage.setItem('apk', '1'); } catch (_) {}
+    if (!started) {
+      document.getElementById('lead').textContent = "Your download should start in a moment. If it doesn't, tap the button. You need Android 8 or newer.";
+      addEventListener('load', () => setTimeout(() => { location.href = '/android.apk'; }, 600));
+    }
+  }
+</script>
+</body>
+</html>

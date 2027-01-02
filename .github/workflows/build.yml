@@ -56,6 +56,8 @@ jobs:
         run: |
           VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           cp app/build/outputs/apk/release/app-release.apk "TurfPilot-${VER}-build${{ github.run_number }}.apk"
+          # Same file under a fixed name, so the public download link always gets the newest release.
+          cp app/build/outputs/apk/release/app-release.apk TurfPilot.apk
           echo "VER=$VER" >> $GITHUB_ENV
 
       - name: Release notes from CHANGELOG
@@ -75,5 +77,7 @@ jobs:
         with:
           tag_name: v${{ env.VER }}-build${{ github.run_number }}
           name: Turf Pilot ${{ env.VER }} (build ${{ github.run_number }})
-          files: TurfPilot-*.apk
+          files: |
+            TurfPilot-*.apk
+            TurfPilot.apk
           body_path: notes.md
