@@ -1,0 +1,2 @@
+# The newest Android app. Every GitHub release carries a copy under this fixed name (see build.yml).
+/android.apk https://github.com/Cronus1987/turf-gdd/releases/latest/download/TurfPilot.apk 302
